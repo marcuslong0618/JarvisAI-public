@@ -43,3 +43,10 @@ redistribute, or create derivative works from them:
 
 If you fork or redistribute this repository, delete the items above first.
 如果你 fork 或再分发本仓库，请先删除上述内容。
+
+---
+
+THIRD-PARTY ACKNOWLEDGMENTS / 第三方致谢
+
+- hexiecs/talk-normal (MIT License): Anti-AI-slop natural dialogue prompt design inspiration.
+  自然对话去 AI 味提示词规范参考了 hexiecs/talk-normal（MIT License）的思路。

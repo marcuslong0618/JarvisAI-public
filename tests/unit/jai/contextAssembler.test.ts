@@ -58,4 +58,30 @@ describe('JAI contextAssembler', () => {
     expect(assembled.systemPrompt).toContain('以上为 Jarvis 真实工具查询结果');
     expect(assembled.systemPrompt).toContain('desktop_cc_switch');
   });
+
+  it('omits tool declarations and jarvis-viz protocol in direct_chat intent', () => {
+    const assembled = assembleJaiContext({
+      intent: 'direct_chat',
+      baseSystemPrompt: null,
+      persona: null,
+      memoryContext: null,
+      tools: [
+        {
+          name: 'web_search',
+          label: '联网搜索',
+          description: '搜索公开网页',
+          riskLevel: 'L0',
+          allowedArgKeys: ['query'],
+          requiredArgKeys: ['query'],
+          execute: async () => ({ content: '{}' }),
+        },
+      ],
+      contextWindowTokens: 16000,
+      maxOutputTokens: 1024,
+      history,
+    });
+
+    expect(assembled.systemPrompt).not.toContain('[JAI 可用工具声明]');
+    expect(assembled.systemPrompt).not.toContain('[可视化卡片输出指导（Generative UI）]');
+  });
 });

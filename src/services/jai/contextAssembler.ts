@@ -60,7 +60,8 @@ export function assembleJaiContext(
     );
   }
 
-  if (params.intent !== 'direct_chat') {
+  // 闲聊（direct_chat）零污染：仅在 plan_and_act 复杂数据/对比场景注入可视化协议，避免把日常对话带成模板报告。
+  if (params.intent === 'plan_and_act') {
     sections.push(
       [
         '[可视化卡片输出指导（Generative UI）]',

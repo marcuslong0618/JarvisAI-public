@@ -455,10 +455,18 @@ export class JaiOrchestrator {
       input.onTraceUpdate?.(cloneTrace(trace));
     };
 
-    // 1. 意图分流
+    // 1. 意图分流（携带最近对话上下文，识别「查金华的」等短追问）
+    const recentHistory = input.history
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim().length > 0)
+      .slice(-4)
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.content,
+      }));
     const webSearchMode: WebSearchMode = input.webSearchMode ?? 'auto';
     const intentRes = await routeIntent({
       userMessage: input.userMessage,
+      recentHistory,
       webSearchMode,
       complete: trackedComplete,
       signal: input.signal,
@@ -516,6 +524,7 @@ export class JaiOrchestrator {
         complete: trackedComplete,
         signal: input.signal,
         projectId: input.projectId,
+        recentHistory,
       });
       if (!plan.ok) {
         if (intentRes.autoWebSearch === true && webSearchMode !== 'off') {

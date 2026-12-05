@@ -89,4 +89,48 @@ describe('JAI planner', () => {
       expect(res.steps[0]?.riskLevel).toBe('L0');
     }
   });
+
+  it('passes recentHistory to planner and falls back to weather_forecast for 查金华的', async () => {
+    registry.register({
+      name: 'weather_forecast',
+      label: '天气预报',
+      description: '查询城市实时天气与7天预报',
+      riskLevel: 'L0',
+      allowedArgKeys: ['city'],
+      requiredArgKeys: ['city'],
+      execute: async () => ({ content: '{}' }),
+    });
+
+    const complete = jest.fn<JaiCompletionFn>(async () => ({
+      content: 'not valid json',
+      usage: null,
+      usageSource: 'estimated' as const,
+      costMicroCny: 0,
+      latencyMs: 5,
+      providerRequestId: null,
+      finishReason: 'stop',
+    }));
+
+    const res = await generatePlan({
+      userMessage: '查金华的',
+      tools: registry.list(),
+      toolRegistry: registry,
+      complete,
+      signal: new AbortController().signal,
+      recentHistory: [
+        { role: 'user', content: '今天天气咋样' },
+        { role: 'assistant', content: '北京实时天气 5.3°C' },
+      ],
+    });
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    const sentMessages = complete.mock.calls[0]?.[0].messages ?? [];
+    expect(sentMessages.some((m) => m.content.includes('今天天气咋样'))).toBe(true);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.steps).toHaveLength(1);
+      expect(res.steps[0]?.toolName).toBe('weather_forecast');
+      expect(res.steps[0]?.args).toEqual({ city: '金华' });
+    }
+  });
 });

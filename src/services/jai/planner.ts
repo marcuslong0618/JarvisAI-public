@@ -39,6 +39,7 @@ export interface GeneratePlanParams {
   complete: JaiCompletionFn;
   signal: AbortSignal;
   projectId?: string | null;
+  memoryContext?: string | null;
   recentHistory?: readonly RecentTurnMessage[];
 }
 
@@ -297,7 +298,10 @@ export async function generatePlan(
     params.projectId
       ? `当前绑定项目 ID：${params.projectId}（如需派发远程任务可作为 projectId）。`
       : '',
-    '规则：只使用上述工具名与白名单参数；如果不需要工具，返回 {"steps":[]}。',
+    params.memoryContext && params.memoryContext.trim().length > 0
+      ? `已知用户记忆上下文（可直接用于参数，禁止在 args 中写 {{...}} 占位符）：\n${params.memoryContext.trim().slice(0, 600)}`
+      : '',
+    '规则：只使用上述工具名与白名单参数，所有参数值必须是具体值，严禁输出 {{...}} 等占位符；如果不需要工具，返回 {"steps":[]}。',
   ]
     .filter((line) => line.length > 0)
     .join('\n');

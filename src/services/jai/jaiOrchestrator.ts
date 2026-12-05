@@ -524,6 +524,7 @@ export class JaiOrchestrator {
         complete: trackedComplete,
         signal: input.signal,
         projectId: input.projectId,
+        memoryContext: input.memoryContext,
         recentHistory,
       });
       if (!plan.ok) {
@@ -669,6 +670,51 @@ export class JaiOrchestrator {
       emit(trace);
 
       let currentArgs: Record<string, unknown> = { ...step.args };
+      const hasTemplatePlaceholder = Object.values(currentArgs).some(
+        (v) => typeof v === 'string' && /\{\{[^}]+\}\}/.test(v),
+      );
+      if (hasTemplatePlaceholder && (stepFindings.length > 0 || (input.memoryContext ?? '').trim().length > 0)) {
+        try {
+          const resolveRes = await trackedComplete({
+            tier: 'fast',
+            maxOutputTokens: 160,
+            temperature: 0,
+            signal: input.signal,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  '请根据前面步骤的结果和已知记忆，将工具参数中的 {{...}} 占位符替换为真实具体值，只输出严格 JSON 对象（与原参数结构一致，不要解释）。',
+              },
+              {
+                role: 'user',
+                content: [
+                  `工具：${step.toolName}`,
+                  `原参数：${JSON.stringify(currentArgs)}`,
+                  input.memoryContext ? `已知记忆：${input.memoryContext.slice(0, 500)}` : '',
+                  stepFindings.length > 0 ? `前置步骤结果：\n${stepFindings.join('\n').slice(0, 1200)}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n\n'),
+              },
+            ],
+          });
+          const cleanedJson = resolveRes.content
+            .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+            .replace(/```(?:json)?\s*([\s\S]*?)```/gi, '$1')
+            .trim();
+          const first = cleanedJson.indexOf('{');
+          const last = cleanedJson.lastIndexOf('}');
+          if (first >= 0 && last > first) {
+            const parsed = JSON.parse(cleanedJson.slice(first, last + 1)) as unknown;
+            if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+              currentArgs = parsed as Record<string, unknown>;
+            }
+          }
+        } catch {
+          // 保留原参数交由后续验证处理
+        }
+      }
       let stepPassed = false;
       let lastReason = '';
 
@@ -837,9 +883,16 @@ export class JaiOrchestrator {
     trace.summary = buildTraceSummary(trace.steps, input.signal.aborted);
     emit(trace);
 
+    const sanitizedContent = finalRes.content
+      .replace(/<tool_?call\b[^>]*>[\s\S]*?<\/tool_?call>/gi, '')
+      .trim();
+
     return {
       handled: true,
-      content: finalRes.content,
+      content:
+        sanitizedContent.length > 0
+          ? sanitizedContent
+          : '刚才这步没能拿到完整结果，你再发一次试试。',
       usage: aggregateUsage,
       usageSource: allUsageFromProvider ? 'provider' : 'estimated',
       costMicroCny: totalCostMicroCny,

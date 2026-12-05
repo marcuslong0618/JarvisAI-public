@@ -14,8 +14,10 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { AttachmentBar } from '@/components/AttachmentBar';
 import { radii, spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
+import type { ChatAttachment } from '@/services/multimodal/types';
 
 const MIN_INPUT_HEIGHT = 40;
 const MAX_INPUT_HEIGHT = 160;
@@ -32,6 +34,13 @@ type ChatComposerProps = {
   onStop: () => void;
   isGenerating: boolean;
   bottomInset?: number;
+  attachments?: readonly ChatAttachment[];
+  onRemoveAttachment?: (id: string) => void;
+  onPreviewAttachment?: (uri: string) => void;
+  onOpenAttachmentMenu?: () => void;
+  onVoiceToggle?: () => void;
+  isRecordingVoice?: boolean;
+  isTranscribingVoice?: boolean;
 };
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
@@ -43,13 +52,20 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       onStop,
       isGenerating,
       bottomInset = 0,
+      attachments = [],
+      onRemoveAttachment,
+      onPreviewAttachment,
+      onOpenAttachmentMenu,
+      onVoiceToggle,
+      isRecordingVoice = false,
+      isTranscribingVoice = false,
     },
     ref,
   ) {
     const theme = useColorTheme();
     const inputRef = useRef<TextInputInstance>(null);
     const [inputHeight, setInputHeight] = useState(MIN_INPUT_HEIGHT);
-    const canSend = value.trim().length > 0;
+    const canSend = value.trim().length > 0 || attachments.length > 0;
 
     useImperativeHandle(
       ref,
@@ -78,6 +94,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           },
         ]}
       >
+        <AttachmentBar
+          attachments={attachments}
+          onPreviewImage={onPreviewAttachment}
+          onRemove={(id) => onRemoveAttachment?.(id)}
+        />
         <View
           style={[
             styles.inputShell,
@@ -85,9 +106,38 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               backgroundColor: theme.colors.controlBg,
               borderColor: theme.colors.cardBorder,
               borderWidth: StyleSheet.hairlineWidth,
+              paddingLeft: onOpenAttachmentMenu ? spacing.xs : spacing.lg,
             },
           ]}
         >
+          {onOpenAttachmentMenu ? (
+            <Pressable
+              accessibilityLabel="添加图片或文档"
+              accessibilityRole="button"
+              onPress={onOpenAttachmentMenu}
+              style={({ pressed }) => [
+                styles.attachButton,
+                pressed && styles.pressed,
+              ]}
+              testID="composer-attach-button"
+            >
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.fallbackIcon,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    ＋
+                  </Text>
+                }
+                name="plus"
+                size={20}
+                tintColor={theme.colors.textSecondary}
+              />
+            </Pressable>
+          ) : null}
           <TextInput
             accessibilityLabel="消息输入框"
             autoCapitalize="sentences"
@@ -142,6 +192,49 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 name="stop.fill"
                 size={19}
                 tintColor={theme.colors.userBubbleText}
+              />
+            </Pressable>
+          ) : !canSend && onVoiceToggle ? (
+            <Pressable
+              accessibilityLabel={
+                isRecordingVoice
+                  ? '停止录音并转文字'
+                  : isTranscribingVoice
+                    ? '正在转写语音'
+                    : '语音输入'
+              }
+              accessibilityRole="button"
+              disabled={isTranscribingVoice}
+              onPress={onVoiceToggle}
+              style={({ pressed }) => [
+                styles.actionButton,
+                {
+                  backgroundColor: isRecordingVoice
+                    ? theme.colors.danger
+                    : theme.colors.controlBg,
+                },
+                pressed && styles.pressed,
+              ]}
+              testID="composer-voice-button"
+            >
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.fallbackIcon,
+                      {
+                        color: isRecordingVoice
+                          ? '#FFFFFF'
+                          : theme.colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {isRecordingVoice ? '■' : isTranscribingVoice ? '…' : '🎙'}
+                  </Text>
+                }
+                name={isRecordingVoice ? 'stop.fill' : 'mic.fill'}
+                size={20}
+                tintColor={isRecordingVoice ? '#FFFFFF' : theme.colors.textSecondary}
               />
             </Pressable>
           ) : (
@@ -229,6 +322,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingBottom: spacing.sm,
     paddingTop: spacing.sm,
+  },
+  attachButton: {
+    alignItems: 'center',
+    borderRadius: 20,
+    height: 40,
+    justifyContent: 'center',
+    marginBottom: 2,
+    width: 38,
   },
   actionButton: {
     alignItems: 'center',

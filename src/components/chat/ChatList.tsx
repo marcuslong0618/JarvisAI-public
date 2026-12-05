@@ -25,6 +25,10 @@ type ChatListProps = {
   jaiTraces?: Readonly<Record<string, JaiExecutionTrace>>;
   onApproveJai?: (requestId: string) => void;
   onRejectJai?: (requestId: string) => void;
+  onPreviewImage?: (uri: string) => void;
+  speakingMessageId?: string | null;
+  onToggleSpeak?: (message: ChatMessage) => void;
+  onSaveMemory?: (message: ChatMessage) => void;
 };
 
 export function ChatList({
@@ -38,6 +42,10 @@ export function ChatList({
   jaiTraces,
   onApproveJai,
   onRejectJai,
+  onPreviewImage,
+  speakingMessageId,
+  onToggleSpeak,
+  onSaveMemory,
 }: ChatListProps) {
   const theme = useColorTheme();
   const listRef = useRef<FlatList<ChatMessage>>(null);
@@ -66,6 +74,7 @@ export function ChatList({
           const usage = memoryUsage?.[item.id];
           return (
             <MessageBubble
+              isSpeaking={speakingMessageId === item.id}
               jaiTrace={jaiTraces?.[item.id]}
               memoryCount={usage?.items.length}
               memoryNote={memoryNotes?.[item.id]}
@@ -77,8 +86,11 @@ export function ChatList({
                   ? undefined
                   : () => setOpenUsage(usage)
               }
+              onPreviewImage={onPreviewImage}
               onRejectJai={onRejectJai}
               onRetry={onRetryMessage}
+              onSaveMemory={onSaveMemory}
+              onToggleSpeak={onToggleSpeak}
               toolTraces={toolTraces?.[item.id]}
             />
           );

@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@/types/chat';
 import type { AdapterMessage } from '@/services/providers/openAICompatibleAdapter';
+import { wrapUntrustedDocumentContent } from '@/services/multimodal/types';
 
 /**
  * 真实对话上下文构建（T1.6.3）。
@@ -51,11 +52,22 @@ export interface BuildContextResult {
 export function buildChatContext(input: BuildContextInput): BuildContextResult {
   const usable = input.history
     .filter((message) => message.status !== 'streaming')
-    .filter((message) => message.content.trim().length > 0)
-    .map<AdapterMessage>((message) => ({
-      role: message.role === 'assistant' ? 'assistant' : 'user',
-      content: message.content,
-    }));
+    .filter(
+      (message) =>
+        message.content.trim().length > 0 ||
+        (message.attachments !== undefined && message.attachments.length > 0),
+    )
+    .map<AdapterMessage>((message) => {
+      const docs = (message.attachments ?? []).filter((a) => a.kind === 'document');
+      const docBlocks = docs.map((d) => wrapUntrustedDocumentContent(d));
+      const combined = [message.content.trim(), ...docBlocks]
+        .filter((s) => s.length > 0)
+        .join('\n\n');
+      return {
+        role: message.role === 'assistant' ? 'assistant' : 'user',
+        content: combined.length > 0 ? combined : '请分析我发送的附件。',
+      };
+    });
 
   const systemTokens =
     input.systemPrompt === null ? 0 : estimateTokens(input.systemPrompt);
@@ -76,7 +88,13 @@ export function buildChatContext(input: BuildContextInput): BuildContextResult {
     if (message === undefined) {
       continue;
     }
-    const cost = estimateTokens(message.content) + 4; // 角色/分隔开销
+    const textForEstimate =
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .map((p) => (p.type === 'text' ? p.text : ''))
+            .join(' ');
+    const cost = estimateTokens(textForEstimate) + 4; // 角色/分隔开销
     if (used + cost > inputBudget && selected.length > 0) {
       break;
     }

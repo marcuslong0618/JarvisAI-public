@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { ChatAttachment } from '@/services/multimodal/types';
+import { useVoiceStore } from '@/stores/voiceStore';
 import {
   getChatRepository,
   initializeChatRepository,
@@ -421,7 +423,10 @@ export type ChatState = {
   createConversation: () => Id;
   selectConversation: (conversationId: Id) => boolean;
   deleteConversation: (conversationId: Id) => void;
-  sendMessage: (text: string) => Promise<SendMessageResult>;
+  sendMessage: (
+    text: string,
+    attachments?: readonly ChatAttachment[],
+  ) => Promise<SendMessageResult>;
   stopGeneration: () => void;
   regenerateMessage: (messageId: Id) => boolean;
   deleteMessage: (messageId: Id) => void;
@@ -576,6 +581,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     memoryContextEnabled: boolean,
     /** MCE-01B：会话绑定的项目作用域；projectId 为 null 即通用模式。 */
     captureScope: { projectId: string | null; projectName: string | null },
+    attachments?: readonly ChatAttachment[],
   ): Id => {
     const now = Date.now();
     const assistantMessage: ChatMessage = {
@@ -670,6 +676,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           reasoningEffort: get().reasoningEffort,
           webSearchEnabled: get().webSearchMode === 'on' || get().webSearchEnabled,
           webSearchMode: get().webSearchMode,
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
           onToolEvent: (trace) => {
             if (generation.cancelled || activeGeneration !== generation) {
               return;
@@ -1160,11 +1167,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       });
     },
 
-    sendMessage: async (text) => {
-      const trimmed = text.trim();
-      if (trimmed.length === 0) {
+    sendMessage: async (text, attachments = []) => {
+      const rawTrimmed = text.trim();
+      const hasAttachments = attachments.length > 0;
+      if (rawTrimmed.length === 0 && !hasAttachments) {
         return { ok: false, reason: 'empty' };
       }
+      const trimmed =
+        rawTrimmed.length > 0 ? rawTrimmed : '请分析我发送的附件。';
       if (get().isGenerating) {
         return { ok: false, reason: 'busy' };
       }
@@ -1241,6 +1251,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         status: 'done',
         isMock: false,
         errorCode: null,
+        ...(hasAttachments ? { attachments } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -1279,11 +1290,13 @@ export const useChatStore = create<ChatState>((set, get) => {
         conversation.modelId ?? preferredModelId,
         conversation.memoryMode !== 'off',
         captureScope,
+        hasAttachments ? attachments : undefined,
       );
       return { ok: true, conversationId: activeConversationId };
     },
 
     stopGeneration: () => {
+      void useVoiceStore.getState().stopSpeaking();
       const cancelled = cancelActiveGeneration();
       if (cancelled === null) {
         set({ isGenerating: false, generatingConversationId: null });

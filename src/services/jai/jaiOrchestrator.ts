@@ -824,7 +824,10 @@ export class JaiOrchestrator {
 
     const finalRes = await trackedComplete({
       tier: 'primary',
-      messages: assembled.messages,
+      messages: assembled.messages.map((m) => ({
+        role: m.role,
+        content: typeof m.content === 'string' ? m.content : '',
+      })),
       maxOutputTokens: input.maxOutputTokens,
       signal: input.signal,
       ...(input.onDelta === undefined ? {} : { onDelta: input.onDelta }),

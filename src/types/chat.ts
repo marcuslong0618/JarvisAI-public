@@ -1,4 +1,5 @@
 import type { EpochMs, Id, MessageStatus } from '@/types/jarvis-contracts';
+import type { ChatAttachment } from '@/services/multimodal/types';
 
 export type ChatRole = 'user' | 'assistant';
 
@@ -24,6 +25,8 @@ export interface ChatMessage {
   isMock: boolean;
   /** T1.6：真实请求失败时的阶段码（error 状态下用于重试提示）。 */
   errorCode?: string | null;
+  /** JMM-01：本条用户消息附带的图片/文档元信息（仅存沙盒路径，绝不存 Base64）。 */
+  attachments?: readonly ChatAttachment[];
   createdAt: EpochMs;
   updatedAt: EpochMs;
 }

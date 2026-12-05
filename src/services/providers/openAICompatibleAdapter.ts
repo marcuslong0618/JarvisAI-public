@@ -1,6 +1,9 @@
 import { redact } from '@/utils/redact';
 import type { OpenAIToolDefinition } from '@/types/tools';
+import type { AdapterContentPart } from '@/services/multimodal/types';
 import { createSseParser } from './sseParser';
+
+export type { AdapterContentPart };
 
 /**
  * OpenAI Chat Completions 协议适配层（T1.5）。
@@ -27,7 +30,7 @@ export interface AdapterToolCall {
 
 export interface AdapterMessage {
   role: ChatMessageRole;
-  content: string;
+  content: string | readonly AdapterContentPart[];
   /** assistant：本轮请求的工具调用列表。 */
   tool_calls?: readonly AdapterToolCall[];
   /** tool：对应的 assistant tool_call_id。 */

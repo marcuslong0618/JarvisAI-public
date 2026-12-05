@@ -5,6 +5,15 @@ import { formatNumber, shortTime, useAsync, usePolling } from "../hooks";
 import { Badge, Banner, Card, Empty, Field, Modal, Spinner } from "../components/ui";
 
 const MEMORY_TYPES = ["PROFILE", "SEMANTIC", "EPISODIC", "PROJECT", "WORKING", "REFLECTION"];
+const MEMORY_TYPE_LABELS: Record<string, string> = {
+  PROFILE: "个人信息",
+  SEMANTIC: "知识",
+  EPISODIC: "经历",
+  PROJECT: "项目",
+  WORKING: "工作",
+  REFLECTION: "反思",
+};
+const memoryTypeLabel = (type: string) => MEMORY_TYPE_LABELS[type] ?? type;
 const PAGE_SIZE = 20;
 
 export default function MemoryPage() {
@@ -312,7 +321,7 @@ export default function MemoryPage() {
               <option value="">全部类型</option>
               {MEMORY_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {memoryTypeLabel(type)}
                 </option>
               ))}
             </select>
@@ -350,7 +359,7 @@ export default function MemoryPage() {
                       {item.summary || item.content.slice(0, 80)}
                     </div>
                     <div className="faint" style={{ fontSize: 10.5 }}>
-                      {item.memory_type} · {shortTime(item.updated_at)} · 重要度 {item.importance}
+                      {memoryTypeLabel(item.memory_type)} · {shortTime(item.updated_at)} · 重要度 {item.importance}
                     </div>
                   </div>
                   <Badge kind={item.status === "ACTIVE" ? "ok" : "neutral"}>{item.status}</Badge>
@@ -401,7 +410,7 @@ export default function MemoryPage() {
           ) : (
             <div className="stack">
               <div className="row" style={{ gap: 6 }}>
-                <Badge kind="accent">{selected.memory_type}</Badge>
+                <Badge kind="accent">{memoryTypeLabel(selected.memory_type)}</Badge>
                 <Badge kind={selected.status === "ACTIVE" ? "ok" : "neutral"}>{selected.status}</Badge>
                 <span className="faint" style={{ fontSize: 11 }}>
                   更新 {shortTime(selected.updated_at)} · 置信度 {selected.confidence}
@@ -512,7 +521,7 @@ export default function MemoryPage() {
             <select id="new-type" value={newType} onChange={(event) => setNewType(event.target.value)}>
               {MEMORY_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {memoryTypeLabel(type)}
                 </option>
               ))}
             </select>

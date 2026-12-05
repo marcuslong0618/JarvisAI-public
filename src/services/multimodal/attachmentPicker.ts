@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { createId } from '@/utils/id';
 import { isSupportedDocumentFile, parseDocumentAttachment } from './documentParser';
 import {
+  MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_MESSAGE,
   validateAttachments,
   type ChatAttachment,
@@ -55,6 +56,67 @@ async function resolveFileSize(uri: string, fallbackSize?: number | null): Promi
   return 0;
 }
 
+async function compressImageIfNeeded(
+  localUri: string,
+  sizeBytes: number,
+  width?: number,
+  height?: number,
+): Promise<{ uri: string; sizeBytes: number; width?: number; height?: number; mimeType?: string }> {
+  if (sizeBytes <= MAX_IMAGE_BYTES) {
+    return { uri: localUri, sizeBytes, width, height };
+  }
+  try {
+    const ImageManipulator = require('expo-image-manipulator') as typeof import('expo-image-manipulator');
+    const passes: Array<{ maxDim: number; compress: number }> = [
+      { maxDim: 1600, compress: 0.72 },
+      { maxDim: 1200, compress: 0.52 },
+    ];
+    let currentUri = localUri;
+    let currentWidth = width;
+    let currentHeight = height;
+    let currentSize = sizeBytes;
+
+    for (const pass of passes) {
+      const actions: import('expo-image-manipulator').Action[] = [];
+      if (typeof currentWidth === 'number' && currentWidth > pass.maxDim) {
+        actions.push({ resize: { width: pass.maxDim } });
+      } else if (typeof currentHeight === 'number' && currentHeight > pass.maxDim) {
+        actions.push({ resize: { height: pass.maxDim } });
+      }
+      const res = await ImageManipulator.manipulateAsync(currentUri, actions, {
+        compress: pass.compress,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      if (currentUri !== localUri) {
+        await FileSystem.deleteAsync(currentUri, { idempotent: true }).catch(() => undefined);
+      }
+      currentUri = res.uri;
+      currentWidth = res.width;
+      currentHeight = res.height;
+      currentSize = await resolveFileSize(currentUri, null);
+      if (currentSize <= MAX_IMAGE_BYTES) {
+        break;
+      }
+    }
+
+    if (currentUri !== localUri) {
+      await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => undefined);
+      const finalUri = await copyIntoSandbox(currentUri, `compressed_${Date.now()}.jpg`);
+      await FileSystem.deleteAsync(currentUri, { idempotent: true }).catch(() => undefined);
+      return {
+        uri: finalUri,
+        sizeBytes: currentSize,
+        width: currentWidth,
+        height: currentHeight,
+        mimeType: 'image/jpeg',
+      };
+    }
+  } catch {
+    // 压缩失败则交由 validateAttachments 统一拦截提示
+  }
+  return { uri: localUri, sizeBytes, width, height };
+}
+
 async function buildImageAttachments(
   assets: readonly ImagePicker.ImagePickerAsset[],
   existing: readonly ChatAttachment[],
@@ -63,18 +125,24 @@ async function buildImageAttachments(
   for (let i = 0; i < assets.length; i += 1) {
     const asset = assets[i]!;
     const name = asset.fileName ?? `image_${Date.now()}_${i + 1}.jpg`;
-    const mimeType = asset.mimeType ?? 'image/jpeg';
-    const localUri = await copyIntoSandbox(asset.uri, name);
-    const sizeBytes = await resolveFileSize(localUri, asset.fileSize);
+    const initialMime = asset.mimeType ?? 'image/jpeg';
+    const copiedUri = await copyIntoSandbox(asset.uri, name);
+    const initialSize = await resolveFileSize(copiedUri, asset.fileSize);
+    const finalImg = await compressImageIfNeeded(
+      copiedUri,
+      initialSize,
+      asset.width,
+      asset.height,
+    );
     built.push({
       id: createId('att'),
       kind: 'image',
       name,
-      mimeType,
-      sizeBytes,
-      localUri,
-      width: asset.width,
-      height: asset.height,
+      mimeType: finalImg.mimeType ?? initialMime,
+      sizeBytes: finalImg.sizeBytes,
+      localUri: finalImg.uri,
+      width: finalImg.width,
+      height: finalImg.height,
     });
   }
 

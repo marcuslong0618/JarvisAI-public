@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy';
 import { getSecureKeyStore } from '@/services/security/apiKeyStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { redact } from '@/utils/redact';
@@ -81,18 +82,7 @@ export async function transcribeAudio(params: TranscribeAudioParams): Promise<st
   }
 
   const url = buildTranscriptionsUrl(params.baseUrl);
-  const form = new FormData();
-  const fileName = params.audioUri.split('/').pop() || 'voice.m4a';
-  form.append('file', {
-    uri: params.audioUri,
-    name: fileName,
-    type: 'audio/m4a',
-  } as unknown as Blob);
-  form.append('model', params.model?.trim() || 'whisper-1');
-  if (params.language) {
-    form.append('language', params.language);
-  }
-
+  const model = params.model?.trim() || 'whisper-1';
   const headers: Record<string, string> = {};
   Object.defineProperty(headers, 'Authorization', {
     value: `Bearer ${params.apiKey}`,
@@ -100,6 +90,75 @@ export async function transcribeAudio(params: TranscribeAudioParams): Promise<st
     writable: true,
     configurable: true,
   });
+
+  // 真实设备（Expo Go / RN 0.88）优先使用原生 FileSystem.createUploadTask，
+  // 避免 fetch(FormData) 抛出 Unsupported FormDataPart implementation。
+  if (!params.fetchImpl && typeof FileSystem.createUploadTask === 'function') {
+    const task = FileSystem.createUploadTask(url, params.audioUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: 'audio/m4a',
+      headers,
+      parameters: {
+        model,
+        ...(params.language ? { language: params.language } : {}),
+      },
+    });
+    const onAbort = () => {
+      void task.cancelAsync().catch(() => undefined);
+    };
+    params.signal?.addEventListener('abort', onAbort, { once: true });
+
+    let uploadRes: FileSystem.FileSystemUploadResult | undefined | null;
+    try {
+      uploadRes = await task.uploadAsync();
+    } catch (error) {
+      if (params.signal?.aborted) {
+        throw new SttRequestError('语音识别已取消。', 'aborted');
+      }
+      const msg = error instanceof Error ? redact(error.message) : '网络异常';
+      throw new SttRequestError(`语音识别网络请求失败：${msg}`, 'network');
+    } finally {
+      params.signal?.removeEventListener('abort', onAbort);
+    }
+
+    if (params.signal?.aborted || !uploadRes) {
+      throw new SttRequestError('语音识别已取消。', 'aborted');
+    }
+    if (uploadRes.status === 401 || uploadRes.status === 403) {
+      throw new SttRequestError('语音转文字服务鉴权失败，请检查所选服务商的 API Key。', 'unauthorized');
+    }
+    if (uploadRes.status < 200 || uploadRes.status >= 300) {
+      throw new SttRequestError(
+        `语音转文字服务返回异常（HTTP ${uploadRes.status}），请确认所选服务商支持 /audio/transcriptions。`,
+        'server',
+      );
+    }
+    let parsed: { text?: unknown } | null = null;
+    try {
+      parsed = JSON.parse(uploadRes.body) as { text?: unknown };
+    } catch {
+      throw new SttRequestError('语音识别返回了无法解析的响应。', 'server');
+    }
+    const recognized = typeof parsed?.text === 'string' ? parsed.text.trim() : '';
+    if (recognized.length === 0) {
+      throw new SttRequestError('未识别到有效语音内容。', 'empty');
+    }
+    return recognized;
+  }
+
+  const form = new FormData();
+  const fileName = params.audioUri.split('/').pop() || 'voice.m4a';
+  form.append('file', {
+    uri: params.audioUri,
+    name: fileName,
+    type: 'audio/m4a',
+  } as unknown as Blob);
+  form.append('model', model);
+  if (params.language) {
+    form.append('language', params.language);
+  }
 
   const doFetch = params.fetchImpl ?? fetch;
   let response: Response;

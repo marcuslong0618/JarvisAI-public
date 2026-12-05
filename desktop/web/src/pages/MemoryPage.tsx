@@ -44,6 +44,8 @@ export default function MemoryPage() {
   const [saving, setSaving] = useState(false);
 
   const [creating, setCreating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [newType, setNewType] = useState("SEMANTIC");
   const [newContent, setNewContent] = useState("");
   const [newSummary, setNewSummary] = useState("");
@@ -129,14 +131,17 @@ export default function MemoryPage() {
 
   const deleteMemory = useCallback(async () => {
     if (!selected) return;
-    if (!window.confirm("确定软删除（遗忘）这条记忆吗？")) return;
+    setDeleting(true);
     try {
       await client.jmeDelete(selected.id, { reason: "desktop_console" });
       notify("ok", "记忆已标记遗忘");
+      setConfirmDelete(false);
       setSelected(null);
       refresh();
     } catch (error) {
       notify("error", (error as Error).message);
+    } finally {
+      setDeleting(false);
     }
   }, [client, notify, refresh, selected]);
 
@@ -395,7 +400,7 @@ export default function MemoryPage() {
           actions={
             selected ? (
               <>
-                <button className="btn btn-sm" onClick={deleteMemory}>
+                <button className="btn btn-sm" onClick={() => setConfirmDelete(true)}>
                   删除
                 </button>
                 <button className="btn btn-sm btn-primary" disabled={saving} onClick={saveEdit}>
@@ -501,6 +506,47 @@ export default function MemoryPage() {
           </div>
         )}
       </Card>
+
+      {confirmDelete && selected && (
+        <Modal
+          title="确认删除记忆"
+          onClose={() => {
+            if (!deleting) setConfirmDelete(false);
+          }}
+          footer={
+            <>
+              <button
+                className="btn"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+              >
+                取消
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={deleting}
+                onClick={deleteMemory}
+              >
+                {deleting ? "删除中…" : "确认删除"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0, fontSize: 13 }}>
+            确定要软删除（遗忘）这条记忆吗？
+          </p>
+          <div
+            className="faint"
+            style={{
+              marginTop: 8,
+              fontSize: 12,
+              wordBreak: "break-word",
+            }}
+          >
+            {selected.summary || selected.content.slice(0, 120)}
+          </div>
+        </Modal>
+      )}
 
       {creating && (
         <Modal

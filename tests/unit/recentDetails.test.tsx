@@ -154,7 +154,7 @@ describe('cost page recent details (latest 10 + view more)', () => {
     });
     expect(screen.getAllByTestId('ledger-row-pc-ccswitch').length).toBe(1);
     expect(screen.getAllByTestId('ledger-row-mobile').length).toBe(1);
-    expect(screen.getByText('US$6.5500')).toBeTruthy();
+    expect(screen.getByText('US$6.55')).toBeTruthy();
     expect(screen.getByText('¥47.16')).toBeTruthy();
     // 电脑端行带 HTTP 状态码
     expect(screen.getByText(/HTTP 200/)).toBeTruthy();

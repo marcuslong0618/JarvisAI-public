@@ -113,14 +113,14 @@ export function JaiVisualChartCard({ data }: JaiVisualChartCardProps) {
           <View
             style={[
               styles.barFill,
-              { width: `${mobileShare}%`, backgroundColor: '#007AFF' },
+              { width: `${mobileShare}%`, backgroundColor: theme.colors.primaryFill },
             ]}
           />
           {desktopShare > 0 ? (
             <View
               style={[
                 styles.barFill,
-                { width: `${desktopShare}%`, backgroundColor: '#5856D6' },
+                { width: `${desktopShare}%`, backgroundColor: theme.colors.textTertiary },
               ]}
             />
           ) : null}

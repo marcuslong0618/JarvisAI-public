@@ -4,7 +4,7 @@ import { Card, SegmentedControl } from '@/components/ui';
 import type { SegmentedControlOption } from '@/components/ui/SegmentedControl';
 import { radii, spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
-import { formatMicroCny, formatTokenCount } from '@/utils/format';
+import { formatCompactTokenCount, formatMicroCny } from '@/utils/format';
 
 /**
  * 成本趋势卡片（COST-CCSWITCH-01）。
@@ -153,9 +153,9 @@ export function CostTrendCard({
             {scopeLabel !== undefined ? ` · ${scopeLabel}` : ''}
           </Text>
           <Text style={[styles.tokenMeta, { color: theme.colors.textSecondary }]} testID={`${testID}-tokens`}>
-            使用 Token：{formatTokenCount(totalTokens)}
+            使用 Token：{formatCompactTokenCount(totalTokens)}
             {tokenSummary && (tokenSummary.inputTokens > 0 || tokenSummary.outputTokens > 0)
-              ? `（输入 ${formatTokenCount(tokenSummary.inputTokens)} · 输出 ${formatTokenCount(tokenSummary.outputTokens)}）`
+              ? `（输入 ${formatCompactTokenCount(tokenSummary.inputTokens)} · 输出 ${formatCompactTokenCount(tokenSummary.outputTokens)}）`
               : ''}
           </Text>
         </View>
@@ -234,7 +234,7 @@ export function CostTrendCard({
           <Text style={[styles.selectedDetailText, { color: theme.colors.text }]}>
             {selectedPoint.key} · {formatMicroCny(selectedPoint.costMicroCny)}
             {selectedPoint.tokens !== undefined
-              ? ` · ${formatTokenCount(selectedPoint.tokens)} tok`
+              ? ` · ${formatCompactTokenCount(selectedPoint.tokens)} tok`
               : ''}
           </Text>
         </View>
@@ -278,7 +278,7 @@ export function CostTrendCard({
           <Text style={[styles.selectedDetailText, { color: theme.colors.text }]}>
             {selectedPoint.key} · {formatMicroCny(selectedPoint.costMicroCny)}
             {selectedPoint.tokens !== undefined
-              ? ` · ${formatTokenCount(selectedPoint.tokens)} tok`
+              ? ` · ${formatCompactTokenCount(selectedPoint.tokens)} tok`
               : ''}
           </Text>
         </View>

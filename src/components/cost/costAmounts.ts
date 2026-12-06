@@ -20,14 +20,14 @@ function roundTo(value: number, digits: number): number {
   return Math.round(value * factor) / factor;
 }
 
-/** USD → 展示字符串，固定 4 位小数（不足补 0，超过四舍五入）。 */
+/** USD → 展示字符串，统一 2 位小数。 */
 export function formatUsdAmount(usd: number | null | undefined): string {
   if (usd === null || usd === undefined || !Number.isFinite(usd)) {
     return '未配置';
   }
-  const rounded = roundTo(usd, 4);
+  const rounded = roundTo(usd, 2);
   const sign = rounded < 0 ? '-' : '';
-  return `${sign}US$${Math.abs(rounded).toFixed(4)}`;
+  return `${sign}US$${Math.abs(rounded).toFixed(2)}`;
 }
 
 /** CNY 展示字符串，固定 2 位小数；null 表示未配置，绝不渲染成 ¥0.00。 */

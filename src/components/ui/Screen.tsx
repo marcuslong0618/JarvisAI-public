@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +8,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SubpageHeader,
+  type SubpageHeaderAction,
+} from '@/components/common/SubpageHeader';
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 
@@ -16,6 +19,7 @@ type ScreenProps = {
   title?: string;
   subtitle?: string;
   onBack?: () => void;
+  rightAction?: SubpageHeaderAction;
   children: ReactNode;
   scroll?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
@@ -25,6 +29,7 @@ export function Screen({
   title,
   subtitle,
   onBack,
+  rightAction,
   children,
   scroll = true,
   contentContainerStyle,
@@ -33,21 +38,7 @@ export function Screen({
 
   const content = (
     <View style={[styles.content, contentContainerStyle]}>
-      {onBack !== undefined ? (
-        <Pressable
-          accessibilityLabel="返回聊天"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={onBack}
-          style={styles.backButton}
-          testID="screen-back-button"
-        >
-          <Text style={[styles.backText, { color: theme.colors.accent }]}>
-            ‹ 返回
-          </Text>
-        </Pressable>
-      ) : null}
-      {title !== undefined ? (
+      {onBack === undefined && title !== undefined ? (
         <Text
           accessibilityRole="header"
           style={[styles.title, { color: theme.colors.text }]}
@@ -69,6 +60,13 @@ export function Screen({
       edges={['top', 'left', 'right']}
       style={[styles.safe, { backgroundColor: theme.colors.bg }]}
     >
+      {onBack !== undefined ? (
+        <SubpageHeader
+          onBack={onBack}
+          rightAction={rightAction}
+          title={title}
+        />
+      ) : null}
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -98,23 +96,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     gap: spacing.lg,
     paddingHorizontal: spacing.page,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xxxl,
   },
   title: {
     ...typography.largeTitle,
     fontWeight: '700',
   },
-  backButton: {
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
-  },
-  backText: {
-    ...typography.body,
-    fontWeight: '600',
-  },
   subtitle: {
-    ...typography.body,
-    marginTop: -spacing.sm,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

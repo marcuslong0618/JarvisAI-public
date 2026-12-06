@@ -59,6 +59,21 @@ export function formatRatioPercent(value: number): string {
   return `${Math.round(Math.max(0, value) * 100)}%`;
 }
 
+/** 大数字缩写格式化（如 7.82B、210.4M、12.5K）；小于 10,000 保持千分位。 */
+export function formatCompactTokenCount(value: number): string {
+  const safe = Math.max(0, Number.isFinite(value) ? value : 0);
+  if (safe >= 1_000_000_000) {
+    return `${(safe / 1_000_000_000).toFixed(2)}B`;
+  }
+  if (safe >= 1_000_000) {
+    return `${(safe / 1_000_000).toFixed(1)}M`;
+  }
+  if (safe >= 10_000) {
+    return `${(safe / 1_000).toFixed(1)}K`;
+  }
+  return formatTokenCount(safe);
+}
+
 /**
  * 用首条用户消息生成默认会话标题；保留一行、限制长度。
  */

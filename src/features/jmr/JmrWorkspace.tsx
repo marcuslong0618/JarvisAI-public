@@ -86,10 +86,10 @@ const STATUS_FILTERS: readonly { value: JmrStatusFilter; label: string }[] = [
 ];
 
 const TONE_COLORS: Record<CareTone, string> = {
-  ok: '#34C759',
-  info: '#0A84FF',
-  warn: '#FF9500',
-  danger: '#FF3B30',
+  ok: '#16A34A',
+  info: '#6E6E73',
+  warn: '#D97706',
+  danger: '#DC2626',
 };
 
 export function JmrWorkspace({ showHeader = false }: JmrWorkspaceProps) {
@@ -306,9 +306,9 @@ export function JmrWorkspace({ showHeader = false }: JmrWorkspaceProps) {
     .filter((proposal) => proposal.status === 'PENDING')
     .slice(0, 3);
   const careTint =
-    theme.colorScheme === 'dark' ? 'rgba(10, 132, 255, 0.16)' : '#F3F7FF';
+    theme.colorScheme === 'dark' ? theme.colors.bgElevated : theme.colors.bgSecondary;
   const careTintSecondary =
-    theme.colorScheme === 'dark' ? 'rgba(140, 120, 255, 0.16)' : '#F7F4FF';
+    theme.colorScheme === 'dark' ? theme.colors.bgSecondary : theme.colors.controlBg;
 
   return (
     <ScrollView

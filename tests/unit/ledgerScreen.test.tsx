@@ -151,7 +151,7 @@ describe('unified ledger screen', () => {
 
     // 手机端只显示 CNY；电脑端同时显示 USD 与 CNY
     expect(screen.getByText('¥1.23')).toBeTruthy();
-    expect(screen.getByText('US$6.5500')).toBeTruthy();
+    expect(screen.getByText('US$6.55')).toBeTruthy();
     expect(screen.getByText('¥47.16')).toBeTruthy();
     expect(screen.getAllByText(/^US\$/)).toHaveLength(1);
   });

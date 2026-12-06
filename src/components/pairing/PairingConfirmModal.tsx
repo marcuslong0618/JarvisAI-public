@@ -149,15 +149,15 @@ export function PairingConfirmModal() {
               }}
               style={({ pressed }) => [
                 styles.button,
-                { backgroundColor: theme.colors.accent },
+                { backgroundColor: theme.colors.primaryFill },
                 pressed && styles.pressed,
               ]}
               testID="pairing-confirm-approve"
             >
               {busy === 'approve' ? (
-                <ActivityIndicator color={theme.colors.userBubbleText} />
+                <ActivityIndicator color={theme.colors.primaryFillText} />
               ) : (
-                <Text style={{ color: theme.colors.userBubbleText, fontWeight: '600' }}>数字一致，允许</Text>
+                <Text style={{ color: theme.colors.primaryFillText, fontWeight: '600' }}>数字一致，允许</Text>
               )}
             </Pressable>
           </View>

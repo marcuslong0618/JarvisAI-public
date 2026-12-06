@@ -105,9 +105,9 @@ export function AboutScreen({ info }: { info?: AppInfo }) {
   const otaRowValue = `${otaVersionPrefix}${otaStatusText ?? otaInfo.statusLabel}`;
 
   const heroTint =
-    theme.colorScheme === 'dark' ? 'rgba(10, 132, 255, 0.16)' : '#F3F7FF';
+    theme.colorScheme === 'dark' ? theme.colors.bgElevated : theme.colors.bgSecondary;
   const heroTintSecondary =
-    theme.colorScheme === 'dark' ? 'rgba(140, 120, 255, 0.14)' : '#F7F4FF';
+    theme.colorScheme === 'dark' ? theme.colors.bgSecondary : theme.colors.controlBg;
 
   return (
     <Screen scroll>

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   Alert,
-  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -30,11 +29,6 @@ import { useVoiceStore } from '@/stores/voiceStore';
 import type { SpeechRatePreset } from '@/services/voice/voiceSettings';
 import type { WebSearchMode } from '@/services/jai/types';
 import { getAppInfo } from '@/services/appInfo';
-import {
-  applyOtaUpdate,
-  checkAndDownloadOtaUpdate,
-  getOtaUpdateInfo,
-} from '@/services/updates/otaUpdateService';
 import { WebSearchSettingsModal } from '@/features/settings/WebSearchSettingsModal';
 
 /**
@@ -70,9 +64,6 @@ const WEB_SEARCH_MODE_OPTIONS: SegmentedControlOption<WebSearchMode>[] = [
 export default function SettingsScreen() {
   const theme = useColorTheme();
   const appInfo = getAppInfo();
-  const otaInfo = getOtaUpdateInfo();
-  const [otaChecking, setOtaChecking] = useState(false);
-  const [otaStatusText, setOtaStatusText] = useState<string | null>(null);
 
   const user = useAuthStore((state) => state.user);
   const authStatus = useAuthStore((state) => state.status);
@@ -127,74 +118,6 @@ export default function SettingsScreen() {
       ? '跟随主力模型'
       : (fastModelOptions.find((item) => item.id === jaiFastModelRef)?.label ??
           jaiFastModelRef);
-
-  const handleCheckOtaUpdate = async () => {
-    if (otaChecking) {
-      return;
-    }
-    setOtaChecking(true);
-    setOtaStatusText('检查中...');
-    try {
-      const result = await checkAndDownloadOtaUpdate();
-      if (result.status === 'ready') {
-        setOtaStatusText('新版本已就绪');
-        Alert.alert('发现新版本', result.message, [
-          { text: '稍后', style: 'cancel' },
-          {
-            text: '立即重启',
-            onPress: () => {
-              void applyOtaUpdate();
-            },
-          },
-        ]);
-        return;
-      }
-
-      if (result.status === 'release-available') {
-        setOtaStatusText(
-          result.latestVersion ? `发现 v${result.latestVersion}` : '发现新版本',
-        );
-        Alert.alert('发现新版本', result.message, [
-          { text: '稍后', style: 'cancel' },
-          {
-            text: '前往下载',
-            onPress: () => {
-              if (result.releaseUrl) {
-                void Linking.openURL(result.releaseUrl);
-              }
-            },
-          },
-        ]);
-        return;
-      }
-
-      if (result.status === 'expo-go') {
-        setOtaStatusText('开发预览模式');
-        Alert.alert('开发预览模式', result.message);
-        return;
-      }
-
-      if (result.status === 'unsupported') {
-        setOtaStatusText('未启用热更新');
-        Alert.alert('提示', result.message);
-        return;
-      }
-
-      if (result.status === 'up-to-date') {
-        setOtaStatusText('已是最新');
-        Alert.alert('检查完成', result.message);
-        return;
-      }
-
-      setOtaStatusText('检查失败');
-      Alert.alert('检查更新失败', result.message);
-    } finally {
-      setOtaChecking(false);
-    }
-  };
-
-  const otaVersionPrefix = otaInfo.appVersion ? `v${otaInfo.appVersion} · ` : '';
-  const otaRowValue = `${otaVersionPrefix}${otaStatusText ?? otaInfo.statusLabel}`;
 
   const sttProviderLabel =
     voiceSettings.sttProviderId === null
@@ -296,12 +219,6 @@ export default function SettingsScreen() {
           onPress={() => router.push('/about')}
           title="关于 JarvisAI"
           value={appInfo.version ?? '未提供'}
-        />
-        <Row
-          icon={{ name: 'arrow.triangle.2.circlepath', tone: 'teal' }}
-          onPress={() => void handleCheckOtaUpdate()}
-          title="检查应用更新"
-          value={otaRowValue}
         />
         <Row
           icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}

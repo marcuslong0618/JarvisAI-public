@@ -103,7 +103,7 @@ describe('settings screen', () => {
     await fireEvent.press(screen.getByText('开源许可'));
     expect(mockPush).toHaveBeenCalledWith('/licenses');
 
-    expect(screen.getByText('检查应用更新')).toBeTruthy();
+    expect(screen.queryByText('检查应用更新')).toBeNull();
     const webSearchSection = screen.getByTestId('settings-jai-web-search');
     expect(webSearchSection).toBeTruthy();
     expect(useChatStore.getState().webSearchMode).toBe('auto');

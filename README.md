@@ -18,6 +18,7 @@
 
 [![语言](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-red?style=flat-square)](#社区参与)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
+[![爱发电](https://img.shields.io/badge/爱发电-支持作者-946ce6?style=flat-square)](https://ifdian.net/a/jarvisai)
 
 **简体中文** | [English](README.en.md)
 
@@ -213,3 +214,9 @@ deliverables/         阶段交付与独立审计报告
 ### 进入下一阶段前的退出条件
 
 每个阶段须完整经过设计、实现、全量测试（0 failed）、独立只读审计（含项目外临时探针）与公开仓隐私门禁，绝不以「代码写完」替代交付标准。当前主线已完成 `v2.1.1` 全栈基线与 `JAI-01` 落地（手机端 `151 suites / 1481 tests` 全绿），后续进入 `LINUX-HUB-01` 前重点补齐日常真机长期稳定性与多设备切换体验。
+
+---
+
+## 支持项目
+
+如果 JarvisAI 对你有帮助，欢迎通过 [爱发电](https://ifdian.net/a/jarvisai) 赞助支持作者。你的赞助将用于支持多端适配与持续开源迭代；未来上架 App Store 时，早期赞助者可享 TestFlight 抢先内测与商店版权益。

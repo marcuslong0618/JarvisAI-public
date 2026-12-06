@@ -56,6 +56,8 @@
 | 2026-12-05 | **2.1.1**：合入 Windows Tauri 2 原生打包脚本（`desktop/win/build-win-app.ps1`）与 Rust 27 项单测全绿、关闭安全与卫生遗留项（`WT-1` / `WT-2` / `PB-7`）、移除废弃 V1 独立目录（`jme/`、`pc-bridge/`）与孤立占位页、全仓测试门禁 0 failed |
 | 2026-12-05 | **JAI-01 / 02（`feat/jai-01-core`）**：上线 **Jarvis Agent Intelligence 智能中枢**（三类意图分流、快慢模型省钱路由、硬编码 `L0-L3` 审批闸门、`MAX_STEPS=5` / `MAX_RETRIES=2` 有界自纠）、沉浸聊天与左侧滑出抽屉（会话置顶/搜索/头像进设置）、默认 `auto` 自主联网与 `web_search → web_fetch` 自动两步深读、8 种原生 Generative UI 可视化卡片 + Markdown 表格渲染，以及免 Key `market_quote` / `weather_forecast` / `smart_calc` 工具套件 |
 | 2026-12-06 | **2.2.0**：正式发布 `v2.2.0`（修复审计 A/B/C 发现项并统一版本号）；新增手动触发的 0 元 iOS 未签名云打包工作流（`.github/workflows/build-ios-unsigned.yml`，`macos-latest` 零密钥产出 `.ipa`）；新增爱发电赞助入口（`.github/FUNDING.yml`）并更新 `JarvisAI v2.2` 宣传封面 |
+| 2026-12-06 | **2.2.x（移动端极简重构与沙盒视觉引擎）**：全 App 单色极简视觉与弹簧动效重构、内置 OTA 与 GitHub Releases 更新检查、`SubpageHeader` 吸顶优化；新增 `jarvis-ui` 隔离 HTML/SVG 沙盒渲染引擎（自动渲染 Mermaid / SVG 卡片） |
+| 2026-12-06 | **3.0.0（`feat/desktop-v3-command-center`，Jarvis Desktop v3.0 纯黑极简指挥中心）**：桌面端全面升级为纯黑 `#000000` / 纯白 `#FFFFFF` 单色极简体系与 5 项侧栏（`对话` / `工作台` / `记忆` / `成本` / `设置`）；统一「工作台」支持项目置顶/隐藏、`⌘+Enter` 一步直发与只读 `git diff --stat`；新增桌面「对话」页与完整 JAI 智能中枢引擎（意图分流、快慢模型路由、三态联网 + 两步深读、`L0–L3` 审批、AST 安全计算、SSRF 防护、8 大 `jarvis-viz` 原生组件 + `sandbox=""` 隔离 `jarvis-ui` 卡片、文档/图片多模态）；上线后台 `asyncio` 调度器（每日定时晨报 + SQLite Online Backup 每日热备保留最近 7 份）；升级 Tauri 2 全局快捷键（`⌥+Space` / `Alt+Space`）与托盘实时状态摘要，并修复 WKWebView `index.html` 缓存问题 |
 
 ---
 
@@ -117,13 +119,13 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 npx tsc --noEmit
 npx jest --maxWorkers=2
 
-# 桌面端 Python 守护进程测试（252 tests）
+# 桌面端 Python 守护进程测试
 cd desktop/daemon && .venv/bin/python -m pytest -q   # Windows 用 .venv\Scripts\python.exe
 
-# 桌面端 Web 控制台构建
-cd desktop/web && npx tsc --noEmit && npm run build
+# 桌面端 Web 控制台构建与 viz 清洗/解析单测
+cd desktop/web && npx tsc --noEmit && npm run build && npm run test:viz
 
-# 桌面端 Tauri Rust 单元测试（27 tests，需已安装 Rust 工具链）
+# 桌面端 Tauri Rust 单元测试（29 tests，需已安装 Rust 工具链）
 cd desktop/src-tauri && cargo test
 ```
 
@@ -180,13 +182,13 @@ deliverables/         阶段交付与独立审计报告
 | 3 | `JME-API-01 / OPEN-01` | 对外公开 API、SDK 与独立开源记忆基础设施 | P1 | ✅ 已独立开源为 [JarvisMind](https://github.com/marcuslong0618/JarvisMind) |
 | 4 | `SEC-CLOSURE-01` | 遗留安全债（`PB-1`/`WT-1`/`WT-2`/`JB-1`/`PB-7`）与公开仓隐私清理 | P0 | ✅ 已于 `v2.1.1` 清零 |
 | 5 | `JME-UNIFIED-01` | JME 双模统一记忆系统（桌面内置 + App 离线兜底 + 双向同步 + 旧库只读导入） | P0 | ✅ 已于 `v2.1.0` 落地 |
-| 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ Mac/Win 均已跑通打包与单测（`v2.1.1`） |
+| 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ 已升级至 **v3.0.0 纯黑极简指挥中心**（含桌面 JAI 对话引擎、统一工作台、定时任务与全局快捷键） |
 | 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 | P0 | ✅ 已于 `v2.1.0` 落地，持续真机打磨 |
 | 8 | `LINUX-HUB-01` | Linux 远程记忆服务端与多设备中继（支持外出 5G / Tailscale 跨网漫游） | P1 | ⏳ 下一阶段规划 |
 | 9 | `JAI-01` | 智能中枢：快慢模型路由、自主三态联网、`web_search -> web_fetch` 两步深读、8 种声明式可视化、免 Key 工具套件（行情/天气/计算）与 `L0–L3` 审批验证 | P1 | ✅ 已于主线落地 |
 | 10 | `JAR-01` | 安全执行运行时：L0–L3 权限分级、幂等、审计、高风险人工确认 | P1 | ⏳ 规划中（`L0–L3` 分级与人工确认已在 `JAI-01` 率先落地，后续承接桌面桥接引擎） |
 | 11 | `JCP-01` | 认知画像：从 JME/JKG 派生，严格区分事实与系统推断 | P2 | ⏳ 规划中 |
-| 12 | `JPA-01` | 主动智能：五级渐进权限（观察 → 建议 → 授权后执行） | P2 | ⏳ 规划中 |
+| 12 | `JPA-01` | 主动智能：五级渐进权限（观察 → 建议 → 授权后执行） | P2 | 🚧 桌面端已落地定时晨报与 JME 每日热备调度器雏形（`v3.0.0`） |
 | 13 | `JMM-01` | 多模态记忆：图片、语音、视频、文档（原始文件与结构化记忆分离） | P2 | ⏳ 规划中 |
 | 14 | `JVA-01` | 实时语音：低延迟可打断连续对话，未来支持唤醒词 | P2 | ⏳ 规划中 |
 
@@ -194,7 +196,7 @@ deliverables/         阶段交付与独立审计报告
 
 ### 阶段重点
 
-- **已完成基线（1–7 & 9，至 `v2.2.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与首页「远程项目」原生 Agent 续聊全部跑通；主线已同步落地 `JAI-01` 智能中枢、沉浸抽屉导航、8 种原生声明式可视化、三态自主联网与免 Key 实时工具套件，历史安全债清零，并已提供手动触发的 0 元 iOS 未签名 `.ipa` 云打包工作流。
+- **已完成基线（1–7 & 9，至 `v3.0.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与统一「工作台」全部跑通；手机端与桌面端均已对齐 `JAI-01` 智能中枢、双引擎可视化渲染（`jarvis-viz` 8 类原生组件 + `jarvis-ui` 沙盒卡片）、三态自主联网与免 Key 实时工具套件，桌面端 `v3.0.0` 并已落地纯黑/纯白单色指挥中心、每日定时晨报、SQLite Online Backup 热备与 `⌥+Space` / `Alt+Space` 全局快捷键。
 - **下一阶段（8：`LINUX-HUB-01`）**：提供可选的 Linux Docker 独立部署与反向长连接中继，解决电脑关机或外出切 5G 时的跨网漫游与多设备（公司 Windows + 家里 Mac）统一调度。
 - **远期智能与行动阶段（10–14）**：承接 `JAI-01` 已落地的 `L0–L3` 分级闸门，演进 JAR 统一安全执行运行时（幂等与审计）、JCP 派生认知画像、JPA 授权主动智能、JMM 多模态记忆与 JVA 实时语音交互。
 

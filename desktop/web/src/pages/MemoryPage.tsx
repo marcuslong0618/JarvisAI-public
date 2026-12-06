@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EmbeddedJmeImportReport, MemoryItem, MemoryStatus } from "../api/types";
 import { useApp } from "../context";
 import { formatNumber, shortTime, useAsync, usePolling } from "../hooks";
-import { Badge, Banner, Card, Empty, Field, Modal, Spinner } from "../components/ui";
+import { Badge, Banner, Card, Empty, Field, Modal, MonochromeSelect, Spinner } from "../components/ui";
 
 const MEMORY_TYPES = ["PROFILE", "SEMANTIC", "EPISODIC", "PROJECT", "WORKING", "REFLECTION"];
 const MEMORY_TYPE_LABELS: Record<string, string> = {
@@ -256,6 +256,19 @@ export default function MemoryPage() {
             {statusBadge}
             <button
               className="btn btn-sm"
+              onClick={async () => {
+                try {
+                  const rec = await client.runSchedule("daily_jme_backup");
+                  notify(rec.status === "completed" ? "ok" : "error", rec.summary);
+                } catch (err) {
+                  notify("error", (err as Error).message);
+                }
+              }}
+            >
+              一键热备
+            </button>
+            <button
+              className="btn btn-sm"
               onClick={() => {
                 setImportPreview(null);
                 setShowImport(true);
@@ -316,20 +329,18 @@ export default function MemoryPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <select
+            <MonochromeSelect
               value={typeFilter}
-              onChange={(event) => {
+              options={[
+                { value: "", label: "全部类型" },
+                ...MEMORY_TYPES.map((type) => ({ value: type, label: memoryTypeLabel(type) })),
+              ]}
+              onChange={(val) => {
                 setOffset(0);
-                setTypeFilter(event.target.value);
+                setTypeFilter(val);
               }}
-            >
-              <option value="">全部类型</option>
-              {MEMORY_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {memoryTypeLabel(type)}
-                </option>
-              ))}
-            </select>
+              ariaLabel="按记忆类型筛选"
+            />
           </form>
 
           {list.loading && !list.data ? (
@@ -564,13 +575,12 @@ export default function MemoryPage() {
           }
         >
           <Field label="类型" htmlFor="new-type">
-            <select id="new-type" value={newType} onChange={(event) => setNewType(event.target.value)}>
-              {MEMORY_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {memoryTypeLabel(type)}
-                </option>
-              ))}
-            </select>
+            <MonochromeSelect
+              value={newType}
+              options={MEMORY_TYPES.map((type) => ({ value: type, label: memoryTypeLabel(type) }))}
+              onChange={setNewType}
+              ariaLabel="选择记忆类型"
+            />
           </Field>
           <Field label="内容" htmlFor="new-content">
             <textarea

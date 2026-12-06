@@ -203,7 +203,7 @@ pub fn open_log_dir(app: &AppHandle) {
     let _ = std::process::Command::new(opener).arg(dir).spawn();
 }
 
-/// 让托盘菜单的文案跟随真实状态。
+/// 让托盘菜单的文案与实时摘要跟随真实状态。
 pub fn sync_tray(app: &AppHandle) {
     let state = app.state::<CoreState>();
     let status = if state.is_paused() {
@@ -213,7 +213,19 @@ pub fn sync_tray(app: &AppHandle) {
     } else {
         crate::tray::TrayStatus::Stopped
     };
-    crate::tray::refresh(app, status);
+    let mut summary = crate::tray::TraySummary {
+        status,
+        ..crate::tray::TraySummary::default()
+    };
+    if status == crate::tray::TrayStatus::Running {
+        if let Some(health) = crate::supervisor::fetch_health_summary(state.port()) {
+            summary.paired_devices = health.paired_devices;
+            summary.today_cost_cny = health.today_cost_cny;
+            summary.active_runs_count = health.active_runs_count;
+            summary.morning_briefing_enabled = health.morning_briefing_enabled;
+        }
+    }
+    crate::tray::refresh_summary(app, summary);
 }
 
 /// 退出前关掉核心。托盘「退出」与 Cmd+Q 都走这里。

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import type { ModelEntry, Provider } from "../api/types";
 import { useApp } from "../context";
 import { formatUsd, useAsync } from "../hooks";
-import { Badge, Banner, Card, Empty, Field, Modal, Spinner } from "../components/ui";
+import { Badge, Banner, Card, Empty, Field, Modal, MonochromeSelect, Spinner } from "../components/ui";
 
 const API_TYPE_OPTIONS = [
   { value: "openai", label: "OpenAI 兼容" },
@@ -433,20 +433,16 @@ export default function ModelsPage() {
               />
             </Field>
             <Field label="API 类型 / 协议" htmlFor="p-type">
-              <select
-                id="p-type"
+              <MonochromeSelect
                 value={providerForm.api_type}
-                onChange={(event) => setProviderForm({ ...providerForm, api_type: event.target.value })}
-              >
-                {API_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-                {!API_TYPE_OPTIONS.some((opt) => opt.value === providerForm.api_type) && (
-                  <option value={providerForm.api_type}>{providerForm.api_type}</option>
-                )}
-              </select>
+                options={
+                  API_TYPE_OPTIONS.some((opt) => opt.value === providerForm.api_type)
+                    ? API_TYPE_OPTIONS
+                    : [...API_TYPE_OPTIONS, { value: providerForm.api_type, label: providerForm.api_type }]
+                }
+                onChange={(val) => setProviderForm({ ...providerForm, api_type: val })}
+                ariaLabel="API 类型"
+              />
             </Field>
           </div>
           <Field label="Base URL *" htmlFor="p-url">

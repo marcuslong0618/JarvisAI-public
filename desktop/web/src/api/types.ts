@@ -24,6 +24,12 @@ export interface Health {
   jme_backend?: string;
   jme_memory_count?: number;
   cc_switch_available: boolean;
+  paired_devices?: number;
+  active_runs_count?: number;
+  today_cost_usd?: number;
+  today_cost_cny?: number;
+  morning_briefing_enabled?: boolean;
+  latest_briefing_at?: string | null;
   detected_apps: DetectedApp[];
   listen: { host: string; port: number };
 }
@@ -49,6 +55,12 @@ export interface Settings {
   usd_to_cny_rate: number;
   cc_switch_db_path: string;
   desktop_home: string;
+  pinned_project_ids?: string[];
+  hidden_project_ids?: string[];
+  jai_default_model_id?: string;
+  jai_fast_model_id?: string;
+  jai_web_search_mode?: "auto" | "force" | "off";
+  jai_reasoning_effort?: "minimal" | "low" | "medium" | "high" | "xhigh";
 }
 
 export interface MemoryItem {
@@ -528,6 +540,8 @@ export interface RemoteProject {
   source?: "workspace" | "discovered";
   source_agents?: string[];
   last_active_at?: string | null;
+  pinned?: boolean;
+  hidden?: boolean;
   active_runs?: RunSnapshot[];
   sessions?: SessionSummary[];
 }
@@ -559,9 +573,114 @@ export interface SessionDetail extends SessionSummary {
 export interface RemoteProjectList {
   projects: RemoteProject[];
   count: number;
+  hidden_count?: number;
   runnable_count: number;
   agents: BridgeApp[];
   available_agents: string[];
   device_name: string;
   platform: string | null;
+}
+
+export interface ProjectGitDiff {
+  project_id: string;
+  is_git_repo: boolean;
+  branch: string;
+  diff_stat: string;
+  changed_files: string[];
+  summary: string;
+}
+
+export interface NativeSessionSummary {
+  session_id: string;
+  agent: string;
+  title: string;
+  updated_at?: string;
+  message_count?: number;
+}
+
+export interface ChatStep {
+  id: string;
+  title: string;
+  status: "done" | "awaiting_approval" | "rejected" | "running";
+  approval_id?: string;
+}
+
+export interface ChatAttachmentInput {
+  kind: "image" | "document";
+  name: string;
+  content: string;
+  is_base64?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  attachments?: { kind: string; name: string }[];
+  steps?: ChatStep[];
+  route?: string | null;
+  model_id?: string | null;
+  created_at: string;
+}
+
+export interface ChatSessionSummary {
+  session_id: string;
+  title: string;
+  pinned: boolean;
+  model_id: string;
+  reasoning_effort: string;
+  web_search_mode: string;
+  message_count: number;
+  last_preview: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatSessionDetail {
+  session_id: string;
+  title: string;
+  pinned: boolean;
+  model_id: string;
+  reasoning_effort: string;
+  web_search_mode: string;
+  messages: ChatMessage[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduleItem {
+  id: string;
+  name: string;
+  kind: "briefing" | "jme_backup" | string;
+  description: string;
+  time_hhmm: string;
+  enabled: boolean;
+  last_run_at: string | null;
+  last_run_date: string | null;
+  last_status: string | null;
+}
+
+export interface ScheduleRunRecord {
+  id: string;
+  schedule_id: string;
+  kind: string;
+  status: string;
+  summary: string;
+  ran_at: string;
+}
+
+export interface BriefingReport {
+  id: string;
+  date: string;
+  generated_at: string;
+  title: string;
+  markdown: string;
+  summary: string;
+}
+
+export interface JmeBackupFile {
+  filename: string;
+  path: string;
+  size_bytes: number;
+  created_at: string;
 }

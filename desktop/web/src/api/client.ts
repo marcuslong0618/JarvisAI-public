@@ -8,6 +8,10 @@
  */
 import type {
   BridgeApp,
+  BriefingReport,
+  ChatAttachmentInput,
+  ChatSessionDetail,
+  ChatSessionSummary,
   CostLogs,
   CostSummary,
   DiscoveryDevices,
@@ -15,21 +19,26 @@ import type {
   EmbeddedJmeList,
   EmbeddedJmeStatus,
   Health,
+  JmeBackupFile,
   MemoryItem,
   MemoryList,
   MemoryStatus,
   ModelEntry,
+  NativeSessionSummary,
   NetworkCandidates,
   PairedDeviceList,
   PairingChallenge,
   PairingQr,
   PairingStatus,
+  ProjectGitDiff,
   Provider,
   ProviderList,
   RemoteProject,
   RemoteProjectList,
   RunSnapshot,
   RunStatus,
+  ScheduleItem,
+  ScheduleRunRecord,
   SessionDetail,
   SessionSummary,
   Settings,
@@ -412,8 +421,30 @@ export class ApiClient {
   }
 
   // ---------------------------------------------------------------- projects
-  remoteProjects(refresh = false): Promise<RemoteProjectList> {
-    return this.request<RemoteProjectList>("/bridge/projects", { query: { refresh } });
+  remoteProjects(refresh = false, includeHidden = false): Promise<RemoteProjectList> {
+    return this.request<RemoteProjectList>("/bridge/projects", {
+      query: { refresh, include_hidden: includeHidden || undefined },
+    });
+  }
+
+  putProjectVisibility(
+    projectId: string,
+    body: { pinned?: boolean; hidden?: boolean },
+  ): Promise<{ project_id: string; pinned: boolean; hidden: boolean }> {
+    return this.request(`/bridge/projects/${encodeURIComponent(projectId)}/visibility`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  }
+
+  projectGitDiff(projectId: string): Promise<ProjectGitDiff> {
+    return this.request<ProjectGitDiff>(`/bridge/projects/${encodeURIComponent(projectId)}/git-diff`);
+  }
+
+  nativeSessions(projectId: string, limit = 20): Promise<{ sessions: NativeSessionSummary[]; count: number }> {
+    return this.request(`/bridge/projects/${encodeURIComponent(projectId)}/native-sessions`, {
+      query: { limit },
+    });
   }
 
   remoteProject(projectId: string): Promise<RemoteProject> {
@@ -478,6 +509,158 @@ export class ApiClient {
 
   cancelRun(runId: string): Promise<RunSnapshot> {
     return this.request<RunSnapshot>(`/bridge/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
+  }
+
+  // ------------------------------------------------------------------ chat (JAI)
+  chatSessions(q = "", limit = 50): Promise<{ sessions: ChatSessionSummary[]; count: number }> {
+    return this.request("/chat/sessions", { query: { q: q || undefined, limit } });
+  }
+
+  createChatSession(body: {
+    title?: string;
+    model_id?: string;
+    reasoning_effort?: string;
+    web_search_mode?: string;
+  } = {}): Promise<{ session: ChatSessionDetail }> {
+    return this.request("/chat/sessions", { method: "POST", body: JSON.stringify(body) });
+  }
+
+  chatSession(sessionId: string): Promise<{ session: ChatSessionDetail }> {
+    return this.request(`/chat/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
+  updateChatSession(
+    sessionId: string,
+    patch: {
+      title?: string;
+      pinned?: boolean;
+      model_id?: string;
+      reasoning_effort?: string;
+      web_search_mode?: string;
+    },
+  ): Promise<{ session: ChatSessionDetail }> {
+    return this.request(`/chat/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  }
+
+  deleteChatSession(sessionId: string): Promise<{ deleted: boolean; session_id: string }> {
+    return this.request(`/chat/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  }
+
+  approveChatRun(
+    runId: string,
+    approvalId: string,
+    decision: "approve" | "reject",
+  ): Promise<{ run_id: string; approval_id: string; decision: string }> {
+    return this.request(`/chat/${encodeURIComponent(runId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ approval_id: approvalId, decision }),
+    });
+  }
+
+  cancelChatRun(runId: string): Promise<{ run_id: string; cancelled: boolean }> {
+    return this.request(`/chat/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
+  }
+
+  streamChatSend(
+    body: {
+      session_id?: string;
+      message: string;
+      model_id?: string;
+      reasoning_effort?: string;
+      web_search_mode?: string;
+      attachments?: ChatAttachmentInput[];
+    },
+    options: {
+      onEvent: (event: { id?: number; type: string; data: Record<string, unknown> }) => void;
+      onDone?: () => void;
+      onError?: (error: ApiError) => void;
+    },
+  ): () => void {
+    const controller = new AbortController();
+    const token = getToken();
+    const headers: Record<string, string> = {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    void (async () => {
+      try {
+        const response = await fetch(`${API}/chat/send`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        if (response.status === 401) {
+          this.onUnauthorized?.();
+          throw new ApiError(401, "unauthorized", "令牌无效或已过期");
+        }
+        if (!response.ok || !response.body) {
+          throw new ApiError(response.status, "stream_failed", `对话流打开失败（HTTP ${response.status}）`);
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const frame = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            const parsed = parseFrame(frame);
+            if (parsed) options.onEvent(parsed);
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+        options.onDone?.();
+      } catch (error) {
+        if ((error as Error).name === "AbortError") return;
+        options.onError?.(
+          error instanceof ApiError
+            ? error
+            : new ApiError(0, "stream_failed", (error as Error).message),
+        );
+      }
+    })();
+
+    return () => controller.abort();
+  }
+
+  // ---------------------------------------------------------------- schedules
+  schedules(): Promise<{ schedules: ScheduleItem[]; count: number }> {
+    return this.request("/schedules");
+  }
+
+  updateSchedule(
+    scheduleId: string,
+    patch: { enabled?: boolean; time_hhmm?: string; name?: string },
+  ): Promise<ScheduleItem> {
+    return this.request(`/schedules/${encodeURIComponent(scheduleId)}`, {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
+  }
+
+  runSchedule(scheduleId: string): Promise<ScheduleRunRecord> {
+    return this.request(`/schedules/${encodeURIComponent(scheduleId)}/run`, { method: "POST" });
+  }
+
+  scheduleHistory(limit = 30): Promise<{ history: ScheduleRunRecord[]; count: number }> {
+    return this.request("/schedules/history", { query: { limit } });
+  }
+
+  latestBriefing(): Promise<{ available: boolean; briefing: BriefingReport | null }> {
+    return this.request("/schedules/briefings/latest");
+  }
+
+  scheduleBackups(): Promise<{ backups: JmeBackupFile[]; count: number; backup_dir: string }> {
+    return this.request("/schedules/backups");
   }
 
   /**

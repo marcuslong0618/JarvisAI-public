@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { RunStatus } from "../api/types";
 
 export function Card(props: {
@@ -146,5 +146,72 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
     <Badge kind={meta.kind} dot>
       {meta.label}
     </Badge>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  hint?: string;
+}
+
+export function MonochromeSelect(props: {
+  value: string;
+  options: readonly SelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  compact?: boolean;
+  ariaLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDocClick);
+    return () => window.removeEventListener("mousedown", onDocClick);
+  }, [open]);
+
+  const current = props.options.find((opt) => opt.value === props.value);
+
+  return (
+    <div ref={rootRef} className={`mono-select ${props.compact ? "mono-select-compact" : ""}`}>
+      <button
+        type="button"
+        className="mono-select-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={props.ariaLabel}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="mono-select-label">{current?.label ?? props.placeholder ?? "请选择"}</span>
+        <span className="mono-select-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="mono-select-menu" role="listbox">
+          {props.options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              role="option"
+              aria-selected={opt.value === props.value}
+              className={`mono-select-option ${opt.value === props.value ? "is-active" : ""}`}
+              onClick={() => {
+                props.onChange(opt.value);
+                setOpen(false);
+              }}
+            >
+              <span>{opt.label}</span>
+              {opt.hint && <span className="mono-select-hint">{opt.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

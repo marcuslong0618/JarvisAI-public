@@ -626,6 +626,48 @@ pub fn parse_status_line(head: &[u8]) -> Option<u16> {
     parts.next()?.parse::<u16>().ok()
 }
 
+/// `/api/v1/health` 返回的实时摘要，用于托盘菜单动态展示。
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+pub struct HealthSummary {
+    pub paired_devices: u64,
+    pub today_cost_cny: f64,
+    pub active_runs_count: u64,
+    pub morning_briefing_enabled: bool,
+}
+
+pub fn parse_health_summary_json(raw: &str) -> Option<HealthSummary> {
+    serde_json::from_str::<HealthSummary>(raw.trim()).ok()
+}
+
+/// 读取 `/api/v1/health` 的 JSON 摘要（复用零客户端库的 TcpStream 探测）。
+pub fn fetch_health_summary(port: u16) -> Option<HealthSummary> {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&address, PROBE_TIMEOUT).ok()?;
+    let _ = stream.set_read_timeout(Some(PROBE_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(PROBE_TIMEOUT));
+    let request = format!(
+        "GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+
+    let mut raw = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 1024];
+    while raw.len() < 16_384 {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&chunk[..n]),
+            Err(_) => break,
+        }
+    }
+    let text = std::str::from_utf8(&raw).ok()?;
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    if parse_status_line(head.as_bytes()) != Some(200) {
+        return None;
+    }
+    parse_health_summary_json(body)
+}
+
 /// 轮询到就绪或超时。
 pub fn wait_until_ready(port: u16, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
@@ -676,6 +718,23 @@ mod tests {
         // 1 号端口在本机上不可能有我们的服务；探测必须干净地返回 false
         // 而不是 panic 或永久阻塞。
         assert!(!probe_health(1));
+    }
+
+    #[test]
+    fn health_summary_parses_full_and_partial_json() {
+        let full = r#"{"status":"ok","paired_devices":2,"today_cost_cny":12.34,"active_runs_count":1,"morning_briefing_enabled":true}"#;
+        let parsed = parse_health_summary_json(full).expect("valid json");
+        assert_eq!(parsed.paired_devices, 2);
+        assert!((parsed.today_cost_cny - 12.34).abs() < 1e-6);
+        assert_eq!(parsed.active_runs_count, 1);
+        assert!(parsed.morning_briefing_enabled);
+
+        let partial = r#"{"status":"ok"}"#;
+        let fallback = parse_health_summary_json(partial).expect("partial json");
+        assert_eq!(fallback.paired_devices, 0);
+        assert!(!fallback.morning_briefing_enabled);
+
+        assert!(parse_health_summary_json("not json").is_none());
     }
 
     #[test]

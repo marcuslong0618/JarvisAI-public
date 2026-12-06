@@ -118,6 +118,15 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             tray::show_main(app);
         }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        tray::quick_chat(app);
+                    }
+                })
+                .build(),
+        )
         .manage(CoreState::new())
         .manage(tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
@@ -138,6 +147,7 @@ pub fn run() {
             }
             // 托盘先建：核心启动失败时，它是用户唯一可操作的重试入口。
             tray::build(app.handle(), app.default_window_icon().cloned())?;
+            register_quick_chat_shortcut(app.handle());
             start_core(app.handle());
             watch_core(app.handle());
             Ok(())
@@ -184,16 +194,35 @@ pub fn run() {
 /// `running: true`，引导页则永远转圈。`poll_exit` 只在这里被调用，它是唯一的收尸入口；
 /// 暂停 / 重启走的是 `shutdown`，会先把进程从状态里拿走，所以这里返回 `Some` 时一定是
 /// 「非预期退出」。
+fn register_quick_chat_shortcut(app: &tauri::AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+    if let Err(error) = app.global_shortcut().register("Alt+Space") {
+        if let Some(sink) = app.state::<CoreState>().sink() {
+            sink.line(
+                "app",
+                &format!("global shortcut Alt+Space unavailable (degraded): {error}"),
+            );
+        }
+    }
+}
+
 fn watch_core(app: &tauri::AppHandle) {
     let handle = app.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        let state = handle.state::<CoreState>();
-        if let Some(code) = state.poll_exit() {
-            if let Some(sink) = state.sink() {
-                sink.line("app", &format!("core exited unexpectedly with {code}"));
+    std::thread::spawn(move || {
+        let mut tick: u32 = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            tick = tick.wrapping_add(1);
+            let state = handle.state::<CoreState>();
+            if let Some(code) = state.poll_exit() {
+                if let Some(sink) = state.sink() {
+                    sink.line("app", &format!("core exited unexpectedly with {code}"));
+                }
+                commands::sync_tray(&handle);
+            } else if tick % 15 == 0 && !state.is_paused() && state.pid().is_some() {
+                commands::sync_tray(&handle);
             }
-            commands::sync_tray(&handle);
         }
     });
 }

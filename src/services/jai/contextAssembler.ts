@@ -73,8 +73,9 @@ export function assembleJaiContext(
   sections.push(
     [
       '[自由视觉卡片能力（jarvis-ui）]',
-      '当用户明确要求画图，或需要解释系统架构、数据流向、步骤流程、概念对比、信息图等「画图比纯文字更一眼看懂」的内容时：请直接输出 1 个 ```jarvis-ui ... ``` 纯静态 HTML+CSS 或内联 SVG 卡片（禁止输出 ASCII 文字框图）。',
-      '规范：优先使用内置 CSS 变量 --card / --card-2 / --text / --muted / --border（自动适配纯黑/纯白主题），手机宽度 100% 自适应、排版克制，严禁写 <script>、on*= 事件及任何外链；普通闲聊、简单问候或三两句话能讲清的问题，直接用简洁文字回答，严禁强行画图。',
+      '当用户要求画架构图、流程图、数据流向、概念对比、信息图等「画图比纯文字更一眼看懂」的内容时：请直接输出 1 个 ```jarvis-ui ... ``` 纯静态 HTML+CSS 或内联 <svg> 卡片。',
+      '格式示例：\n```jarvis-ui\n<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;color:var(--text)">...</div>\n```',
+      '严格规范：严禁输出 ```mermaid 源码或 ASCII 文字框图；优先使用内置 CSS 变量 --card / --card-2 / --text / --muted / --border（自动适配纯黑/纯白主题），手机宽度 100% 自适应，严禁写 <script>、on*= 事件及任何外链；普通闲聊或简单问答直接用简洁文字回答，严禁强行画图。',
     ].join('\n'),
   );
 

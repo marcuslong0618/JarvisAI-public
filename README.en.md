@@ -54,6 +54,9 @@ This repository is the public main development repository. Feedback, suggestions
 | 2026-12-04 | **2.1.0**: Unified mobile + desktop monorepo (`desktop/` merged into main), dual-mode JME with two-way incremental sync, built-in desktop JME + CC Switch read-only cost governance + unified desktop model sync, Expo Go single-toggle LAN discovery & pairing, home-screen "Remote Projects" native agent history & resume, one-click macOS Tauri 2 `.app` build |
 | 2026-12-05 | **2.1.1**: Merged Windows Tauri 2 native build script (`desktop/win/build-win-app.ps1`) with all 27 Rust unit tests green, closed security & hygiene items (`WT-1` / `WT-2` / `PB-7`), removed deprecated V1 standalone directories (`jme/`, `pc-bridge/`) and orphan placeholder pages, full-repo test gates passing with 0 failures |
 | 2026-12-05 | **JAI-01 / 02 (`feat/jai-01-core`)**: Shipped **Jarvis Agent Intelligence** orchestrator (rule-first intent routing, fast/primary model-tier routing, hardcoded `L0-L3` approval gate, bounded `MAX_STEPS=5` / `MAX_RETRIES=2` self-correction), immersive chat with left slide-out drawer (pin/search/avatar-to-settings), 3-state `auto` web search with automatic `web_search → web_fetch` 2-step deep read, 8 native Generative UI visualization cards + Markdown table rendering, and zero-key `market_quote` / `weather_forecast` / `smart_calc` tools |
+| 2026-12-06 | **2.2.0**: Released `v2.2.0` (fixed audit A/B/C findings and unified versioning); added manual zero-cost unsigned iOS cloud build workflow (`.github/workflows/build-ios-unsigned.yml`, `macos-latest` producing `.ipa` without signing keys); added Afdian sponsorship link (`.github/FUNDING.yml`) and updated `JarvisAI v2.2` banner |
+| 2026-12-06 | **2.2.x (Mobile Monochrome Polish & Sandboxed Visual Engine)**: Full-app monochrome UI & spring motion refactor, built-in OTA & GitHub Releases update check, sticky `SubpageHeader`; added `jarvis-ui` sandboxed HTML/SVG visual card engine (auto-rendering Mermaid / SVG cards) |
+| 2026-12-06 | **3.0.0 (`feat/desktop-v3-command-center`, Jarvis Desktop v3.0 Monochrome Command Center)**: Upgraded desktop UI to pure black `#000000` / pure white `#FFFFFF` monochrome system with 5-item sidebar (`Chat` / `Workbench` / `Memory` / `Cost` / `Settings`); unified Workbench with project pin/hide, `⌘+Enter` one-step dispatch & read-only `git diff --stat`; shipped Desktop Chat & full JAI engine (intent routing, fast/primary routing, 3-state web search + 2-step deep read, `L0–L3` human approval, AST safe calculator, SSRF guard, 8 native `jarvis-viz` components + `sandbox=""` `jarvis-ui` cards, multimodal image/document support); added `asyncio` background scheduler (daily morning briefing + daily SQLite Online Backup retaining last 7 copies); upgraded Tauri 2 global shortcut (`⌥+Space` / `Alt+Space`), live tray summary, and `no-store` header to prevent stale WKWebView `index.html` caching |
 
 ---
 
@@ -115,13 +118,13 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 npx tsc --noEmit
 npx jest --maxWorkers=2
 
-# Desktop Python daemon tests (252 tests)
+# Desktop Python daemon tests
 cd desktop/daemon && .venv/bin/python -m pytest -q   # On Windows use .venv\Scripts\python.exe
 
-# Desktop Web console build
-cd desktop/web && npx tsc --noEmit && npm run build
+# Desktop Web console build & viz sanitizer/parser tests
+cd desktop/web && npx tsc --noEmit && npm run build && npm run test:viz
 
-# Desktop Tauri Rust unit tests (27 tests, requires Rust toolchain)
+# Desktop Tauri Rust unit tests (29 tests, requires Rust toolchain)
 cd desktop/src-tauri && cargo test
 ```
 
@@ -169,7 +172,7 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 | **Intelligence & Execution Layer** | JAI (intelligence hub), JAR (unified safe execution & approval runtime bridged with desktop agents), JCP, JPA, JMM, JVA |
 | **Memory Infrastructure Layer** | JME (dual-mode unified interface + two-way incremental sync), JMR (privacy/permissions/governance), JKG (derived knowledge graph), MCE (cross-session long-term context) |
 
-### Default Development Order & Current Progress (2026-12-05)
+### Default Development Order & Current Progress (2026-12-06)
 
 | # | Project | Role | Priority | Status |
 |---|---|---|---|---|
@@ -178,13 +181,13 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 | 3 | `JME-API-01 / OPEN-01` | Public API, SDK & standalone open-source memory infrastructure | P1 | ✅ Open-sourced as [JarvisMind](https://github.com/marcuslong0618/JarvisMind) |
 | 4 | `SEC-CLOSURE-01` | Legacy security debt (`PB-1`/`WT-1`/`WT-2`/`JB-1`/`PB-7`) & public repo privacy cleanup | P0 | ✅ Cleared in `v2.1.1` |
 | 5 | `JME-UNIFIED-01` | Dual-mode unified JME (desktop built-in + app offline fallback + two-way sync + legacy read-only import) | P0 | ✅ Shipped in `v2.1.0` |
-| 6 | `DESKTOP-NATIVE-01` | Lightweight Win/Mac native clients (Tauri 2 + built-in JME + CC Switch + native agent sessions) | P0 | ✅ Mac & Win packaging + unit tests passing (`v2.1.1`) |
+| 6 | `DESKTOP-NATIVE-01` | Lightweight Win/Mac native clients (Tauri 2 + built-in JME + CC Switch + native agent sessions) | P0 | ✅ Upgraded to **v3.0.0 Monochrome Command Center** (Desktop JAI chat, unified Workbench, scheduler & global hotkey) |
 | 7 | `MOBILE-CONNECT-01` | Expo Go single-toggle discovery & pairing + home-screen "Remote Projects" resume + two-way model sync | P0 | ✅ Shipped in `v2.1.0`; ongoing real-device polish |
 | 8 | `LINUX-HUB-01` | Linux remote memory server & multi-device relay (for cellular 5G / Tailscale cross-network roaming) | P1 | ⏳ Next phase planned |
 | 9 | `JAI-01` | Intelligence hub: fast/slow routing, 3-state autonomous web search, `web_search -> web_fetch` 2-step deep read, 8 declarative viz cards, zero-key tools (market/weather/calc) & `L0–L3` approval/verification | P1 | ✅ Landed on main |
 | 10 | `JAR-01` | Safe execution runtime: L0–L3 permission tiers, idempotency, auditing & high-risk confirmation | P1 | ⏳ Planned (`L0–L3` tiers & confirmation already landed via `JAI-01`; extends desktop bridge engine) |
 | 11 | `JCP-01` | Cognitive profile: derived from JME/JKG, strictly separating facts from system inferences | P2 | ⏳ Planned |
-| 12 | `JPA-01` | Proactive intelligence: 5 progressive permission tiers (observe → suggest → act after approval) | P2 | ⏳ Planned |
+| 12 | `JPA-01` | Proactive intelligence: 5 progressive permission tiers (observe → suggest → act after approval) | P2 | 🚧 Desktop daily morning briefing & JME hot-backup scheduler prototype landed (`v3.0.0`) |
 | 13 | `JMM-01` | Multimodal memory: images, audio, video & documents (raw assets separated from structured memory) | P2 | ⏳ Planned |
 | 14 | `JVA-01` | Real-time voice: low-latency interruptible continuous dialogue, wake-word support planned | P2 | ⏳ Planned |
 
@@ -192,7 +195,7 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 
 ### Phase Focus
 
-- **Completed Baseline (1–7 & 9, through `v2.1.1` + `JAI-01`)**: Unified mobile Expo App + Mac/Win Tauri 2 native desktop monorepo with two-way JME sync, single-toggle LAN discovery & pairing, unified desktop model management, CC Switch read-only cost dashboard, and home-screen "Remote Projects" native agent resume. `main` also includes `JAI-01` (intelligence hub, immersive drawer navigation, 8 native Generative UI components, 3-state autonomous web search, and zero-key live tools), with zero remaining legacy security debt.
+- **Completed Baseline (1–7 & 9, through `v3.0.0`)**: Unified mobile Expo App + Mac/Win Tauri 2 native desktop monorepo with two-way JME sync, single-toggle LAN discovery & pairing, unified desktop model management, CC Switch read-only cost dashboard, and unified Workbench. Both mobile and desktop now align on the `JAI-01` intelligence hub, dual-engine visualization (`jarvis-viz` 8 native components + `jarvis-ui` sandboxed cards), 3-state autonomous web search, and zero-key live tools; desktop `v3.0.0` further lands the pure black/white monochrome command center, daily morning briefing, SQLite Online Backup rotation, and `⌥+Space` / `Alt+Space` global shortcut.
 - **Next Phase (8: `LINUX-HUB-01`)**: Optional standalone Linux Docker deployment and reverse persistent relay so multi-device workflows (office Windows + home Mac) and cellular 5G roaming remain seamless even when a desktop sleeps.
 - **Long-Term Intelligence & Action Phases (10–14)**: Build on `JAI-01`'s `L0–L3` approval gating to evolve JAR's full idempotent/audited execution runtime, JCP derived cognitive profile, JPA authorized proactive assistance, JMM multimodal memory, and JVA real-time voice interaction.
 

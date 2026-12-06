@@ -172,8 +172,10 @@ function Block({
             </Text>
           ) : null}
           <ScrollView
+            directionalLockEnabled
             horizontal
-            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled
+            showsHorizontalScrollIndicator
             style={styles.codeScroll}
           >
             <Text
@@ -188,8 +190,10 @@ function Block({
     case 'table':
       return (
         <ScrollView
+          directionalLockEnabled
           horizontal
-          showsHorizontalScrollIndicator={false}
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator
           style={[styles.tableWrap, { borderColor }]}
           testID="markdown-table"
         >

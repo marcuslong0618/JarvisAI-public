@@ -1,195 +1,220 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import { GradientCard } from '@/components/ui';
+import { ScalePressable } from '@/components/ui';
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
+import type { ReasoningEffort } from '@/types/chat';
 
-/**
- * UI-POLISH-02：顶部瘦身。
- *
- * 只保留一行：返回 / 会话标题（含品牌标识与下拉指示）/ 新建 / 会话列表。
- * 模型与思考强度移入输入框上方的 ModelReasoningBar，项目胶囊单独一行。
- */
-
-type ChatHeaderProps = {
-  title: string;
+export type ChatHeaderProps = {
+  /** 当前选中模型名称（本地模式）。 */
+  modelName?: string | null;
+  /** 当前思考档位（非 default 时在胶囊里附带极简标记）。 */
+  reasoningEffort?: ReasoningEffort;
+  /** 是否处于远程项目模式。 */
+  remoteMode?: boolean;
+  /** 远程项目名称。 */
+  remoteProjectName?: string | null;
+  /** 点击中间胶囊（本地切模型/思考，远程切项目）。 */
+  onOpenModelMenu?: () => void;
+  /** 远程模式下点击胶囊右侧退出。 */
+  onExitRemote?: () => void;
+  /** 右上角新建对话。 */
   onNewConversation: () => void;
-  onOpenConversations: () => void;
-  onOpenConversationPicker?: () => void;
+  /** 左上角打开抽屉。 */
   onOpenDrawer?: () => void;
-  onOpenVoiceMode?: () => void;
+  /** 独立详情页返回。 */
   onBack?: () => void;
   isGenerating?: boolean;
 };
 
-type HeaderButtonProps = {
-  accessibilityLabel: string;
-  onPress: () => void;
-  symbol: 'chevron.left' | 'square.and.pencil' | 'list.bullet' | 'waveform';
-  fallback: string;
-  tintColor: string;
+const EFFORT_SHORT_LABEL: Record<ReasoningEffort, string | null> = {
+  default: null,
+  low: '低',
+  medium: '中',
+  high: '深',
 };
 
-function HeaderButton({
-  accessibilityLabel,
-  onPress,
-  symbol,
-  fallback,
-  tintColor,
-}: HeaderButtonProps) {
-  return (
-    <Pressable
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
-      hitSlop={4}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        pressed && styles.iconButtonPressed,
-      ]}
-    >
-      <SymbolView
-        fallback={
-          <Text style={[styles.fallbackIcon, { color: tintColor }]}>
-            {fallback}
-          </Text>
-        }
-        name={symbol}
-        size={21}
-        tintColor={tintColor}
-      />
-    </Pressable>
-  );
-}
-
 export function ChatHeader({
-  title,
+  modelName,
+  reasoningEffort = 'default',
+  remoteMode = false,
+  remoteProjectName,
+  onOpenModelMenu,
+  onExitRemote,
   onNewConversation,
-  onOpenConversations,
-  onOpenConversationPicker,
   onOpenDrawer,
-  onOpenVoiceMode,
   onBack,
   isGenerating = false,
 }: ChatHeaderProps) {
   const theme = useColorTheme();
+  const effortSuffix = !remoteMode ? EFFORT_SHORT_LABEL[reasoningEffort] : null;
+  const pillLabel = remoteMode
+    ? `远程 · ${remoteProjectName ?? '项目'}`
+    : `${modelName ?? '选择模型'}${effortSuffix ? ` · ${effortSuffix}` : ''}`;
 
   return (
     <View
       style={[
         styles.container,
         {
-          backgroundColor: theme.colors.bgElevated,
-          borderBottomColor: theme.colors.separator,
+          backgroundColor: theme.colors.bg,
         },
       ]}
     >
+      {/* 左上圆形按钮：抽屉菜单 = 或返回 */}
       {onBack !== undefined ? (
-        <HeaderButton
+        <ScalePressable
           accessibilityLabel="返回"
-          fallback="‹"
+          accessibilityRole="button"
+          hitSlop={6}
           onPress={onBack}
-          symbol="chevron.left"
-          tintColor={theme.colors.accent}
-        />
+          style={[
+            styles.circleButton,
+            {
+              backgroundColor: theme.colors.controlBg,
+              borderColor: theme.colors.cardBorder,
+            },
+          ]}
+        >
+          <SymbolView
+            fallback={
+              <Text style={[styles.fallbackIcon, { color: theme.colors.text }]}>
+                ‹
+              </Text>
+            }
+            name="chevron.left"
+            size={18}
+            tintColor={theme.colors.text}
+          />
+        </ScalePressable>
       ) : onOpenDrawer !== undefined ? (
-        <Pressable
+        <ScalePressable
           accessibilityLabel="打开菜单抽屉"
           accessibilityRole="button"
-          hitSlop={4}
+          hitSlop={6}
           onPress={onOpenDrawer}
           style={[
-            styles.drawerMenuButton,
-            { backgroundColor: theme.colors.controlBg },
+            styles.circleButton,
+            {
+              backgroundColor: theme.colors.controlBg,
+              borderColor: theme.colors.cardBorder,
+            },
           ]}
           testID="chat-header-menu"
         >
-          <Text style={[styles.drawerMenuText, { color: theme.colors.text }]}>=</Text>
-        </Pressable>
-      ) : null}
-
-      <Pressable
-        accessibilityLabel="切换会话"
-        accessibilityRole="button"
-        disabled={onOpenConversationPicker === undefined}
-        onPress={onOpenConversationPicker}
-        style={({ pressed }) => [
-          styles.titleBlock,
-          pressed && styles.iconButtonPressed,
-        ]}
-      >
-        <GradientCard
-          padding={4}
-          style={styles.logoBadge}
-          testID="chat-header-logo"
-        >
-          <SymbolView
-            fallback={
-              <Text style={[styles.logoFallback, { color: theme.colors.brandText }]}>
-                ✦
-              </Text>
-            }
-            name="sparkles"
-            size={14}
-            tintColor={theme.colors.brandText}
-          />
-        </GradientCard>
-        <Text
-          ellipsizeMode="tail"
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-          style={[styles.title, { color: theme.colors.text }]}
-        >
-          {title}
-        </Text>
-        {isGenerating ? (
-          <Text
-            maxFontSizeMultiplier={1.2}
-            style={[styles.generating, { color: theme.colors.accent }]}
-          >
-            生成中
+          <Text style={[styles.drawerMenuText, { color: theme.colors.text }]}>
+            =
           </Text>
-        ) : null}
-        {onOpenConversationPicker !== undefined ? (
-          <SymbolView
-            fallback={
-              <Text style={[styles.chevronFallback, { color: theme.colors.textTertiary }]}>
-                ⌄
+        </ScalePressable>
+      ) : (
+        <View style={styles.circleSpacer} />
+      )}
+
+      {/* 中间圆角胶囊：模型与思考档位 / 远程项目名 + 退出 */}
+      <View style={styles.centerSlot}>
+        <View
+          style={[
+            styles.centerPillWrap,
+            {
+              backgroundColor: theme.colors.controlBg,
+              borderColor: theme.colors.cardBorder,
+            },
+          ]}
+        >
+          <ScalePressable
+            accessibilityLabel={remoteMode ? '远程项目菜单' : '切换模型'}
+            accessibilityRole="button"
+            disabled={onOpenModelMenu === undefined}
+            onPress={onOpenModelMenu}
+            style={styles.centerPillPress}
+            testID="chat-header-model-pill"
+          >
+            <Text
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={1.2}
+              numberOfLines={1}
+              style={[styles.centerPillText, { color: theme.colors.text }]}
+            >
+              {pillLabel}
+            </Text>
+            {isGenerating ? (
+              <Text
+                maxFontSizeMultiplier={1.1}
+                style={[styles.generatingDot, { color: theme.colors.textSecondary }]}
+              >
+                •
               </Text>
-            }
-            name="chevron.down"
-            size={12}
-            tintColor={theme.colors.textTertiary}
-          />
-        ) : null}
-      </Pressable>
+            ) : null}
+            {!remoteMode ? (
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.chevronFallback,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    ⌄
+                  </Text>
+                }
+                name="chevron.down"
+                size={11}
+                tintColor={theme.colors.textSecondary}
+              />
+            ) : null}
+          </ScalePressable>
 
-      {onOpenVoiceMode !== undefined ? (
-        <HeaderButton
-          accessibilityLabel="打开连续语音模式"
-          fallback="🎙"
-          onPress={onOpenVoiceMode}
-          symbol="waveform"
-          tintColor={theme.colors.accent}
-        />
-      ) : null}
+          {remoteMode && onExitRemote !== undefined ? (
+            <ScalePressable
+              accessibilityLabel="退出远程模式"
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={onExitRemote}
+              style={[
+                styles.exitRemoteBtn,
+                { borderLeftColor: theme.colors.cardBorder },
+              ]}
+              testID="header-exit-remote"
+            >
+              <Text
+                style={[
+                  styles.exitRemoteText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                ×
+              </Text>
+            </ScalePressable>
+          ) : null}
+        </View>
+      </View>
 
-      <HeaderButton
+      {/* 右上圆形新建对话按钮 */}
+      <ScalePressable
         accessibilityLabel="新建会话"
-        fallback="＋"
+        accessibilityRole="button"
+        hitSlop={6}
         onPress={onNewConversation}
-        symbol="square.and.pencil"
-        tintColor={theme.colors.accent}
-      />
-      {onOpenDrawer === undefined ? (
-        <HeaderButton
-          accessibilityLabel="打开会话列表"
-          fallback="☰"
-          onPress={onOpenConversations}
-          symbol="list.bullet"
-          tintColor={theme.colors.accent}
+        style={[
+          styles.circleButton,
+          {
+            backgroundColor: theme.colors.controlBg,
+            borderColor: theme.colors.cardBorder,
+          },
+        ]}
+        testID="chat-header-new"
+      >
+        <SymbolView
+          fallback={
+            <Text style={[styles.fallbackIcon, { color: theme.colors.text }]}>
+              ＋
+            </Text>
+          }
+          name="square.and.pencil"
+          size={16}
+          tintColor={theme.colors.text}
         />
-      ) : null}
+      </ScalePressable>
     </View>
   );
 }
@@ -197,71 +222,79 @@ export function ChatHeader({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.xs,
-    minHeight: 48,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  logoBadge: {
-    alignItems: 'center',
-    borderRadius: 11,
-    height: 22,
-    justifyContent: 'center',
-    width: 22,
-  },
-  logoFallback: {
-    fontSize: 12,
-    lineHeight: 14,
-  },
-  titleBlock: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    justifyContent: 'flex-start',
-    minWidth: 0,
+    gap: spacing.sm,
+    minHeight: 52,
+    paddingHorizontal: spacing.page,
     paddingVertical: spacing.xs,
   },
-  title: {
-    ...typography.body,
-    flexShrink: 1,
-    fontWeight: '700',
-  },
-  generating: {
-    ...typography.caption,
-    fontWeight: '600',
-  },
-  iconButton: {
+  circleButton: {
     alignItems: 'center',
-    borderRadius: 22,
-    height: 40,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 38,
     justifyContent: 'center',
-    width: 40,
+    width: 38,
   },
-  iconButtonPressed: {
-    opacity: 0.55,
-  },
-  drawerMenuButton: {
-    alignItems: 'center',
-    borderRadius: 17,
-    height: 34,
-    justifyContent: 'center',
-    width: 34,
+  circleSpacer: {
+    height: 38,
+    width: 38,
   },
   drawerMenuText: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '600',
     lineHeight: 20,
   },
   fallbackIcon: {
-    ...typography.title2,
-    lineHeight: 26,
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
+  centerSlot: {
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+  },
+  centerPillWrap: {
+    alignItems: 'center',
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    maxWidth: '100%',
+    minHeight: 36,
+    overflow: 'hidden',
+  },
+  centerPillPress: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 5,
+    maxWidth: 230,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+  },
+  centerPillText: {
+    ...typography.subheadline,
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  generatingDot: {
+    fontSize: 14,
+    lineHeight: 14,
   },
   chevronFallback: {
-    ...typography.footnote,
-    fontWeight: '700',
+    fontSize: 12,
+    lineHeight: 14,
+  },
+  exitRemoteBtn: {
+    alignItems: 'center',
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+  },
+  exitRemoteText: {
+    fontSize: 15,
+    fontWeight: '600',
     lineHeight: 16,
   },
 });

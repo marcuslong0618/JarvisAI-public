@@ -7,6 +7,7 @@ import { useColorTheme } from '@/hooks/useColorTheme';
 import { useChatStore } from '@/stores/chatStore';
 import { useDesktopLinkStore } from '@/stores/desktopLinkStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { checkForOtaUpdateSilently } from '@/services/updates/otaUpdateService';
 
 export default function RootLayout() {
   const theme = useColorTheme();
@@ -28,6 +29,10 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrateDesktopLink();
   }, [hydrateDesktopLink]);
+
+  useEffect(() => {
+    void checkForOtaUpdateSilently();
+  }, []);
 
   return (
     <SafeAreaProvider>

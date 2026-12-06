@@ -4,10 +4,12 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import SettingsScreen from '../../app/(tabs)/settings';
 import { getAppInfo } from '@/services/appInfo';
+import { useChatStore } from '@/stores/chatStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 jest.mock('expo-symbols', () => ({
@@ -34,12 +36,14 @@ const SAFE_AREA_METRICS = {
 describe('settings screen', () => {
   beforeEach(() => {
     useSettingsStore.getState().reset();
+    useChatStore.getState().reset();
     mockPush.mockClear();
   });
 
   afterEach(() => {
     cleanup();
     useSettingsStore.getState().reset();
+    useChatStore.getState().reset();
   });
 
   it('shows the real local status and switches the theme preference', async () => {
@@ -98,5 +102,16 @@ describe('settings screen', () => {
 
     await fireEvent.press(screen.getByText('开源许可'));
     expect(mockPush).toHaveBeenCalledWith('/licenses');
+
+    expect(screen.getByText('检查应用更新')).toBeTruthy();
+    const webSearchSection = screen.getByTestId('settings-jai-web-search');
+    expect(webSearchSection).toBeTruthy();
+    expect(useChatStore.getState().webSearchMode).toBe('auto');
+
+    await fireEvent.press(within(webSearchSection).getByText('强制'));
+    expect(useChatStore.getState().webSearchMode).toBe('on');
+
+    await fireEvent.press(within(webSearchSection).getByText('关闭'));
+    expect(useChatStore.getState().webSearchMode).toBe('off');
   });
 });

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { cleanup, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { useChatStore } from '@/stores/chatStore';
 import { setChatEngine } from '@/services/ai/chatEngineProvider';
-import { setJmeRuntime, type JmeRuntime } from '@/services/jme/jmeProvider';
+import { setJmeRuntime } from '@/services/jme/jmeProvider';
 import { setDesktopLinkForTests } from '@/stores/desktopLinkStore';
 import { stopRemotePollingForTests, useRemoteSessionStore } from '@/stores/remoteSessionStore';
 import { createFakeChatEngine } from './helpers/fakeChatEngine';
@@ -77,26 +77,7 @@ describe('chat screen remote project mode', () => {
     useChatStore.getState().reset();
   });
 
-  it('says 关联项目 and opens the local picker when no desktop is paired', async () => {
-    // Nothing paired: the operator has no remote project to pick, so the capsule must
-    // lead to the local memory scope instead of an empty remote sheet.
-    await renderScreen();
-    expect(screen.getByText('关联项目')).toBeTruthy();
-    const listProjects = jest.fn(async () => ({ data: [], total: 0 }));
-    setJmeRuntime({
-      client: { listProjects },
-      tokenStore: { readJmeToken: async () => 'test-token' },
-      retrieval: {},
-      extraction: {},
-      getSettings: async () => ({ enabled: true }),
-    } as unknown as JmeRuntime);
-
-    await userEvent.press(screen.getByTestId('project-scope-bar'));
-    expect(listProjects).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('project-manual-input')).toBeTruthy();
-  });
-
-  it('opens the remote project sheet once a desktop is paired', async () => {
+  it('opens the remote project sheet from the left drawer', async () => {
     setDesktopLinkForTests({
       baseUrl: 'http://192.168.1.23:7890',
       phoneId: 'phone-1',
@@ -107,14 +88,16 @@ describe('chat screen remote project mode', () => {
     });
     await renderScreen();
 
-    await userEvent.press(screen.getByTestId('project-scope-bar'));
-    // The paired case must not fall back to the local MCE picker: that list is the
-    // phone's memory scope, not the computer's authorised workspaces.
+    expect(screen.queryByTestId('project-scope-bar')).toBeNull();
+    await fireEvent.press(screen.getByTestId('chat-header-menu'));
+    await waitFor(() => expect(screen.getByTestId('drawer-nav-remote')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('drawer-nav-remote'));
+
     await waitFor(() => expect(screen.getAllByText('远程项目').length).toBeGreaterThan(0));
     expect(screen.queryByTestId('project-manual-input')).toBeNull();
   });
 
-  it('shows the run banner and hides the local model bar in remote mode', async () => {
+  it('shows the run banner and remote header pill, and allows exiting remote mode', async () => {
     useRemoteSessionStore.setState({
       project: {
         project_id: 'demo',
@@ -134,11 +117,8 @@ describe('chat screen remote project mode', () => {
     await renderScreen();
 
     expect(screen.getByTestId('remote-run-banner')).toBeTruthy();
-    // Both the scope capsule and the banner name the project; two is the intended
-    // shape, so assert presence rather than uniqueness.
     expect(screen.getAllByText(/远程 · Demo/).length).toBeGreaterThanOrEqual(1);
-    // A local model choice cannot affect the desktop's CLI, so offering it here would
-    // be a lie the operator would only discover after a run.
+    expect(screen.getByTestId('header-exit-remote')).toBeTruthy();
     expect(screen.queryByLabelText('选择模型')).toBeNull();
   });
 

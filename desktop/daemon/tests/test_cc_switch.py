@@ -177,3 +177,43 @@ def test_bridge_cc_switch_compat_routes(store_with_cc) -> None:
         assert len(logs_body["items"]) == 2
         assert isinstance(logs_body["items"][0]["created_at"], int)
         assert "SENTINEL_SECRET_DO_NOT_LEAK" not in res_logs.text
+
+
+def test_proxy_logs_sum_uses_pure_decimal_without_float_drift(tmp_path: Path) -> None:
+    """B-02 regression: unrolled proxy_request_logs text amounts sum with Decimal, never SQL REAL."""
+    import sqlite3
+    import time
+
+    db = tmp_path / "cc-precision.db"
+    con = sqlite3.connect(str(db))
+    con.executescript(
+        """
+        CREATE TABLE proxy_request_logs (
+            request_id TEXT PRIMARY KEY,
+            provider_id TEXT,
+            app_type TEXT,
+            model TEXT,
+            request_model TEXT,
+            input_tokens INTEGER,
+            output_tokens INTEGER,
+            cache_read_tokens INTEGER,
+            cache_creation_tokens INTEGER,
+            total_cost_usd TEXT,
+            status_code INTEGER,
+            created_at INTEGER
+        );
+        """
+    )
+    now_ts = int(time.time())
+    for idx, amt in enumerate(("0.100000", "0.200000", "0.000001")):
+        con.execute(
+            "INSERT INTO proxy_request_logs VALUES (?, 'p1', 'claude', 'claude-sonnet-4', 'claude-sonnet-4', 10, 5, 0, 0, ?, 200, ?)",
+            (f"r-{idx}", amt, now_ts),
+        )
+    con.commit()
+    con.close()
+
+    summary = build_summary(db, days=7)
+    assert summary["available"] is True
+    assert summary["totals"]["request_count"] == 3
+    assert summary["totals"]["total_cost_usd"] == 0.300001

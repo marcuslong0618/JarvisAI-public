@@ -2,7 +2,7 @@
 
 - 设备：iPhone 14 Pro / iOS 27.0.1 / Expo Go 58.0.8
 - 后端：Windows 10 / `http://192.168.1.4:8777`（`JME_HOST=0.0.0.0`）
-- Expo Tunnel（2026-11-18 验证）：`exp://c-meikailong-yafgud-mwleb939y2sbubr0.on.expo.app`
+- Expo Tunnel（2026-11-18 验证）：`exp://<USER>-expo-tunnel.on.expo.app`
 - 数据源：真实 JME `jme/data/jme.db`；真实 App SQLite 成本账本
 
 ## 1. 自动记忆

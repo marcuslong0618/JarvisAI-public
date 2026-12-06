@@ -238,31 +238,60 @@ def build_summary(
         if has_logs:
             since_ts = int(datetime.combine(since, datetime.min.time()).timestamp())
             until_ts = int(datetime.combine(today + timedelta(days=1), datetime.min.time()).timestamp())
-            success_expr = (
-                "SUM(CASE WHEN status_code >= 200 AND status_code < 400 THEN 1 ELSE 0 END)"
-                if _has_column(con, "proxy_request_logs", "status_code")
-                else "COUNT(*)"
-            )
+            has_status = _has_column(con, "proxy_request_logs", "status_code")
+            status_col = "status_code" if has_status else "NULL AS status_code"
             log_rows = _query(
                 con,
                 f"SELECT date(created_at, 'unixepoch', 'localtime') AS date,"
                 " app_type, provider_id, model,"
-                " COUNT(*) AS request_count,"
-                f" {success_expr} AS success_count,"
-                " SUM(COALESCE(input_tokens, 0)) AS input_tokens,"
-                " SUM(COALESCE(output_tokens, 0)) AS output_tokens,"
-                " SUM(COALESCE(cache_read_tokens, 0)) AS cache_read_tokens,"
-                " SUM(COALESCE(cache_creation_tokens, 0)) AS cache_creation_tokens,"
-                " SUM(CAST(COALESCE(total_cost_usd, 0) AS REAL)) AS total_cost_usd"
+                f" {status_col},"
+                " COALESCE(input_tokens, 0) AS input_tokens,"
+                " COALESCE(output_tokens, 0) AS output_tokens,"
+                " COALESCE(cache_read_tokens, 0) AS cache_read_tokens,"
+                " COALESCE(cache_creation_tokens, 0) AS cache_creation_tokens,"
+                " total_cost_usd"
                 " FROM proxy_request_logs"
                 " WHERE created_at >= ? AND created_at < ?"
-                " GROUP BY date, app_type, provider_id, model"
-                " ORDER BY date ASC",
+                " ORDER BY created_at ASC",
                 (since_ts, until_ts),
             )
+            grouped_logs: Dict[tuple, Dict[str, Any]] = {}
             for row in log_rows:
-                if str(row["date"] or "") not in rolled_dates:
-                    rows.append(row)
+                day_str = str(row["date"] or "")
+                if day_str in rolled_dates:
+                    continue
+                key = (
+                    day_str,
+                    str(row["app_type"] or "unknown"),
+                    str(row["provider_id"] or "unknown"),
+                    str(row["model"] or "unknown"),
+                )
+                bucket = grouped_logs.setdefault(
+                    key,
+                    {
+                        "date": key[0],
+                        "app_type": key[1],
+                        "provider_id": key[2],
+                        "model": key[3],
+                        "request_count": 0,
+                        "success_count": 0,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "cache_read_tokens": 0,
+                        "cache_creation_tokens": 0,
+                        "total_cost_usd": ZERO,
+                    },
+                )
+                bucket["request_count"] += 1
+                code = row["status_code"]
+                if not has_status or (code is not None and 200 <= int(code) < 400):
+                    bucket["success_count"] += 1
+                bucket["input_tokens"] += int(row["input_tokens"] or 0)
+                bucket["output_tokens"] += int(row["output_tokens"] or 0)
+                bucket["cache_read_tokens"] += int(row["cache_read_tokens"] or 0)
+                bucket["cache_creation_tokens"] += int(row["cache_creation_tokens"] or 0)
+                bucket["total_cost_usd"] += to_decimal(row["total_cost_usd"])
+            rows.extend(grouped_logs.values())
         provider_names = _provider_names(con)
 
         totals = {

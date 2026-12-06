@@ -48,5 +48,7 @@ If you fork or redistribute this repository, delete the items above first.
 
 THIRD-PARTY ACKNOWLEDGMENTS / 第三方致谢
 
+- farion1231/cc-switch (MIT License): Read-only SQLite usage/cost schema & analytics design reference.
+  CC Switch 用量统计与只读数据库结构参考了 farion1231/cc-switch（MIT License）的设计。
 - hexiecs/talk-normal (MIT License): Anti-AI-slop natural dialogue prompt design inspiration.
   自然对话去 AI 味提示词规范参考了 hexiecs/talk-normal（MIT License）的思路。

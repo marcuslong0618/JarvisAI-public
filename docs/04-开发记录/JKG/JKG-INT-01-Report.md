@@ -49,7 +49,7 @@
 ### 4.1 运行命令
 
 ```text
-cd /Users/meikailong/Documents/JAI/JarvisAI/jme
+cd <HOME>/Documents/JAI/JarvisAI/jme
 .venv/bin/python -m pytest tests -p no:cacheprovider -q
 ```
 

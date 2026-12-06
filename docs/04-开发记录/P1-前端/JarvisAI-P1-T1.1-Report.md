@@ -43,7 +43,7 @@
 | Expo Go | 58.0.5 | 用户确认 + App Store 核验 |
 | 目标 SDK | Expo SDK 58 | 官方 versions API 核验后锁定 |
 | 候选 expo | `~58.0.23` | npm registry / 官方模板 |
-| 临时脚手架目录 | `C:\Users\Administrator\AppData\Local\Temp\jarvis-scaffold` | 本次生成 |
+| 临时脚手架目录 | `<HOME>\AppData\Local\Temp\jarvis-scaffold` | 本次生成 |
 
 > 设备信息来自用户确认；SDK 兼容性来自官方元数据核验。**本阶段尚未进行真机项目运行测试，不能写成已通过。**
 
@@ -118,7 +118,7 @@
 
 ## 5. 实际 `package.json` 依赖版本
 
-临时文件：`C:\Users\Administrator\AppData\Local\Temp\jarvis-scaffold\package.json`
+临时文件：`<HOME>\AppData\Local\Temp\jarvis-scaffold\package.json`
 
 ```json
 {
@@ -165,7 +165,7 @@
 
 ## 6. 临时脚手架完整文件清单
 
-根目录：`C:\Users\Administrator\AppData\Local\Temp\jarvis-scaffold`
+根目录：`<HOME>\AppData\Local\Temp\jarvis-scaffold`
 
 以下为排除 `.git/` 后的全部文件，共 **13 个**：
 

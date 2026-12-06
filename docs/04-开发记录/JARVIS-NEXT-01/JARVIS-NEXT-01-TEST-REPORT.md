@@ -220,7 +220,7 @@ npx expo export --platform ios --output-dir <temp>
 ```
 iOS Bundled 20322ms node_modules\expo-router\entry.js (1326 modules)
 › ios bundles (1): _expo/static/js/ios/entry-*.hbc (3.4MB)
-Exported: C:\Users\Administrator\AppData\Local\Temp\opencode\jarvis-next-01-export
+Exported: <HOME>\AppData\Local\Temp\opencode\jarvis-next-01-export
 ```
 
 - 该步骤只证明 Metro 能解析模块与资源，不等于真机运行。

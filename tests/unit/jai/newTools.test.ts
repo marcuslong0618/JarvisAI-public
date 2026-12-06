@@ -133,5 +133,10 @@ describe('JAI-02 zero-key tools', () => {
     );
     const unitJson = JSON.parse(unitRes.content) as { result: number };
     expect(unitJson.result).toBeCloseTo(6.2137, 3);
+
+    // C-03 回归：长度、递归深度与幂运算溢出防护
+    expect(() => evaluateSafeExpression('1+'.repeat(130) + '1')).toThrow();
+    expect(() => evaluateSafeExpression('('.repeat(40) + '1' + ')'.repeat(40))).toThrow();
+    expect(() => evaluateSafeExpression('9^9^9')).toThrow();
   });
 });

@@ -735,3 +735,12 @@ def test_adapters_build_native_resume_commands() -> None:
 
     cx_cmd = CodexAdapter().build_command("继续", "/tmp", opts)
     assert cx_cmd[:4] == ["codex", "exec", "resume", "ses_abc123"]
+
+
+def test_is_safe_project_path_rejects_temp_dirs() -> None:
+    """B-03 regression: /tmp and /var/tmp probes must never surface as remote projects."""
+    from app.services.sessions import is_safe_project_path
+
+    assert is_safe_project_path("/tmp") is False
+    assert is_safe_project_path("/private/tmp") is False
+    assert is_safe_project_path("/var/tmp") is False

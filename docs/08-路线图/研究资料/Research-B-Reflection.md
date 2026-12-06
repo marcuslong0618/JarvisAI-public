@@ -18,7 +18,7 @@
 | `codeload.github.com/<r>/tar.gz/refs/heads/main` | 200，可用（`curl -sS -L -o x.tgz ...` + `tar -xzf --strip-components=1`）[实测结果] |
 | `raw.githubusercontent.com` | 按主 Agent 结论未使用 [项目文档] |
 | `git ls-remote --heads/--tags https://github.com/letta-ai/letta.git` | 可用且快，用于列全部分支/tag [实测结果] |
-| 本地源码缓存 | `C:/Users/Administrator/AppData/Local/Temp/jarvisai-src/`（Git Bash 视角为 `/tmp/jarvisai-src/`，`cygpath -m` 实测映射）[实测结果] |
+| 本地源码缓存 | `<HOME>/AppData/Local/Temp/jarvisai-src/`（Git Bash 视角为 `/tmp/jarvisai-src/`，`cygpath -m` 实测映射）[实测结果] |
 
 Windows 原生 python 与 Git Bash 的 `/tmp` 不是同一路径：`curl -o /tmp/...`（独立 argv，MSYS2 自动转换）可写，但 `python -c 'open("/tmp/...")'` 字面量读不到，须用 `cygpath -m` 得到的 Windows 绝对路径并通过 `sys.argv` 传入 [实测结果]。
 

@@ -37,22 +37,45 @@ function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
 
-/** 安全递归下降算术求值器（零 eval / Function）。 */
+const MAX_EXPR_LENGTH = 256;
+const MAX_RECURSION_DEPTH = 32;
+
+/** 安全递归下降算术求值器（零 eval / Function，有界长度与深度）。 */
 export function evaluateSafeExpression(raw: string): number {
   const input = raw.replace(/\s+/g, '');
+  if (input.length > MAX_EXPR_LENGTH) {
+    throw new ToolExecutionError(`表达式长度超出上限（${MAX_EXPR_LENGTH} 字符）。`, 'invalid_arguments');
+  }
   if (input.length === 0 || !/^[0-9+\-*/%^().]+$/.test(input)) {
     throw new ToolExecutionError('表达式包含不支持的字符。', 'invalid_arguments');
   }
   let pos = 0;
+  let depth = 0;
+
+  function enterDepth(): void {
+    depth += 1;
+    if (depth > MAX_RECURSION_DEPTH) {
+      throw new ToolExecutionError('表达式嵌套层级过深。', 'invalid_arguments');
+    }
+  }
+
+  function exitDepth(): void {
+    depth -= 1;
+  }
 
   function parseExpr(): number {
-    let left = parseTerm();
-    while (pos < input.length && (input[pos] === '+' || input[pos] === '-')) {
-      const op = input[pos++];
-      const right = parseTerm();
-      left = op === '+' ? left + right : left - right;
+    enterDepth();
+    try {
+      let left = parseTerm();
+      while (pos < input.length && (input[pos] === '+' || input[pos] === '-')) {
+        const op = input[pos++];
+        const right = parseTerm();
+        left = op === '+' ? left + right : left - right;
+      }
+      return left;
+    } finally {
+      exitDepth();
     }
-    return left;
   }
 
   function parseTerm(): number {
@@ -72,13 +95,22 @@ export function evaluateSafeExpression(raw: string): number {
   }
 
   function parsePower(): number {
-    const base = parseUnary();
-    if (pos < input.length && input[pos] === '^') {
-      pos += 1;
-      const exp = parsePower();
-      return Math.pow(base, exp);
+    enterDepth();
+    try {
+      const base = parseUnary();
+      if (pos < input.length && input[pos] === '^') {
+        pos += 1;
+        const exp = parsePower();
+        const powered = Math.pow(base, exp);
+        if (!Number.isFinite(powered)) {
+          throw new ToolExecutionError('幂运算结果超出数值范围。', 'invalid_arguments');
+        }
+        return powered;
+      }
+      return base;
+    } finally {
+      exitDepth();
     }
-    return base;
   }
 
   function parseUnary(): number {

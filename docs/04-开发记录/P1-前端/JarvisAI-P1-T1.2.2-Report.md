@@ -37,7 +37,7 @@
 
 备份目录：
 
-`C:\Users\Administrator\AppData\Local\Temp\jarvis-t1.2.2-backup`
+`<HOME>\AppData\Local\Temp\jarvis-t1.2.2-backup`
 
 | 文件 | 修改前 SHA256 | 修改后 SHA256 |
 |---|---|---|

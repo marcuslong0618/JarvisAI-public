@@ -20,7 +20,7 @@
 
 - `D:\JarvisAI` 是 React Native + Python JME 的客户端/记忆引擎项目，其 `src/services/providers/` 只有 OpenAI 兼容适配层，模型由用户自配，代码内无任何硬编码模型名；
 - 实测 `grep -ril "V4.1" D:\JarvisAI\src` → 0 个文件；`"Luna"` → 0 个文件；
-- 真实数据源经反查确认在 **`C:\Users\Administrator\WorkBuddy\2026-11-07-17-11-42\`**（聚合网关 `gateway.py`，179,483 B，v1.5.0），其 `gateway_usage.json` 与截图数字逐项吻合（误差 <0.1%）。
+- 真实数据源经反查确认在 **`<HOME>\WorkBuddy\2026-11-07-17-11-42\`**（聚合网关 `gateway.py`，179,483 B，v1.5.0），其 `gateway_usage.json` 与截图数字逐项吻合（误差 <0.1%）。
 
 **因此本报告的审计对象是聚合网关 `gateway.py`，不是 JarvisAI 仓库。** 这一纠正本身即任务书「实际代码必须重新核实」要求的直接产物。
 
@@ -433,7 +433,7 @@ DeepSeek 请求最多（777）却命中最低（82.97%）；`gpt-6-luna-response
 
 ## 6. 影响缓存命中的具体代码位置
 
-> 全部为**只读定位**，本报告未修改任何一行。行号基于运行版本 `C:\Users\Administrator\WorkBuddy\2026-11-07-17-11-42\gateway.py`（179,483 B）。
+> 全部为**只读定位**，本报告未修改任何一行。行号基于运行版本 `<HOME>\WorkBuddy\2026-11-07-17-11-42\gateway.py`（179,483 B）。
 
 ### 6.1 统计口径代码（正确，无需改）
 
@@ -630,7 +630,7 @@ DeepSeek 请求最多（777）却命中最低（82.97%）；`gpt-6-luna-response
 
 ### 11.1 审计对象仓库
 
-**`D:\网关管理器`（与 `C:\Users\Administrator\WorkBuddy\2026-11-07-17-11-42` 运行目录）**
+**`D:\网关管理器`（与 `<HOME>\WorkBuddy\2026-11-07-17-11-42` 运行目录）**
 
 - 本次审计**未执行任何 git 命令**，未提交、未暂存、未回滚；
 - 未修改 `gateway.py`、`gateway_config.json`、`gateway_usage.json`、`gateway.log`；
@@ -718,7 +718,7 @@ eeb7adc926d2b0a9da8c06027e291edce906e032  src/services/repositories/sqliteProvid
 
 ```bash
 # 1. 全局命中率验证
-cd "C:\Users\Administrator\WorkBuddy\2026-11-07-17-11-42"
+cd "<HOME>\WorkBuddy\2026-11-07-17-11-42"
 python -c "
 import json
 d=json.load(open('gateway_usage.json',encoding='utf-8'))
@@ -778,7 +778,7 @@ sed -n '494,503p' gateway.py
 
 | 路径 | 用途 | 访问方式 |
 |---|---|---|
-| `C:\Users\Administrator\WorkBuddy\2026-11-07-17-11-42\gateway.py` | 被审代码（v1.5.0，179,483 B） | 只读 |
+| `<HOME>\WorkBuddy\2026-11-07-17-11-42\gateway.py` | 被审代码（v1.5.0，179,483 B） | 只读 |
 | `...\gateway_usage.json` | A 级账本 | 只读 |
 | `...\gateway.log` | B 级逐请求日志（5700 行） | 只读 |
 | `...\gateway_last_request.json` | 请求体快照 | 只读 |

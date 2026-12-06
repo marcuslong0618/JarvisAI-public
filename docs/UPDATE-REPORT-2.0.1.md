@@ -93,7 +93,7 @@ Android 背景为白色，而 `app.json` 中 `adaptiveIcon.backgroundColor` 为�
 4. **版本号三处维护**：`projectInfo.ts`、`app.json`、`package.json`，建议合并为单一来源。
 5. **账户后端未接入**：注册、登录、用户管理均为占位。
 6. **`jmeSettingsSection` 测试原有失败**，未修复。
-7. **误写副本待清理**：`C:\Users\Administrator\JarvisAI-public` 中可能仍有早先误写的 auth 文件，需手动删除。
+7. **误写副本待清理**：`<HOME>\JarvisAI-public` 中可能仍有早先误写的 auth 文件，需手动删除。
 
 ## 8. 回滚
 

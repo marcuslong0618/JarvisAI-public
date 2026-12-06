@@ -286,7 +286,7 @@ npx tsc --noEmit
 npx jest --runInBand
 ```
 
-`<probe>` = `C:\Users\Administrator\AppData\Local\Temp\opencode\`（探针脚本未留在仓库）。
+`<probe>` = `<HOME>\AppData\Local\Temp\opencode\`（探针脚本未留在仓库）。
 
 ---
 

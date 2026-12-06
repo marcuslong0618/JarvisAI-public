@@ -67,7 +67,7 @@
 
 ### 2.4 低风险阻塞项清理结论
 
-盘点后**未发现证据充分且低风险的既有阻塞项**：重复实现、废弃接口、空壳测试、失效配置均无可删证据。未删除任何既有代码、测试、配置；未放宽断言；未升级依赖；未做大规模重构。唯一「清理」是把**本轮自己产生的** pytest 临时目录（`.p1-tmp` / `.p1-run2` / `.p1-run3` / `.p1-v6-rehearsal`）移出 `jme/` 的 AST 扫描范围，归档到 `C:/Users/Administrator/AppData/Local/Temp/p1-archive-20261112/`；移动而非删除，且不影响任何用户数据。
+盘点后**未发现证据充分且低风险的既有阻塞项**：重复实现、废弃接口、空壳测试、失效配置均无可删证据。未删除任何既有代码、测试、配置；未放宽断言；未升级依赖；未做大规模重构。唯一「清理」是把**本轮自己产生的** pytest 临时目录（`.p1-tmp` / `.p1-run2` / `.p1-run3` / `.p1-v6-rehearsal`）移出 `jme/` 的 AST 扫描范围，归档到 `<HOME>/AppData/Local/Temp/p1-archive-20261112/`；移动而非删除，且不影响任何用户数据。
 
 ---
 
@@ -298,7 +298,7 @@ P1 表走**独立版本线** `system_settings.p1.schema_version`，不写 `schem
 ```
 cd D:/JarvisAI/jme
 ./.venv/Scripts/python.exe -m pytest -o addopts="" -q \
-  --basetemp="C:/Users/Administrator/AppData/Local/Temp/p1-pytest-final2"
+  --basetemp="<HOME>/AppData/Local/Temp/p1-pytest-final2"
 ```
 
 **真实输出**：
@@ -536,7 +536,7 @@ cp jme/backups/pre-v6-20261112-122112/jme-v5-consistent-snapshot.db <tmp>/test.d
 
 # A-6 权威全量回归（必须用外部 basetemp，避开环境 safe-delete hook 与 AST 扫描）
 ./.venv/Scripts/python.exe -m pytest -o addopts="" -q \
-  --basetemp="C:/Users/Administrator/AppData/Local/Temp/p1-pytest-final2"
+  --basetemp="<HOME>/AppData/Local/Temp/p1-pytest-final2"
 # 预期：403 passed, 1 warning in 122.52s；门禁 27/27 + 19/19 + 40/40；EXIT=0
 
 # A-7 RK-01 独立复验（不修改代码）

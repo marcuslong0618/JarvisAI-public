@@ -20,7 +20,7 @@
 | Node | `v24.19.0` | `node --version` |
 | Windows | Windows 10 专业版 10.0.19045 | `Win32_OperatingSystem` |
 | 运行方式 | **Expo Go + `npx expo start --tunnel`** | 实际启动 |
-| Expo Tunnel URL | `http://c-meikailong-yafgud-mwkfavv6yekzl8t3.on.expo.app` | Expo 日志 |
+| Expo Tunnel URL | `http://<USER>-expo-tunnel.on.expo.app` | Expo 日志 |
 | Windows LAN IP | `192.168.1.4` | `ipconfig` |
 | 手机 LAN IP | `192.168.1.243` | 后端访问日志 |
 | 后端 | `python -m app.main`，`JME_ALLOW_REMOTE=1`、`JME_HOST=0.0.0.0`、`JME_PORT=8777` | 实际启动 |
@@ -38,7 +38,7 @@
 ```text
 Starting project at D:\JarvisAI
 Starting Metro Bundler
-Waiting on http://c-meikailong-yafgud-mwkfavv6yekzl8t3.on.expo.app
+Waiting on http://<USER>-expo-tunnel.on.expo.app
 Logs for your project will appear below.
 iOS Bundled 1382ms node_modules\expo-router\entry.js (1366 modules)
 iOS Bundled 12ms src\services\repositories\sqliteChatRepository.ts

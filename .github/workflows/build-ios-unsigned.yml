@@ -1,0 +1,85 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "Optional version override for the IPA filename (defaults to package.json version)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  build-ios-unsigned:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve app version
+        id: version
+        run: |
+          INPUT_VER="${{ inputs.app_version }}"
+          if [ -n "$INPUT_VER" ]; then
+            APP_VER="$INPUT_VER"
+          else
+            APP_VER=$(node -p "require('./package.json').version")
+          fi
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Expo prebuild iOS
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme JarvisAI \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found" >&2
+            exit 1
+          fi
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          IPA_NAME="JarvisAI-${{ steps.version.outputs.app_version }}-unsigned.ipa"
+          zip -r -q "$IPA_NAME" Payload
+          echo "IPA_PATH=ios/$IPA_NAME" >> "$GITHUB_ENV"
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: ${{ env.IPA_PATH }}
+          retention-days: 14

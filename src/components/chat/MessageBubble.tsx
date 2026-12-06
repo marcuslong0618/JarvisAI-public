@@ -107,33 +107,32 @@ export function MessageBubble({
       {!isUser && toolTraces !== undefined && toolTraces.length > 0 ? (
         <ToolCallTraceBar traces={toolTraces} />
       ) : null}
-      <Pressable
-        accessibilityHint="长按打开复制、重新生成和删除菜单"
-        accessibilityLabel={buildAccessibilityLabel(message)}
-        accessibilityRole="text"
-        delayLongPress={280}
-        onLongPress={() => onLongPress(message)}
-        style={[
-          isUser ? styles.bubble : styles.assistantContainer,
-          isUser
-            ? [styles.userBubble, { backgroundColor: theme.colors.userBubble }]
-            : styles.assistantBubble,
-        ]}
-      >
-        {isStreaming && message.content.length === 0 ? (
-          <View style={styles.generating}>
-            <ActivityIndicator color={theme.colors.textSecondary} size="small" />
-            <Text
-              style={[
-                styles.plainText,
-                { color: theme.colors.aiBubbleText },
-              ]}
-            >
-              正在生成…
-            </Text>
-          </View>
-        ) : message.content.length > 0 || attachments.length > 0 ? (
-          isUser ? (
+      {isUser ? (
+        <Pressable
+          accessibilityHint="长按打开复制、重新生成和删除菜单"
+          accessibilityLabel={buildAccessibilityLabel(message)}
+          accessibilityRole="text"
+          delayLongPress={280}
+          onLongPress={() => onLongPress(message)}
+          style={[
+            styles.bubble,
+            styles.userBubble,
+            { backgroundColor: theme.colors.userBubble },
+          ]}
+        >
+          {isStreaming && message.content.length === 0 ? (
+            <View style={styles.generating}>
+              <ActivityIndicator color={theme.colors.textSecondary} size="small" />
+              <Text
+                style={[
+                  styles.plainText,
+                  { color: theme.colors.userBubbleText },
+                ]}
+              >
+                正在生成…
+              </Text>
+            </View>
+          ) : message.content.length > 0 || attachments.length > 0 ? (
             <View style={{ gap: 6 }}>
               {imageAttachments.length > 0 ? (
                 <View style={styles.attachImageGrid}>
@@ -178,6 +177,31 @@ export function MessageBubble({
               ) : null}
             </View>
           ) : (
+            <Text
+              style={[styles.plainText, { color: theme.colors.textSecondary }]}
+            >
+              这条消息没有内容
+            </Text>
+          )}
+        </Pressable>
+      ) : (
+        <View
+          accessibilityLabel={buildAccessibilityLabel(message)}
+          style={[styles.assistantContainer, styles.assistantBubble]}
+        >
+          {isStreaming && message.content.length === 0 ? (
+            <View style={styles.generating}>
+              <ActivityIndicator color={theme.colors.textSecondary} size="small" />
+              <Text
+                style={[
+                  styles.plainText,
+                  { color: theme.colors.aiBubbleText },
+                ]}
+              >
+                正在生成…
+              </Text>
+            </View>
+          ) : message.content.length > 0 || attachments.length > 0 ? (
             <View style={{ gap: 6 }}>
               {splitContentWithViz(message.content).map((seg, idx) => {
                 if (seg.kind === 'markdown') {
@@ -195,19 +219,19 @@ export function MessageBubble({
                 return <JaiVizPendingPlaceholder key={`pend-${idx}`} />;
               })}
             </View>
-          )
-        ) : (
-          <Text
-            style={[styles.plainText, { color: theme.colors.textSecondary }]}
-          >
-            {message.status === 'stopped'
-              ? '已停止生成'
-              : message.status === 'error'
-                ? '生成失败，请长按消息重新生成。'
-                : '这条消息没有内容'}
-          </Text>
-        )}
-      </Pressable>
+          ) : (
+            <Text
+              style={[styles.plainText, { color: theme.colors.textSecondary }]}
+            >
+              {message.status === 'stopped'
+                ? '已停止生成'
+                : message.status === 'error'
+                  ? '生成失败，请长按消息重新生成。'
+                  : '这条消息没有内容'}
+            </Text>
+          )}
+        </View>
+      )}
 
       <View
         style={[

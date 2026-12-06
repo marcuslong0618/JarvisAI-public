@@ -204,7 +204,11 @@ def _mount_console(app: FastAPI) -> None:
 
     @app.get("/", include_in_schema=False)
     def _index() -> FileResponse:
-        return FileResponse(str(dist / "index.html"), media_type="text/html")
+        return FileResponse(
+            str(dist / "index.html"),
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+        )
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def _spa(full_path: str) -> Any:
@@ -218,7 +222,11 @@ def _mount_console(app: FastAPI) -> None:
                 return FileResponse(str(candidate))
         except OSError:
             pass
-        return FileResponse(str(dist / "index.html"), media_type="text/html")
+        return FileResponse(
+            str(dist / "index.html"),
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+        )
 
 
 def log_level() -> str:

@@ -1,3 +1,5 @@
+import { sanitizeJarvisUiHtml } from './htmlSanitizer';
+
 /**
  * JAI Generative UI：统一声明式可视化协议与流式安全解析器。
  *
@@ -106,7 +108,9 @@ export type VizSpec =
 export type VizContentSegment =
   | { kind: 'markdown'; text: string }
   | { kind: 'viz'; spec: VizSpec }
-  | { kind: 'viz_pending' };
+  | { kind: 'viz_pending' }
+  | { kind: 'ui'; html: string }
+  | { kind: 'ui_pending' };
 
 const VALID_TONES: ReadonlySet<string> = new Set([
   'default',
@@ -313,18 +317,35 @@ export function validateVizSpec(raw: unknown): VizSpec | null {
 }
 
 const VIZ_OPEN_TAG = '```jarvis-viz';
+const UI_OPEN_TAG = '```jarvis-ui';
 
 /**
- * 流式安全拆分正文与 ```jarvis-viz``` 块：
- * - 遇到未闭合的 ```jarvis-viz 块时返回 viz_pending，绝不露出半截 JSON；
- * - 闭合但 JSON/Schema 非法时静默忽略，绝不崩溃或输出乱码。
+ * 流式安全拆分正文与 ```jarvis-viz``` / ```jarvis-ui``` 块：
+ * - 遇到未闭合块时分别返回 viz_pending / ui_pending，绝不露出半截 JSON 或 HTML 源码；
+ * - 闭合后严格校验/清洗（validateVizSpec / sanitizeJarvisUiHtml），非法或超限时静默降级忽略。
  */
 export function splitContentWithViz(content: string): VizContentSegment[] {
   const segments: VizContentSegment[] = [];
   let cursor = 0;
 
   while (cursor < content.length) {
-    const startIdx = content.indexOf(VIZ_OPEN_TAG, cursor);
+    const vizIdx = content.indexOf(VIZ_OPEN_TAG, cursor);
+    const uiIdx = content.indexOf(UI_OPEN_TAG, cursor);
+
+    let startIdx = -1;
+    let tagKind: 'viz' | 'ui' = 'viz';
+    let openTag = VIZ_OPEN_TAG;
+
+    if (vizIdx >= 0 && (uiIdx < 0 || vizIdx <= uiIdx)) {
+      startIdx = vizIdx;
+      tagKind = 'viz';
+      openTag = VIZ_OPEN_TAG;
+    } else if (uiIdx >= 0) {
+      startIdx = uiIdx;
+      tagKind = 'ui';
+      openTag = UI_OPEN_TAG;
+    }
+
     if (startIdx < 0) {
       const tail = content.slice(cursor);
       if (tail.trim().length > 0) {
@@ -333,8 +354,7 @@ export function splitContentWithViz(content: string): VizContentSegment[] {
       break;
     }
 
-    // 确保 ```jarvis-viz 后跟空白或换行（避免误匹配其他词）
-    const afterTag = content.slice(startIdx + VIZ_OPEN_TAG.length);
+    const afterTag = content.slice(startIdx + openTag.length);
     const beforeText = content.slice(cursor, startIdx);
     if (beforeText.trim().length > 0) {
       segments.push({ kind: 'markdown', text: beforeText });
@@ -343,23 +363,30 @@ export function splitContentWithViz(content: string): VizContentSegment[] {
     const closeOffset = afterTag.indexOf('\n```');
     const inlineCloseOffset = closeOffset >= 0 ? closeOffset : afterTag.indexOf('```');
     if (inlineCloseOffset < 0) {
-      segments.push({ kind: 'viz_pending' });
+      segments.push({ kind: tagKind === 'viz' ? 'viz_pending' : 'ui_pending' });
       break;
     }
 
-    const rawJson = afterTag.slice(0, inlineCloseOffset).trim();
+    const rawBody = afterTag.slice(0, inlineCloseOffset).trim();
     const fenceEndInAfter =
       closeOffset >= 0 ? closeOffset + 4 : inlineCloseOffset + 3;
-    cursor = startIdx + VIZ_OPEN_TAG.length + fenceEndInAfter;
+    cursor = startIdx + openTag.length + fenceEndInAfter;
 
-    try {
-      const parsed = JSON.parse(rawJson) as unknown;
-      const spec = validateVizSpec(parsed);
-      if (spec !== null) {
-        segments.push({ kind: 'viz', spec });
+    if (tagKind === 'viz') {
+      try {
+        const parsed = JSON.parse(rawBody) as unknown;
+        const spec = validateVizSpec(parsed);
+        if (spec !== null) {
+          segments.push({ kind: 'viz', spec });
+        }
+      } catch {
+        // 损坏的 JSON 静默降级忽略
       }
-    } catch {
-      // 损坏的 JSON 静默降级忽略
+    } else {
+      const sanitized = sanitizeJarvisUiHtml(rawBody);
+      if (sanitized.ok) {
+        segments.push({ kind: 'ui', html: sanitized.html });
+      }
     }
   }
 

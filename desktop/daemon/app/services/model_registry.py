@@ -873,6 +873,62 @@ class ModelRegistry:
                     out.setdefault(std_name, secret)
         return out
 
+    def resolve_runtime_model(self, model_row_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Resolve an enabled model + decrypted provider key for in-process LLM calls only."""
+        with self._lock:
+            active_providers = {
+                str(p.get("id")): p
+                for p in self._data.get("providers", [])
+                if not p.get("deleted_at") and bool(p.get("enabled", True))
+            }
+            active_models = [
+                m
+                for m in self._data.get("models", [])
+                if not m.get("deleted_at")
+                and bool(m.get("enabled", True))
+                and str(m.get("provider_id")) in active_providers
+            ]
+            if not active_models:
+                return None
+
+            chosen: Optional[Dict[str, Any]] = None
+            target = str(model_row_id or "").strip()
+            if target:
+                for m in active_models:
+                    if m.get("id") == target or m.get("model_id") == target:
+                        chosen = m
+                        break
+            if chosen is None:
+                # 优先挑选已配置 API Key 或本地 Ollama 的模型
+                for m in active_models:
+                    p = active_providers[str(m.get("provider_id"))]
+                    plain = self._vault.decrypt(p.get("api_key_enc")) or resolve_env_secret(
+                        p.get("api_key_env")
+                    )
+                    if plain or p.get("api_type") == "ollama":
+                        chosen = m
+                        break
+                if chosen is None:
+                    chosen = active_models[0]
+
+            provider = active_providers[str(chosen.get("provider_id"))]
+            api_key = (
+                self._vault.decrypt(provider.get("api_key_enc"))
+                or resolve_env_secret(provider.get("api_key_env"))
+                or ""
+            )
+            return {
+                "model_row_id": str(chosen.get("id") or ""),
+                "model_id": str(chosen.get("model_id") or ""),
+                "display_name": str(chosen.get("display_name") or chosen.get("model_id") or ""),
+                "provider_id": str(provider.get("id") or ""),
+                "provider_name": str(provider.get("name") or ""),
+                "api_type": str(provider.get("api_type") or "openai"),
+                "base_url": str(provider.get("base_url") or ""),
+                "api_key": api_key,
+                "reasoning_efforts": list(chosen.get("reasoning_efforts") or []),
+            }
+
     def audit_snapshot(self) -> Dict[str, Any]:
         with self._lock:
             return {

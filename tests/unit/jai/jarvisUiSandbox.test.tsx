@@ -189,4 +189,32 @@ describe('jarvis-ui htmlSanitizer & sandbox', () => {
 
     await fireEvent.press(screen.getByTestId('jarvis-ui-fullscreen-close'));
   });
+
+  it('converts mermaid flowchart to escaped jarvis-ui HTML and handles unclosed mermaid / svg blocks', () => {
+    const unclosedMermaid = '流程图：\n```mermaid\nflowchart TD\nA[手机] --> B[电脑';
+    const pendingSegs = splitContentWithViz(unclosedMermaid);
+    expect(pendingSegs[1]).toEqual({ kind: 'ui_pending' });
+
+    const closedMermaid = [
+      '```mermaid',
+      'flowchart TD',
+      'A[手机端 <script>alert(1)</script>] -->|请求| B[本地桌面端]',
+      'B --> C[大模型 API]',
+      '```',
+    ].join('\n');
+    const mermaidSegs = splitContentWithViz(closedMermaid);
+    expect(mermaidSegs).toHaveLength(1);
+    expect(mermaidSegs[0]?.kind).toBe('ui');
+    if (mermaidSegs[0]?.kind === 'ui') {
+      expect(mermaidSegs[0].html).toContain('手机端');
+      expect(mermaidSegs[0].html).not.toContain('<script>');
+      expect(mermaidSegs[0].html).toContain('本地桌面端');
+      expect(mermaidSegs[0].html).toContain('请求');
+    }
+
+    const svgBlock = '```svg\n<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" /></svg>\n```';
+    const svgSegs = splitContentWithViz(svgBlock);
+    expect(svgSegs).toHaveLength(1);
+    expect(svgSegs[0]?.kind).toBe('ui');
+  });
 });

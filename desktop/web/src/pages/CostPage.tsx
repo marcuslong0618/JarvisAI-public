@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import type { CostSummary } from "../api/types";
 import { useApp } from "../context";
-import { formatNumber, formatRatio, formatUsd, shortDate, useAsync } from "../hooks";
-import { Badge, Banner, Card, Empty, Field, Modal, Progress, Spinner, Stat } from "../components/ui";
+import { formatCompactNumber, formatNumber, formatRatio, formatUsd, shortDate, useAsync } from "../hooks";
+import { Badge, Banner, Card, Empty, Field, Modal, MonochromeSelect, Progress, Spinner, Stat } from "../components/ui";
 
 const RANGES = [7, 30, 90, 180];
 
@@ -103,13 +103,13 @@ export default function CostPage() {
           />
           <Stat
             label="Token"
-            value={formatNumber(data.totals.input_tokens + data.totals.output_tokens)}
-            sub={`输入 ${formatNumber(data.totals.input_tokens)} · 输出 ${formatNumber(data.totals.output_tokens)}`}
+            value={formatCompactNumber(data.totals.input_tokens + data.totals.output_tokens)}
+            sub={`输入 ${formatCompactNumber(data.totals.input_tokens)} · 输出 ${formatCompactNumber(data.totals.output_tokens)}`}
           />
           <Stat
             label="缓存读 Token"
-            value={formatNumber(data.totals.cache_read_tokens)}
-            sub={`缓存写 ${formatNumber(data.totals.cache_creation_tokens)}`}
+            value={formatCompactNumber(data.totals.cache_read_tokens)}
+            sub={`缓存写 ${formatCompactNumber(data.totals.cache_creation_tokens)}`}
           />
         </div>
       </Card>
@@ -278,14 +278,18 @@ export default function CostPage() {
         title="明细日志"
         hint="只读查询 proxy_request_logs"
         actions={
-          <select value={appType} onChange={(event) => setAppType(event.target.value)} style={{ width: 150 }}>
-            <option value="">全部 App</option>
-            {(data.by_app ?? []).map((row) => (
-              <option key={row.app_type} value={row.app_type}>
-                {row.app_type}
-              </option>
-            ))}
-          </select>
+          <div style={{ width: 160 }}>
+            <MonochromeSelect
+              compact
+              value={appType}
+              options={[
+                { value: "", label: "全部 App" },
+                ...(data.by_app ?? []).map((row) => ({ value: row.app_type, label: row.app_type })),
+              ]}
+              onChange={setAppType}
+              ariaLabel="按 App 筛选日志"
+            />
+          </div>
         }
       >
         {logs.loading && !logs.data ? (

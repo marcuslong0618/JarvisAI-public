@@ -118,6 +118,7 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
         import threading
 
         threading.Thread(target=_warm, name="adapter-warmup", daemon=True).start()
+        desktop.scheduler.start()
 
     def _warm() -> None:  # pragma: no cover - background warmup
         try:
@@ -126,7 +127,8 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
             LOGGER.debug("adapter warmup failed", exc_info=True)
 
     @app.on_event("shutdown")
-    def _shutdown() -> None:  # pragma: no cover - lifecycle hook
+    async def _shutdown() -> None:  # pragma: no cover - lifecycle hook
+        await desktop.scheduler.stop()
         desktop.shutdown()
 
     return app
@@ -202,7 +204,11 @@ def _mount_console(app: FastAPI) -> None:
 
     @app.get("/", include_in_schema=False)
     def _index() -> FileResponse:
-        return FileResponse(str(dist / "index.html"), media_type="text/html")
+        return FileResponse(
+            str(dist / "index.html"),
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+        )
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def _spa(full_path: str) -> Any:
@@ -216,7 +222,11 @@ def _mount_console(app: FastAPI) -> None:
                 return FileResponse(str(candidate))
         except OSError:
             pass
-        return FileResponse(str(dist / "index.html"), media_type="text/html")
+        return FileResponse(
+            str(dist / "index.html"),
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+        )
 
 
 def log_level() -> str:

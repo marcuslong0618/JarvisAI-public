@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient, getToken, setToken } from "./api/client";
 import type { Health } from "./api/types";
-import BridgePage from "./pages/BridgePage";
-import CostPage from "./pages/CostPage";
-import DevicesPage from "./pages/DevicesPage";
-import MemoryPage from "./pages/MemoryPage";
-import ModelsPage from "./pages/ModelsPage";
-import ProjectsPage from "./pages/ProjectsPage";
 import PairingPanel from "./components/PairingPanel";
-import { AppContext, type ToastKind } from "./context";
 import { Badge, Modal } from "./components/ui";
+import { AppContext, type ToastKind } from "./context";
+import { formatCny } from "./hooks";
+import ChatPage from "./pages/ChatPage";
+import CostPage from "./pages/CostPage";
+import MemoryPage from "./pages/MemoryPage";
+import SettingsPage, { type ThemePreference } from "./pages/SettingsPage";
+import WorkbenchPage from "./pages/WorkbenchPage";
 
-type PageKey = "projects" | "devices" | "bridge" | "memory" | "cost" | "models";
+type PageKey = "chat" | "workbench" | "memory" | "cost" | "settings";
 
-/** macOS / Windows share one console; the sidebar label follows the real daemon. */
+const THEME_KEY = "jarvis.desktop.theme";
+
 const PLATFORM_LABEL: Record<string, string> = {
   win32: "Windows",
   darwin: "macOS",
@@ -22,46 +23,39 @@ const PLATFORM_LABEL: Record<string, string> = {
 
 const PAGES: { key: PageKey; label: string; icon: string; title: string; subtitle: string }[] = [
   {
-    key: "projects",
-    label: "远程项目",
-    icon: "◆",
-    title: "远程项目",
-    subtitle: "选项目、选 Agent、多轮续接 —— 手机端「远程项目」看到的就是这些",
+    key: "chat",
+    label: "对话",
+    icon: "●",
+    title: "Jarvis 对话",
+    subtitle: "桌面 JAI 智能中枢 · 记忆 / 联网 / 可视化卡片",
   },
   {
-    key: "devices",
-    label: "设备配对",
-    icon: "⇄",
-    title: "设备配对",
-    subtitle: "局域网发现手机、6 位核对码、设备令牌签发与解除",
-  },
-  {
-    key: "bridge",
-    label: "电脑桥接",
+    key: "workbench",
+    label: "工作台",
     icon: "⌘",
-    title: "电脑桥接",
-    subtitle: "探测本机 App、派发任务、实时日志、审批与写锁",
+    title: "工作台",
+    subtitle: "统一项目指挥中心 · 多 Agent 实时派发与 Git 变更摘要",
   },
   {
     key: "memory",
-    label: "记忆后台",
+    label: "记忆",
     icon: "◈",
-    title: "JME 记忆后台",
-    subtitle: "检索、新增、编辑与清理长期记忆",
+    title: "JME 记忆",
+    subtitle: "内置检索、编辑、旧库导入与热备",
   },
   {
     key: "cost",
-    label: "成本管控",
+    label: "成本",
     icon: "◎",
-    title: "成本管控",
-    subtitle: "CC Switch 用量汇总、预算红线与明细",
+    title: "成本",
+    subtitle: "CC Switch 用量看板与预算概览",
   },
   {
-    key: "models",
-    label: "模型管理",
-    icon: "◇",
-    title: "模型管理",
-    subtitle: "Provider 与模型增删改，Key 加密脱敏",
+    key: "settings",
+    label: "设置",
+    icon: "⚙",
+    title: "设置",
+    subtitle: "设备配对 · 智能中枢 JAI · 模型管理 · 定时任务 · 系统与局域网",
   },
 ];
 
@@ -71,15 +65,61 @@ interface Toast {
   message: string;
 }
 
+function getSystemTheme(): "dark" | "light" {
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches) {
+    return "light";
+  }
+  return "dark";
+}
+
 export default function App() {
   const [tokenReady, setTokenReady] = useState<boolean>(() => Boolean(getToken()));
   const [tokenInput, setTokenInput] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
-  const [page, setPage] = useState<PageKey>("projects");
+  const [page, setPage] = useState<PageKey>("chat");
   const [health, setHealth] = useState<Health | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pairingOpen, setPairingOpen] = useState(false);
+  const [themePref, setThemePref] = useState<ThemePreference>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    } catch {
+      /* ignore */
+    }
+    return "dark";
+  });
+  const [systemTheme, setSystemTheme] = useState<"dark" | "light">(getSystemTheme);
   const toastSeq = useRef(0);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
+    if (!mq) return;
+    const onChange = () => setSystemTheme(mq.matches ? "light" : "dark");
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  const resolvedTheme: "dark" | "light" = themePref === "system" ? systemTheme : themePref;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
+
+  const handleChangeTheme = useCallback((pref: ThemePreference) => {
+    setThemePref(pref);
+    try {
+      window.localStorage.setItem(THEME_KEY, pref);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFocusChat = () => setPage("chat");
+    window.addEventListener("jarvis:focus-chat", onFocusChat);
+    return () => window.removeEventListener("jarvis:focus-chat", onFocusChat);
+  }, []);
 
   const notify = useCallback((kind: ToastKind, message: string) => {
     const id = ++toastSeq.current;
@@ -149,7 +189,7 @@ export default function App() {
             <div className="brand-mark">J</div>
             <div>
               <h1>Jarvis Desktop</h1>
-              <p>本机控制台 · 仅监听回环地址</p>
+              <p>本机指挥中心 · 仅监听回环地址</p>
             </div>
           </div>
           <p>
@@ -171,7 +211,7 @@ export default function App() {
           </div>
           {authError && <div className="banner banner-error">{authError}</div>}
           <button className="btn btn-primary" type="submit">
-            进入控制台
+            进入指挥中心
           </button>
           <p className="help">
             令牌只保存在浏览器 localStorage 中，不会出现在 URL、访问日志或 Referer 里。
@@ -182,6 +222,8 @@ export default function App() {
   }
 
   const active = PAGES.find((item) => item.key === page) ?? PAGES[0];
+  const pairedCount = health?.paired_devices ?? 0;
+  const todayCny = health?.today_cost_cny ?? 0;
 
   return (
     <AppContext.Provider value={contextValue}>
@@ -191,70 +233,80 @@ export default function App() {
             <div className="brand-mark">J</div>
             <div className="brand-text">
               <strong>Jarvis Desktop</strong>
-              <span>v2.1.0 · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
+              <span>v{health?.version ?? "3.0.0"} · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
             </div>
           </div>
-          {PAGES.map((item) => (
-            <button
-              key={item.key}
-              className="nav-item"
-              aria-current={item.key === page ? "page" : undefined}
-              onClick={() => setPage(item.key)}
-            >
-              <span className="nav-icon" aria-hidden="true">
-                {item.icon}
-              </span>
-              {item.label}
-            </button>
-          ))}
+
+          <nav className="nav-list">
+            {PAGES.map((item) => (
+              <button
+                key={item.key}
+                className="nav-item"
+                aria-current={item.key === page ? "page" : undefined}
+                onClick={() => setPage(item.key)}
+              >
+                <span className="nav-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
           <div className="sidebar-footer">
-            <button className="btn btn-sm" onClick={() => setPairingOpen(true)}>
-              手机扫码配对
-            </button>
-            <span className="mono">{health?.device_name ?? "未连接"}</span>
-            <span className="mono">{health?.node_id?.slice(0, 12) ?? "—"}</span>
-            <button className="btn btn-ghost btn-sm" style={{ padding: 0 }} onClick={signOut}>
-              退出登录
-            </button>
+            <div className="status-strip">
+              <span className={`status-dot ${pairedCount > 0 ? "is-connected" : ""}`} />
+              <span>{pairedCount > 0 ? `手机已连接 (${pairedCount})` : "等待连接"}</span>
+            </div>
+            <div className="status-cost">今日花费 {formatCny(todayCny)}</div>
+            <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
+              <button
+                className="btn btn-ghost btn-sm"
+                style={{ padding: 0 }}
+                onClick={() => handleChangeTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              >
+                {resolvedTheme === "dark" ? "切换纯白" : "切换纯黑"}
+              </button>
+              <button className="btn btn-ghost btn-sm" style={{ padding: 0 }} onClick={signOut}>
+                退出
+              </button>
+            </div>
           </div>
         </aside>
 
-        <main className="main">
-          <div className="topbar">
-            <div>
-              <h1>{active.title}</h1>
-              <p>{active.subtitle}</p>
+        <main className={`main ${page === "chat" ? "main-chat" : ""}`}>
+          {page !== "chat" && (
+            <div className="topbar">
+              <div>
+                <h1>{active.title}</h1>
+                <p>{active.subtitle}</p>
+              </div>
+              <div className="topbar-right">
+                <Badge kind={health ? "ok" : "danger"} dot>
+                  {health ? `核心 v${health.version}` : "核心离线"}
+                </Badge>
+                <Badge kind={health?.jme_connected ? "ok" : "neutral"} dot>
+                  JME {health?.jme_connected ? `${health.jme_memory_count ?? 0} 条` : "未连接"}
+                </Badge>
+                <button className="btn btn-ghost btn-sm" onClick={refreshHealth} title="刷新状态">
+                  刷新
+                </button>
+              </div>
             </div>
-            <div className="topbar-right">
-              <button className="btn btn-sm" onClick={() => setPairingOpen(true)} title="生成 180 秒一次性二维码">
-                <span aria-hidden="true">▣</span> 扫码配对
-              </button>
-              <Badge kind={health ? "ok" : "danger"} dot>
-                {health ? `守护进程 v${health.version}` : "守护进程离线"}
-              </Badge>
-              <Badge kind={health?.jme_connected ? "ok" : "neutral"} dot>
-                JME{" "}
-                {health?.jme_connected
-                  ? typeof health.jme_memory_count === "number"
-                    ? `已连接 · ${health.jme_memory_count} 条`
-                    : "已连接"
-                  : "未连接"}
-              </Badge>
-              <Badge kind={health?.cc_switch_available ? "ok" : "neutral"} dot>
-                CC Switch {health?.cc_switch_available ? "可用" : "缺失"}
-              </Badge>
-              <button className="btn btn-ghost btn-sm" onClick={refreshHealth} title="刷新健康状态">
-                刷新
-              </button>
-            </div>
-          </div>
+          )}
 
-          {page === "projects" && <ProjectsPage />}
-          {page === "devices" && <DevicesPage />}
-          {page === "bridge" && <BridgePage />}
+          {page === "chat" && <ChatPage theme={resolvedTheme} />}
+          {page === "workbench" && <WorkbenchPage />}
           {page === "memory" && <MemoryPage />}
           {page === "cost" && <CostPage />}
-          {page === "models" && <ModelsPage />}
+          {page === "settings" && (
+            <SettingsPage
+              themePref={themePref}
+              onChangeTheme={handleChangeTheme}
+              resolvedTheme={resolvedTheme}
+              onOpenQr={() => setPairingOpen(true)}
+            />
+          )}
         </main>
       </div>
 

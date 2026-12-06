@@ -67,9 +67,21 @@ export function usePolling(callback: () => void, intervalMs: number, enabled = t
 
 export function formatUsd(value: number): string {
   if (!Number.isFinite(value)) return "—";
-  if (value === 0) return "$0";
-  if (Math.abs(value) < 0.01) return `$${value.toFixed(6)}`;
   return `$${value.toFixed(2)}`;
+}
+
+export function formatCny(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return `¥${value.toFixed(2)}`;
+}
+
+export function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
+  return value.toLocaleString("en-US");
 }
 
 export function formatNumber(value: number): string {

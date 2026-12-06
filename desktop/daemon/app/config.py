@@ -89,6 +89,21 @@ class WorkspaceEntry:
         return asdict(self)
 
 
+def _clean_id_list(raw: Any, limit: int = 256) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    seen = set()
+    out: List[str] = []
+    for item in raw:
+        val = str(item or "").strip()[:128]
+        if val and val not in seen:
+            seen.add(val)
+            out.append(val)
+            if len(out) >= limit:
+                break
+    return out
+
+
 def _slug(path: str) -> str:
     import re
 
@@ -113,6 +128,12 @@ class DesktopConfig:
     usd_to_cny_rate: float = DEFAULT_USD_TO_CNY
     cc_switch_db_path: str = "~/.cc-switch/cc-switch.db"
     jme_timeout_seconds: float = 10.0
+    pinned_project_ids: List[str] = field(default_factory=list)
+    hidden_project_ids: List[str] = field(default_factory=list)
+    jai_default_model_id: str = ""
+    jai_fast_model_id: str = ""
+    jai_web_search_mode: str = "auto"
+    jai_reasoning_effort: str = "medium"
 
     # ---------------------------------------------------------------- helpers
     def workspace(self, workspace_id: str) -> Optional[WorkspaceEntry]:
@@ -137,6 +158,12 @@ class DesktopConfig:
             "usd_to_cny_rate": self.usd_to_cny_rate,
             "cc_switch_db_path": self.cc_switch_db_path,
             "desktop_home": str(desktop_home()),
+            "pinned_project_ids": list(self.pinned_project_ids),
+            "hidden_project_ids": list(self.hidden_project_ids),
+            "jai_default_model_id": self.jai_default_model_id,
+            "jai_fast_model_id": self.jai_fast_model_id,
+            "jai_web_search_mode": self.jai_web_search_mode,
+            "jai_reasoning_effort": self.jai_reasoning_effort,
         }
 
     def to_dict(self) -> Dict[str, Any]:
@@ -172,6 +199,14 @@ class DesktopConfig:
         self.budget_monthly_usd = max(0.0, float(self.budget_monthly_usd or 0.0))
         if self.usd_to_cny_rate <= 0:
             self.usd_to_cny_rate = DEFAULT_USD_TO_CNY
+        self.pinned_project_ids = _clean_id_list(self.pinned_project_ids)
+        self.hidden_project_ids = _clean_id_list(self.hidden_project_ids)
+        self.jai_default_model_id = str(self.jai_default_model_id or "").strip()[:128]
+        self.jai_fast_model_id = str(self.jai_fast_model_id or "").strip()[:128]
+        if self.jai_web_search_mode not in ("auto", "force", "off"):
+            self.jai_web_search_mode = "auto"
+        if self.jai_reasoning_effort not in ("minimal", "low", "medium", "high", "xhigh"):
+            self.jai_reasoning_effort = "medium"
         return self
 
 

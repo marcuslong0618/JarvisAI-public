@@ -1,0 +1,364 @@
+import { useCallback, useEffect, useState } from "react";
+import type {
+  BriefingReport,
+  ModelEntry,
+  ScheduleItem,
+  ScheduleRunRecord,
+  Settings,
+} from "../api/types";
+import { useApp } from "../context";
+import { shortTime } from "../hooks";
+import { Card, Field, MonochromeSelect, type SelectOption } from "../components/ui";
+import MarkdownContent from "../components/viz/MarkdownContent";
+import DevicesPage from "./DevicesPage";
+import ModelsPage from "./ModelsPage";
+
+type SettingsTab = "devices" | "jai" | "models" | "schedules" | "system";
+export type ThemePreference = "dark" | "light" | "system";
+
+const TABS: { key: SettingsTab; label: string }[] = [
+  { key: "devices", label: "设备配对" },
+  { key: "jai", label: "智能中枢 JAI" },
+  { key: "models", label: "模型管理" },
+  { key: "schedules", label: "定时任务" },
+  { key: "system", label: "系统与局域网" },
+];
+
+export default function SettingsPage(props: {
+  themePref: ThemePreference;
+  onChangeTheme: (pref: ThemePreference) => void;
+  resolvedTheme: "dark" | "light";
+  onOpenQr: () => void;
+}) {
+  const { client, notify, refreshHealth } = useApp();
+  const [tab, setTab] = useState<SettingsTab>("devices");
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [models, setModels] = useState<ModelEntry[]>([]);
+
+  // JAI 表单
+  const [defaultModel, setDefaultModel] = useState("");
+  const [fastModel, setFastModel] = useState("");
+  const [webMode, setWebMode] = useState<"auto" | "force" | "off">("auto");
+  const [effort, setEffort] = useState<"minimal" | "low" | "medium" | "high" | "xhigh">("medium");
+
+  // 系统表单
+  const [deviceName, setDeviceName] = useState("");
+  const [jmeUrl, setJmeUrl] = useState("");
+  const [ccPath, setCcPath] = useState("");
+
+  // 定时任务状态
+  const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [history, setHistory] = useState<ScheduleRunRecord[]>([]);
+  const [briefing, setBriefing] = useState<BriefingReport | null>(null);
+  const [runningId, setRunningId] = useState<string | null>(null);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const cfg = await client.settings();
+      setSettings(cfg);
+      setDefaultModel(cfg.jai_default_model_id ?? "");
+      setFastModel(cfg.jai_fast_model_id ?? "");
+      setWebMode((cfg.jai_web_search_mode as "auto" | "force" | "off") || "auto");
+      setEffort((cfg.jai_reasoning_effort as "minimal" | "low" | "medium" | "high" | "xhigh") || "medium");
+      setDeviceName(cfg.device_name);
+      setJmeUrl(cfg.jme_base_url);
+      setCcPath(cfg.cc_switch_db_path);
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  }, [client, notify]);
+
+  const loadModels = useCallback(async () => {
+    try {
+      const res = await client.providers();
+      const all: ModelEntry[] = [];
+      for (const p of res.providers) {
+        if (!p.enabled) continue;
+        for (const m of p.models) {
+          if (m.enabled) all.push(m);
+        }
+      }
+      setModels(all);
+    } catch {
+      /* ignore */
+    }
+  }, [client]);
+
+  const loadSchedules = useCallback(async () => {
+    try {
+      const [sRes, hRes, bRes] = await Promise.all([
+        client.schedules(),
+        client.scheduleHistory(20),
+        client.latestBriefing(),
+      ]);
+      setSchedules(sRes.schedules);
+      setHistory(hRes.history);
+      setBriefing(bRes.briefing);
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  }, [client, notify]);
+
+  useEffect(() => {
+    void loadSettings();
+    void loadModels();
+  }, [loadModels, loadSettings]);
+
+  useEffect(() => {
+    if (tab === "schedules") void loadSchedules();
+  }, [loadSchedules, tab]);
+
+  const saveJai = async () => {
+    try {
+      await client.updateSettings({
+        jai_default_model_id: defaultModel,
+        jai_fast_model_id: fastModel,
+        jai_web_search_mode: webMode,
+        jai_reasoning_effort: effort,
+      });
+      notify("ok", "JAI 智能中枢配置已保存");
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  };
+
+  const saveSystem = async () => {
+    try {
+      await client.updateSettings({
+        device_name: deviceName,
+        jme_base_url: jmeUrl,
+        cc_switch_db_path: ccPath,
+      });
+      notify("ok", "系统配置已保存");
+      refreshHealth();
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  };
+
+  const toggleSchedule = async (item: ScheduleItem) => {
+    try {
+      await client.updateSchedule(item.id, { enabled: !item.enabled });
+      void loadSchedules();
+      refreshHealth();
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  };
+
+  const updateScheduleTime = async (item: ScheduleItem, hhmm: string) => {
+    try {
+      await client.updateSchedule(item.id, { time_hhmm: hhmm });
+      notify("ok", `${item.name} 触发时间已更新为 ${hhmm}`);
+      void loadSchedules();
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  };
+
+  const runNow = async (scheduleId: string) => {
+    setRunningId(scheduleId);
+    try {
+      const rec = await client.runSchedule(scheduleId);
+      notify(rec.status === "completed" ? "ok" : "error", rec.summary);
+      void loadSchedules();
+      refreshHealth();
+    } catch (err) {
+      notify("error", (err as Error).message);
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  const modelOptions: SelectOption[] = [
+    { value: "", label: "自动选择（首个可用模型）" },
+    ...models.map((m) => ({ value: m.id, label: m.display_name || m.model_id, hint: m.provider_id })),
+  ];
+
+  return (
+    <div className="stack">
+      <div className="settings-tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            className={`wb-capsule ${tab === t.key ? "is-active" : ""}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "devices" && (
+        <div className="stack">
+          <Card
+            title="局域网扫码配对"
+            hint="生成 180 秒一次性配对二维码，供手机端扫码连接"
+            actions={
+              <button type="button" className="btn btn-primary btn-sm" onClick={props.onOpenQr}>
+                生成配对二维码
+              </button>
+            }
+          >
+            <div className="faint" style={{ fontSize: 13 }}>
+              若同一 Wi-Fi 下自动发现未显示手机，可使用二维码快速完成局域网配对。
+            </div>
+          </Card>
+          <DevicesPage />
+        </div>
+      )}
+
+      {tab === "jai" && (
+        <Card
+          title="智能中枢 JAI 默认策略"
+          hint="支持快慢模型分离路由以降低推理成本，L2/L3 工具强制弹审批"
+          actions={
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveJai()}>
+              保存配置
+            </button>
+          }
+        >
+          <div className="grid grid-2">
+            <Field label="主力推理模型" hint="用于规划与最终高质量回答">
+              <MonochromeSelect value={defaultModel} options={modelOptions} onChange={setDefaultModel} />
+            </Field>
+            <Field label="轻量分流模型" hint="用于意图分类与轻量校验，留空则与主力模型一致">
+              <MonochromeSelect value={fastModel} options={modelOptions} onChange={setFastModel} />
+            </Field>
+            <Field label="默认联网策略">
+              <MonochromeSelect
+                value={webMode}
+                options={[
+                  { value: "auto", label: "自动（按时效需求触发）" },
+                  { value: "force", label: "强制联网" },
+                  { value: "off", label: "关闭联网" },
+                ]}
+                onChange={(v) => setWebMode(v as "auto" | "force" | "off")}
+              />
+            </Field>
+            <Field label="默认思考档位">
+              <MonochromeSelect
+                value={effort}
+                options={[
+                  { value: "minimal", label: "minimal" },
+                  { value: "low", label: "low" },
+                  { value: "medium", label: "medium" },
+                  { value: "high", label: "high" },
+                  { value: "xhigh", label: "xhigh" },
+                ]}
+                onChange={(v) => setEffort(v as "minimal" | "low" | "medium" | "high" | "xhigh")}
+              />
+            </Field>
+          </div>
+        </Card>
+      )}
+
+      {tab === "models" && <ModelsPage />}
+
+      {tab === "schedules" && (
+        <div className="stack">
+          <Card title="后台定时任务" hint="随桌面守护进程运行，支持立即试跑">
+            <div className="stack">
+              {schedules.map((item) => (
+                <div key={item.id} className="sched-row">
+                  <div style={{ flex: 1 }}>
+                    <div className="row" style={{ gap: 10 }}>
+                      <strong>{item.name}</strong>
+                      <span className="badge">{item.enabled ? "已启用" : "已暂停"}</span>
+                      {item.last_status && <span className="faint">上次：{item.last_status}</span>}
+                    </div>
+                    <div className="faint" style={{ fontSize: 12, marginTop: 3 }}>
+                      {item.description}
+                    </div>
+                  </div>
+                  <input
+                    type="time"
+                    className="sched-time-input"
+                    value={item.time_hhmm}
+                    onChange={(e) => {
+                      if (e.target.value) void updateScheduleTime(item, e.target.value);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void toggleSchedule(item)}
+                  >
+                    {item.enabled ? "暂停" : "启用"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={runningId === item.id}
+                    onClick={() => void runNow(item.id)}
+                  >
+                    {runningId === item.id ? "运行中…" : "立即试跑"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {briefing && (
+            <Card title={briefing.title} hint={`生成于 ${shortTime(briefing.generated_at)}`}>
+              <MarkdownContent content={briefing.markdown} theme={props.resolvedTheme} />
+            </Card>
+          )}
+
+          <Card title="最近执行历史">
+            {history.length === 0 ? (
+              <div className="faint">暂无执行记录</div>
+            ) : (
+              <div className="stack">
+                {history.map((h) => (
+                  <div key={h.id} className="row" style={{ justifyContent: "space-between", fontSize: 13 }}>
+                    <span>
+                      <strong>{h.schedule_id}</strong> · {h.summary}
+                    </span>
+                    <span className="faint">{shortTime(h.ran_at)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {tab === "system" && (
+        <Card
+          title="系统外观与本地路径"
+          hint={settings ? `配置目录：${settings.desktop_home} · 监听 ${settings.listen_host}:${settings.listen_port}` : ""}
+          actions={
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveSystem()}>
+              保存系统设置
+            </button>
+          }
+        >
+          <div className="grid grid-2">
+            <Field label="界面主题" hint="纯黑 #000000（默认）或纯白 #FFFFFF">
+              <MonochromeSelect
+                value={props.themePref}
+                options={[
+                  { value: "dark", label: "纯黑模式 (#000000)" },
+                  { value: "light", label: "纯白模式 (#FFFFFF)" },
+                  { value: "system", label: "跟随系统" },
+                ]}
+                onChange={(v) => props.onChangeTheme(v as ThemePreference)}
+              />
+            </Field>
+            <Field label="设备名称">
+              <input value={deviceName} onChange={(e) => setDeviceName(e.target.value)} />
+            </Field>
+            <Field label="CC Switch 数据库路径">
+              <input value={ccPath} onChange={(e) => setCcPath(e.target.value)} />
+            </Field>
+            <Field label="外部 JME 地址（可选）">
+              <input value={jmeUrl} onChange={(e) => setJmeUrl(e.target.value)} />
+            </Field>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

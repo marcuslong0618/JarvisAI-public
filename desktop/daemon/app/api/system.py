@@ -27,6 +27,12 @@ EDITABLE_FIELDS = {
     "cc_switch_db_path",
     "jme_timeout_seconds",
     "jme_token",
+    "pinned_project_ids",
+    "hidden_project_ids",
+    "jai_default_model_id",
+    "jai_fast_model_id",
+    "jai_web_search_mode",
+    "jai_reasoning_effort",
 }
 
 
@@ -136,6 +142,24 @@ def _validate_patch(patch: Dict[str, Any]) -> None:
     for field in ("device_name", "linux_hub_url", "cc_switch_db_path"):
         if field in patch:
             patch[field] = str(patch[field] or "").strip()[:400]
+    for field in ("pinned_project_ids", "hidden_project_ids"):
+        if field in patch:
+            if not isinstance(patch[field], list):
+                raise BadRequest("invalid_request", f"{field} 必须是数组")
+            patch[field] = [str(x or "").strip()[:128] for x in patch[field] if str(x or "").strip()][:256]
+    for field in ("jai_default_model_id", "jai_fast_model_id"):
+        if field in patch:
+            patch[field] = str(patch[field] or "").strip()[:128]
+    if "jai_web_search_mode" in patch:
+        mode = str(patch["jai_web_search_mode"] or "").strip().lower()
+        if mode not in ("auto", "force", "off"):
+            raise BadRequest("invalid_request", "jai_web_search_mode 必须是 auto / force / off")
+        patch["jai_web_search_mode"] = mode
+    if "jai_reasoning_effort" in patch:
+        effort = str(patch["jai_reasoning_effort"] or "").strip().lower()
+        if effort not in ("minimal", "low", "medium", "high", "xhigh"):
+            raise BadRequest("invalid_request", "jai_reasoning_effort 必须是 minimal / low / medium / high / xhigh")
+        patch["jai_reasoning_effort"] = effort
 
 
 __all__ = ["router", "health_router"]

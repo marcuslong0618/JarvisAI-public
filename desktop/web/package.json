@@ -1,14 +1,15 @@
 {
   "name": "jarvis-desktop-console",
   "private": true,
-  "version": "2.2.0",
+  "version": "3.0.0",
   "type": "module",
   "description": "Jarvis Desktop V1 console — bridge, memory, cost and model management",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:viz": "node src/components/viz/viz.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -27,7 +27,11 @@ use tauri::{
 
 /// 托盘的菜单项 id。字符串而非枚举：Tauri 的菜单事件给的是 `MenuId(String)`。
 pub const ITEM_STATUS: &str = "status";
+pub const ITEM_PHONE: &str = "phone";
+pub const ITEM_METRICS: &str = "metrics";
+pub const ITEM_BRIEFING: &str = "briefing";
 pub const ITEM_SHOW: &str = "show";
+pub const ITEM_QUICK_CHAT: &str = "quick_chat";
 pub const ITEM_PAUSE: &str = "pause";
 pub const ITEM_RESTART: &str = "restart";
 pub const ITEM_LOGS: &str = "logs";
@@ -63,6 +67,52 @@ impl TrayStatus {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TraySummary {
+    pub status: TrayStatus,
+    pub paired_devices: u64,
+    pub today_cost_cny: f64,
+    pub active_runs_count: u64,
+    pub morning_briefing_enabled: bool,
+}
+
+impl Default for TraySummary {
+    fn default() -> Self {
+        Self {
+            status: TrayStatus::Running,
+            paired_devices: 0,
+            today_cost_cny: 0.0,
+            active_runs_count: 0,
+            morning_briefing_enabled: false,
+        }
+    }
+}
+
+impl TraySummary {
+    pub fn phone_label(&self) -> String {
+        if self.paired_devices > 0 {
+            format!("手机：已连接 ({} 台)", self.paired_devices)
+        } else {
+            "手机：等待连接".to_string()
+        }
+    }
+
+    pub fn metrics_label(&self) -> String {
+        format!(
+            "今日花费：¥{:.2} · 运行中 {} 项",
+            self.today_cost_cny, self.active_runs_count
+        )
+    }
+
+    pub fn briefing_label(&self) -> &'static str {
+        if self.morning_briefing_enabled {
+            "定时晨报：已启用"
+        } else {
+            "定时晨报：已暂停"
+        }
+    }
+}
+
 /// 必须活到进程结束的托盘对象。
 ///
 /// `TrayIcon` 是引用计数的：最后一个实例 drop 时图标被移除。把句柄放进受管状态
@@ -74,6 +124,9 @@ struct TrayHandles {
     // 注意：`TrayIcon<R>` 的类型参数有默认值（`= Wry`），而 `MenuItem<R>` 没有。
     // 漏写 `<Wry>` 就是一处必然的编译错误，所以这里全部显式写出。
     status_item: MenuItem<Wry>,
+    phone_item: MenuItem<Wry>,
+    metrics_item: MenuItem<Wry>,
+    briefing_item: MenuItem<Wry>,
     pause_item: MenuItem<Wry>,
 }
 
@@ -89,23 +142,28 @@ pub struct TrayState {
 /// 图标由调用方传入：`App::default_window_icon()` 在 `setup` 里可用，
 /// 而我们不依赖 `AppHandle` 上未核实的同名方法。
 pub fn build(app: &AppHandle, icon: Option<Image<'_>>) -> tauri::Result<()> {
+    let initial = TraySummary::default();
     let status = MenuItem::with_id(
         app,
         ITEM_STATUS,
-        TrayStatus::Running.label(),
+        initial.status.label(),
         false,
         None::<&str>,
     )?;
-    let show = MenuItem::with_id(app, ITEM_SHOW, "打开主窗口", true, None::<&str>)?;
+    let phone = MenuItem::with_id(app, ITEM_PHONE, initial.phone_label(), false, None::<&str>)?;
+    let metrics = MenuItem::with_id(app, ITEM_METRICS, initial.metrics_label(), false, None::<&str>)?;
+    let briefing = MenuItem::with_id(app, ITEM_BRIEFING, initial.briefing_label(), false, None::<&str>)?;
+    let show = MenuItem::with_id(app, ITEM_SHOW, "打开 Jarvis", true, None::<&str>)?;
+    let quick_chat_item = MenuItem::with_id(app, ITEM_QUICK_CHAT, "快速对话", true, None::<&str>)?;
     let pause = MenuItem::with_id(
         app,
         ITEM_PAUSE,
-        TrayStatus::Running.pause_label(),
+        initial.status.pause_label(),
         true,
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, ITEM_QUIT, "退出", true, None::<&str>)?;
-    let restart = MenuItem::with_id(app, ITEM_RESTART, "重启核心服务", true, None::<&str>)?;
+    let restart = MenuItem::with_id(app, ITEM_RESTART, "重启核心", true, None::<&str>)?;
     let logs = MenuItem::with_id(app, ITEM_LOGS, "查看日志目录", true, None::<&str>)?;
     let separator_top = PredefinedMenuItem::separator(app)?;
     let separator_bottom = PredefinedMenuItem::separator(app)?;
@@ -113,8 +171,12 @@ pub fn build(app: &AppHandle, icon: Option<Image<'_>>) -> tauri::Result<()> {
         app,
         &[
             &status,
+            &phone,
+            &metrics,
+            &briefing,
             &separator_top,
             &show,
+            &quick_chat_item,
             &pause,
             &restart,
             &logs,
@@ -130,6 +192,7 @@ pub fn build(app: &AppHandle, icon: Option<Image<'_>>) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().0.as_str() {
             ITEM_SHOW => show_main(app),
+            ITEM_QUICK_CHAT => quick_chat(app),
             ITEM_PAUSE => toggle_pause(app),
             ITEM_RESTART => restart_core(app),
             ITEM_LOGS => crate::commands::open_log_dir(app),
@@ -160,6 +223,9 @@ pub fn build(app: &AppHandle, icon: Option<Image<'_>>) -> tauri::Result<()> {
     *guard = Some(TrayHandles {
         icon: tray_icon,
         status_item: status,
+        phone_item: phone,
+        metrics_item: metrics,
+        briefing_item: briefing,
         pause_item: pause,
     });
     Ok(())
@@ -170,6 +236,14 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+/// 显示/聚焦主窗口并把焦点切到「对话」输入框。
+pub fn quick_chat(app: &AppHandle) {
+    show_main(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("window.dispatchEvent(new CustomEvent('jarvis:focus-chat'))");
     }
 }
 
@@ -206,22 +280,41 @@ fn toggle_pause(app: &AppHandle) {
 ///
 /// 先把两个 `MenuItem` 克隆出来再释放锁，然后才去设置文案：设置文案会等待主线程，
 /// 若此时仍持有锁，而主线程恰好也在等这把锁，就会死锁。
-pub fn refresh(app: &AppHandle, status: TrayStatus) {
+pub fn refresh_summary(app: &AppHandle, summary: TraySummary) {
     let items = {
         let state = app.state::<TrayState>();
         let guard = state
             .handles
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let cloned = guard
-            .as_ref()
-            .map(|handles| (handles.status_item.clone(), handles.pause_item.clone()));
-        cloned
+        guard.as_ref().map(|handles| {
+            (
+                handles.status_item.clone(),
+                handles.phone_item.clone(),
+                handles.metrics_item.clone(),
+                handles.briefing_item.clone(),
+                handles.pause_item.clone(),
+            )
+        })
     };
-    if let Some((status_item, pause_item)) = items {
-        let _ = status_item.set_text(status.label());
-        let _ = pause_item.set_text(status.pause_label());
+    if let Some((status_item, phone_item, metrics_item, briefing_item, pause_item)) = items {
+        let _ = status_item.set_text(summary.status.label());
+        let _ = phone_item.set_text(summary.phone_label());
+        let _ = metrics_item.set_text(summary.metrics_label());
+        let _ = briefing_item.set_text(summary.briefing_label());
+        let _ = pause_item.set_text(summary.status.pause_label());
     }
+}
+
+#[allow(dead_code)]
+pub fn refresh(app: &AppHandle, status: TrayStatus) {
+    refresh_summary(
+        app,
+        TraySummary {
+            status,
+            ..TraySummary::default()
+        },
+    );
 }
 
 #[cfg(test)]
@@ -258,5 +351,23 @@ mod tests {
                 .len(),
             3
         );
+    }
+
+    #[test]
+    fn tray_summary_formats_phone_cost_and_briefing_labels() {
+        let s = TraySummary {
+            status: TrayStatus::Running,
+            paired_devices: 2,
+            today_cost_cny: 12.5,
+            active_runs_count: 3,
+            morning_briefing_enabled: true,
+        };
+        assert_eq!(s.phone_label(), "手机：已连接 (2 台)");
+        assert_eq!(s.metrics_label(), "今日花费：¥12.50 · 运行中 3 项");
+        assert_eq!(s.briefing_label(), "定时晨报：已启用");
+
+        let idle = TraySummary::default();
+        assert_eq!(idle.phone_label(), "手机：等待连接");
+        assert_eq!(idle.briefing_label(), "定时晨报：已暂停");
     }
 }

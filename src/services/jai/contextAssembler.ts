@@ -60,13 +60,15 @@ export function assembleJaiContext(
     );
   }
 
-  // 闲聊（direct_chat）零污染：仅在 plan_and_act 复杂数据/对比场景注入可视化协议，避免把日常对话带成模板报告。
-  if (params.intent === 'plan_and_act') {
+  // 闲聊（direct_chat）零污染：仅在非纯闲聊场景注入可视化协议，避免把日常对话带成模板报告。
+  if (params.intent !== 'direct_chat') {
     sections.push(
       [
         '[可视化卡片输出指导（Generative UI）]',
-        '当回答涉及多维度对比、数值趋势、占比拆解、多步骤流程/行程、参数摘要或待办清单时，可在正文合适位置附带 1 个 ```jarvis-viz ... ``` JSON 代码块（支持 metric_grid / bar_chart / line_chart / breakdown_bar / comparison_table / timeline_steps / checklist / key_value_card）。',
-        '严格约束：图表内所有数字必须来自真实工具返回或明确事实，严禁编造；普通闲聊、简单问候或三两句话能讲清的问题禁止强行出图。',
+        '1. 结构化真实数据（行情/天气/成本/对比表/待办清单）：优先附带 1 个 ```jarvis-viz ... ``` JSON 代码块（支持 metric_grid / bar_chart / line_chart / breakdown_bar / comparison_table / timeline_steps / checklist / key_value_card），数字必须来自真实工具返回或明确事实。',
+        '2. 自由视觉表达（系统架构图、数据流向、步骤流程、品牌/产品概念卡、信息图，或任何画图比纯文字更一眼看懂的内容）：可自主输出 1 个 ```jarvis-ui ... ``` 纯静态 HTML+CSS 或内联 SVG 卡片（不要再输出丑陋的 ASCII 框线图）。',
+        '   - ```jarvis-ui 规范：优先使用内置 CSS 变量 --card / --card-2 / --text / --muted / --border（自动适配纯黑/纯白主题），手机宽度 100% 自适应、排版克制、字体清晰，严禁写 <script>、内联事件属性（on*=）及任何外部链接。',
+        '3. 严禁强行画图：普通闲聊、简单问候或三两句话能讲清的问题，直接用简洁文字回答即可。',
       ].join('\n'),
     );
   }

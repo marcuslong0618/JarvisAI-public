@@ -13,6 +13,10 @@ import {
   JaiVizPendingPlaceholder,
   JaiVizRenderer,
 } from '@/components/viz/JaiVizRenderer';
+import {
+  JarvisUiPendingPlaceholder,
+  JarvisUiSandboxCard,
+} from '@/components/viz/JarvisUiSandboxCard';
 import { splitContentWithViz } from '@/components/viz/vizSchema';
 import { MarkdownText } from './MarkdownText';
 import { ToolCallTraceBar } from './ToolCallTraceBar';
@@ -181,6 +185,12 @@ export function MessageBubble({
                 }
                 if (seg.kind === 'viz') {
                   return <JaiVizRenderer key={`viz-${idx}`} spec={seg.spec} />;
+                }
+                if (seg.kind === 'ui') {
+                  return <JarvisUiSandboxCard html={seg.html} key={`ui-${idx}`} />;
+                }
+                if (seg.kind === 'ui_pending') {
+                  return <JarvisUiPendingPlaceholder key={`ui-pend-${idx}`} />;
                 }
                 return <JaiVizPendingPlaceholder key={`pend-${idx}`} />;
               })}

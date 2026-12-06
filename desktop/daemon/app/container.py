@@ -10,9 +10,11 @@ from .services.bridge_engine import BridgeEngine
 from .services.devices import DEVICES_FILENAME, DeviceRegistry
 from .services.discovery import DiscoveryService
 from .services.embedded_jme import EmbeddedJme
+from .services.jai_chat import CHAT_SESSIONS_FILENAME, ChatSessionStore, JaiChatEngine
 from .services.jme_proxy import JmeProxy
 from .services.model_registry import ModelRegistry
 from .services.pairing import PairingService
+from .services.scheduler import SchedulerService
 from .services.sessions import SESSIONS_FILENAME, SessionStore
 from .sysinfo import platform_label, platform_name, runtime_info
 
@@ -48,6 +50,9 @@ class DesktopApp:
         #V2-UNIFIED module D: remote-agent conversations. Kept out of the JME on
         # purpose — a chat transcript is transport state, not long-term memory.
         self.sessions = SessionStore(self.store.home / SESSIONS_FILENAME)
+        self.chat_sessions = ChatSessionStore(self.store.home / CHAT_SESSIONS_FILENAME)
+        self.jai_chat = JaiChatEngine(self)
+        self.scheduler = SchedulerService(self)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -77,6 +82,47 @@ class DesktopApp:
             jme_connected = False
             jme_backend = "embedded"
             jme_memory_count = 0
+        active_runs_count = 0
+        try:
+            from .services.bridge_engine import ACTIVE_STATES
+
+            runs = self.engine.list_runs(limit=50).get("runs") or []
+            active_runs_count = sum(1 for r in runs if r.get("status") in ACTIVE_STATES)
+        except Exception:
+            active_runs_count = 0
+
+        today_cost_usd = 0.0
+        today_cost_cny = 0.0
+        try:
+            from .services.cc_switch import build_summary, resolve_db_path
+
+            db_path = resolve_db_path(self.store.config.cc_switch_db_path)
+            if db_path.is_file():
+                summary = build_summary(
+                    db_path,
+                    days=1,
+                    budget_daily_usd=self.store.config.budget_daily_usd,
+                    budget_monthly_usd=self.store.config.budget_monthly_usd,
+                    usd_to_cny_rate=self.store.config.usd_to_cny_rate,
+                )
+                budget = summary.get("budget") or {}
+                today_cost_usd = float(budget.get("today_cost_usd") or 0.0)
+                today_cost_cny = float(budget.get("today_cost_cny") or 0.0)
+        except Exception:
+            today_cost_usd = 0.0
+            today_cost_cny = 0.0
+
+        morning_briefing_enabled = False
+        latest_briefing_at = None
+        scheduler = getattr(self, "scheduler", None)
+        if scheduler is not None:
+            try:
+                briefing_info = scheduler.briefing_status_summary()
+                morning_briefing_enabled = bool(briefing_info.get("enabled"))
+                latest_briefing_at = briefing_info.get("latest_at")
+            except Exception:
+                pass
+
         return {
             "status": "ok",
             "version": __version__,
@@ -90,6 +136,11 @@ class DesktopApp:
             "jme_memory_count": jme_memory_count,
             "cc_switch_available": self.cc_switch_available(),
             "paired_devices": self.paired_device_count(),
+            "active_runs_count": active_runs_count,
+            "today_cost_usd": round(today_cost_usd, 6),
+            "today_cost_cny": round(today_cost_cny, 2),
+            "morning_briefing_enabled": morning_briefing_enabled,
+            "latest_briefing_at": latest_briefing_at,
             "detected_apps": [
                 {
                     "name": info.name,

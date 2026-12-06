@@ -118,6 +118,7 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
         import threading
 
         threading.Thread(target=_warm, name="adapter-warmup", daemon=True).start()
+        desktop.scheduler.start()
 
     def _warm() -> None:  # pragma: no cover - background warmup
         try:
@@ -126,7 +127,8 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
             LOGGER.debug("adapter warmup failed", exc_info=True)
 
     @app.on_event("shutdown")
-    def _shutdown() -> None:  # pragma: no cover - lifecycle hook
+    async def _shutdown() -> None:  # pragma: no cover - lifecycle hook
+        await desktop.scheduler.stop()
         desktop.shutdown()
 
     return app

@@ -20,12 +20,14 @@ and one run per workspace is enforced by the engine's write lock.
 """
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Query, Request
 
 from ..adapters.base import AdapterError
+from ..adapters.process import hidden_window_kwargs
 from ..container import DesktopApp
 from ..errors import ApiError, BadRequest, NotFound
 from ..services.bridge_engine import ACTIVE_STATES, MAX_PROMPT, TERMINAL_STATES
@@ -217,12 +219,18 @@ def _project_entry(
     entry["source"] = source
     entry["source_agents"] = list(source_agents or [])
     entry["last_active_at"] = last_active_at or (sessions[0].updated_at if sessions else None)
+    entry["pinned"] = workspace.id in (app.config.pinned_project_ids or [])
+    entry["hidden"] = workspace.id in (app.config.hidden_project_ids or [])
     return entry
 
 
 @router.get("/bridge/projects")
-def list_projects(request: Request, refresh: bool = Query(default=False)) -> Dict[str, Any]:
-    """Authorized + auto-discovered native agent projects, ordered by recent activity."""
+def list_projects(
+    request: Request,
+    refresh: bool = Query(default=False),
+    include_hidden: bool = Query(default=False),
+) -> Dict[str, Any]:
+    """Authorized + auto-discovered native agent projects, ordered by pinned & recent activity."""
     app = _desktop(request)
     infos = app.registry.discover(refresh=refresh)
     apps = [info.to_dict() for info in infos]
@@ -273,16 +281,137 @@ def list_projects(request: Request, refresh: bool = Query(default=False)) -> Dic
             )
         )
 
-    entries.sort(key=lambda item: item.get("last_active_at") or "", reverse=True)
+    hidden_count = sum(1 for item in entries if item.get("hidden"))
+    if not include_hidden:
+        entries = [item for item in entries if not item.get("hidden")]
+
+    entries.sort(
+        key=lambda item: (1 if item.get("pinned") else 0, item.get("last_active_at") or ""),
+        reverse=True,
+    )
     return {
         "projects": entries,
         "count": len(entries),
+        "hidden_count": hidden_count,
         "runnable_count": sum(1 for entry in entries if entry["runnable"]),
         "agents": apps,
         "available_agents": available_names,
         "device_name": app.config.device_name,
         "platform": platform_name(),
     }
+
+
+@router.put("/bridge/projects/{project_id}/visibility")
+def update_project_visibility(
+    request: Request,
+    project_id: str,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Pin/unpin or hide/unhide a project in desktop config."""
+    app = _desktop(request)
+    pid = _clean(project_id, "project_id", 128, required=True)
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    unknown = set(body) - {"pinned", "hidden"}
+    if unknown:
+        raise BadRequest("invalid_request", f"不支持字段: {sorted(unknown)}")
+
+    pinned_ids = list(app.config.pinned_project_ids or [])
+    hidden_ids = list(app.config.hidden_project_ids or [])
+
+    if "pinned" in body:
+        want_pin = bool(body["pinned"])
+        pinned_ids = [x for x in pinned_ids if x != pid]
+        if want_pin:
+            pinned_ids.insert(0, pid)
+
+    if "hidden" in body:
+        want_hide = bool(body["hidden"])
+        hidden_ids = [x for x in hidden_ids if x != pid]
+        if want_hide:
+            hidden_ids.append(pid)
+
+    updated = app.store.update({
+        "pinned_project_ids": pinned_ids,
+        "hidden_project_ids": hidden_ids,
+    })
+    return {
+        "project_id": pid,
+        "pinned": pid in updated.pinned_project_ids,
+        "hidden": pid in updated.hidden_project_ids,
+        "pinned_project_ids": list(updated.pinned_project_ids),
+        "hidden_project_ids": list(updated.hidden_project_ids),
+    }
+
+
+@router.get("/bridge/projects/{project_id}/git-diff")
+def get_project_git_diff(request: Request, project_id: str) -> Dict[str, Any]:
+    """Read-only ``git diff --stat`` summary for a project workspace."""
+    app = _desktop(request)
+    workspace = _project_or_404(app, project_id, auto_authorize=False)
+    ws_path = Path(workspace.path)
+    if not ws_path.is_dir():
+        return {
+            "project_id": workspace.id,
+            "is_git_repo": False,
+            "branch": "",
+            "diff_stat": "",
+            "changed_files": [],
+            "summary": "工作区目录不可用",
+        }
+
+    def _run_git(args: List[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args],
+            cwd=str(ws_path),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            **hidden_window_kwargs(),
+        )
+
+    try:
+        inside = _run_git(["rev-parse", "--is-inside-work-tree"])
+        if inside.returncode != 0 or inside.stdout.strip().lower() != "true":
+            return {
+                "project_id": workspace.id,
+                "is_git_repo": False,
+                "branch": "",
+                "diff_stat": "",
+                "changed_files": [],
+                "summary": "非 Git 仓库",
+            }
+        branch_res = _run_git(["rev-parse", "--abbrev-ref", "HEAD"])
+        branch = branch_res.stdout.strip() if branch_res.returncode == 0 else ""
+        status_res = _run_git(["status", "--short"])
+        changed_files = [
+            line.rstrip()
+            for line in (status_res.stdout or "").splitlines()
+            if line.strip()
+        ][:80]
+        diff_res = _run_git(["diff", "--stat"])
+        diff_stat = (diff_res.stdout or "").strip()
+        summary = f"分支 {branch or 'HEAD'} · {len(changed_files)} 个变更文件" if changed_files else f"分支 {branch or 'HEAD'} · 工作区干净"
+        return {
+            "project_id": workspace.id,
+            "is_git_repo": True,
+            "branch": branch,
+            "diff_stat": diff_stat,
+            "changed_files": changed_files,
+            "summary": summary,
+        }
+    except (OSError, subprocess.SubprocessError):
+        return {
+            "project_id": workspace.id,
+            "is_git_repo": False,
+            "branch": "",
+            "diff_stat": "",
+            "changed_files": [],
+            "summary": "无法读取 Git 状态",
+        }
 
 
 @router.get("/bridge/projects/{project_id}")

@@ -5,6 +5,15 @@ import { formatNumber, shortTime, useAsync, usePolling } from "../hooks";
 import { Badge, Banner, Card, Empty, Field, Modal, Spinner } from "../components/ui";
 
 const MEMORY_TYPES = ["PROFILE", "SEMANTIC", "EPISODIC", "PROJECT", "WORKING", "REFLECTION"];
+const MEMORY_TYPE_LABELS: Record<string, string> = {
+  PROFILE: "个人信息",
+  SEMANTIC: "知识",
+  EPISODIC: "经历",
+  PROJECT: "项目",
+  WORKING: "工作",
+  REFLECTION: "反思",
+};
+const memoryTypeLabel = (type: string) => MEMORY_TYPE_LABELS[type] ?? type;
 const PAGE_SIZE = 20;
 
 export default function MemoryPage() {
@@ -35,6 +44,8 @@ export default function MemoryPage() {
   const [saving, setSaving] = useState(false);
 
   const [creating, setCreating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [newType, setNewType] = useState("SEMANTIC");
   const [newContent, setNewContent] = useState("");
   const [newSummary, setNewSummary] = useState("");
@@ -120,14 +131,17 @@ export default function MemoryPage() {
 
   const deleteMemory = useCallback(async () => {
     if (!selected) return;
-    if (!window.confirm("确定软删除（遗忘）这条记忆吗？")) return;
+    setDeleting(true);
     try {
       await client.jmeDelete(selected.id, { reason: "desktop_console" });
       notify("ok", "记忆已标记遗忘");
+      setConfirmDelete(false);
       setSelected(null);
       refresh();
     } catch (error) {
       notify("error", (error as Error).message);
+    } finally {
+      setDeleting(false);
     }
   }, [client, notify, refresh, selected]);
 
@@ -312,7 +326,7 @@ export default function MemoryPage() {
               <option value="">全部类型</option>
               {MEMORY_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {memoryTypeLabel(type)}
                 </option>
               ))}
             </select>
@@ -350,7 +364,7 @@ export default function MemoryPage() {
                       {item.summary || item.content.slice(0, 80)}
                     </div>
                     <div className="faint" style={{ fontSize: 10.5 }}>
-                      {item.memory_type} · {shortTime(item.updated_at)} · 重要度 {item.importance}
+                      {memoryTypeLabel(item.memory_type)} · {shortTime(item.updated_at)} · 重要度 {item.importance}
                     </div>
                   </div>
                   <Badge kind={item.status === "ACTIVE" ? "ok" : "neutral"}>{item.status}</Badge>
@@ -386,7 +400,7 @@ export default function MemoryPage() {
           actions={
             selected ? (
               <>
-                <button className="btn btn-sm" onClick={deleteMemory}>
+                <button className="btn btn-sm" onClick={() => setConfirmDelete(true)}>
                   删除
                 </button>
                 <button className="btn btn-sm btn-primary" disabled={saving} onClick={saveEdit}>
@@ -401,7 +415,7 @@ export default function MemoryPage() {
           ) : (
             <div className="stack">
               <div className="row" style={{ gap: 6 }}>
-                <Badge kind="accent">{selected.memory_type}</Badge>
+                <Badge kind="accent">{memoryTypeLabel(selected.memory_type)}</Badge>
                 <Badge kind={selected.status === "ACTIVE" ? "ok" : "neutral"}>{selected.status}</Badge>
                 <span className="faint" style={{ fontSize: 11 }}>
                   更新 {shortTime(selected.updated_at)} · 置信度 {selected.confidence}
@@ -493,6 +507,47 @@ export default function MemoryPage() {
         )}
       </Card>
 
+      {confirmDelete && selected && (
+        <Modal
+          title="确认删除记忆"
+          onClose={() => {
+            if (!deleting) setConfirmDelete(false);
+          }}
+          footer={
+            <>
+              <button
+                className="btn"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+              >
+                取消
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={deleting}
+                onClick={deleteMemory}
+              >
+                {deleting ? "删除中…" : "确认删除"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ margin: 0, fontSize: 13 }}>
+            确定要软删除（遗忘）这条记忆吗？
+          </p>
+          <div
+            className="faint"
+            style={{
+              marginTop: 8,
+              fontSize: 12,
+              wordBreak: "break-word",
+            }}
+          >
+            {selected.summary || selected.content.slice(0, 120)}
+          </div>
+        </Modal>
+      )}
+
       {creating && (
         <Modal
           title="新增记忆"
@@ -512,7 +567,7 @@ export default function MemoryPage() {
             <select id="new-type" value={newType} onChange={(event) => setNewType(event.target.value)}>
               {MEMORY_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {memoryTypeLabel(type)}
                 </option>
               ))}
             </select>

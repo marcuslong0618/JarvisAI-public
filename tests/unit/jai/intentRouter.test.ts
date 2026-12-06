@@ -110,4 +110,25 @@ describe('JAI intentRouter', () => {
     ).toEqual({ intent: 'plan_and_act', source: 'rule' });
     expect(complete).not.toHaveBeenCalled();
   });
+
+  it('routes follow-up queries like 查金华的 using recentHistory context', async () => {
+    const complete = jest.fn<JaiCompletionFn>();
+    const controller = new AbortController();
+
+    const res = await routeIntent({
+      userMessage: '查金华的',
+      recentHistory: [
+        { role: 'user', content: '今天天气咋样' },
+        { role: 'assistant', content: '北京实时天气：5.3°C，体感 2.9°C，湿度 71%。' },
+      ],
+      complete,
+      signal: controller.signal,
+    });
+    expect(res).toEqual({
+      intent: 'plan_and_act',
+      source: 'rule',
+      autoWebSearch: true,
+    });
+    expect(complete).not.toHaveBeenCalled();
+  });
 });

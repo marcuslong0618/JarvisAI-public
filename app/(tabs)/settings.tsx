@@ -15,6 +15,8 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useJkgStore } from '@/stores/jkgStore';
 import { usePersonaStore } from '@/stores/personaStore';
 import { useProviderStore } from '@/stores/providerStore';
+import { useVoiceStore } from '@/stores/voiceStore';
+import type { SpeechRatePreset } from '@/services/voice/voiceSettings';
 import { getAppInfo } from '@/services/appInfo';
 import { WebSearchSettingsModal } from '@/features/settings/WebSearchSettingsModal';
 
@@ -33,6 +35,14 @@ const THEME_OPTIONS: SegmentedControlOption<ThemePreference>[] = [
   { label: '浅色', value: 'light' },
   { label: '深色', value: 'dark' },
 ];
+
+const SPEECH_RATE_OPTIONS: SegmentedControlOption<SpeechRatePreset>[] = [
+  { label: '慢', value: 'slow' },
+  { label: '正常', value: 'normal' },
+  { label: '快', value: 'fast' },
+];
+
+const STT_MODEL_OPTIONS = ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe'] as const;
 
 export default function SettingsScreen() {
   const theme = useColorTheme();
@@ -59,12 +69,17 @@ export default function SettingsScreen() {
   const jkgPhase = useJkgStore((state) => state.phase);
   const [webSearchOpen, setWebSearchOpen] = useState(false);
   const [jaiModelPickerOpen, setJaiModelPickerOpen] = useState(false);
+  const [sttPickerOpen, setSttPickerOpen] = useState(false);
+  const voiceSettings = useVoiceStore((state) => state.settings);
+  const hydrateVoice = useVoiceStore((state) => state.hydrate);
+  const updateVoiceSettings = useVoiceStore((state) => state.updateSettings);
 
   useEffect(() => {
     void authHydrate();
     void hydratePersonas();
     void hydrateProviders();
-  }, [authHydrate, hydratePersonas, hydrateProviders]);
+    void hydrateVoice();
+  }, [authHydrate, hydratePersonas, hydrateProviders, hydrateVoice]);
 
   const personaName =
     personas.find((persona) => persona.id === activePersonaId)?.name ?? null;
@@ -84,6 +99,11 @@ export default function SettingsScreen() {
       ? '跟随主力模型'
       : (fastModelOptions.find((item) => item.id === jaiFastModelRef)?.label ??
           jaiFastModelRef);
+
+  const sttProviderLabel =
+    voiceSettings.sttProviderId === null
+      ? `自动 · ${voiceSettings.sttModel}`
+      : `${providers.find((p) => p.id === voiceSettings.sttProviderId)?.name ?? '已选服务商'} · ${voiceSettings.sttModel}`;
 
   const showPrivacy = () => {
     Alert.alert(
@@ -248,6 +268,41 @@ export default function SettingsScreen() {
         />
       </GroupedSection>
 
+      <GroupedSection title="语音交互">
+        <View style={styles.themeRow}>
+          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
+            语音模式下自动播报回复
+          </Text>
+          <Switch
+            onValueChange={(next) => {
+              void updateVoiceSettings({ autoSpeakInVoiceMode: next });
+            }}
+            testID="settings-voice-autospeak"
+            value={voiceSettings.autoSpeakInVoiceMode}
+          />
+        </View>
+        <Row
+          icon={{ name: 'waveform', tone: 'blue' }}
+          onPress={() => setSttPickerOpen(true)}
+          title="语音转文字（STT）服务"
+          value={sttProviderLabel}
+        />
+        <View style={styles.themeRow}>
+          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
+            播报语速
+          </Text>
+          <View style={{ flex: 1 }}>
+            <SegmentedControl
+              onChange={(next) => {
+                void updateVoiceSettings({ speechRate: next });
+              }}
+              options={SPEECH_RATE_OPTIONS}
+              value={voiceSettings.speechRate}
+            />
+          </View>
+        </View>
+      </GroupedSection>
+
       <GroupedSection title="高级">
         <Row
           icon={{ name: 'lock.slash.fill', tone: 'orange' }}
@@ -269,6 +324,104 @@ export default function SettingsScreen() {
         onClose={() => setWebSearchOpen(false)}
         visible={webSearchOpen}
       />
+
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setSttPickerOpen(false)}
+        transparent
+        visible={sttPickerOpen}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.colors.bgElevated },
+            ]}
+          >
+            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+              选择语音转文字（STT）服务
+            </Text>
+            <ScrollView style={styles.modalList}>
+              <Pressable
+                onPress={() => {
+                  void updateVoiceSettings({ sttProviderId: null });
+                }}
+                style={[
+                  styles.modalItem,
+                  {
+                    borderBottomColor: theme.colors.separator,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                  },
+                ]}
+              >
+                <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
+                  自动选择已启用服务商
+                </Text>
+                {voiceSettings.sttProviderId === null ? (
+                  <Text style={{ color: theme.colors.accent }}>✓</Text>
+                ) : null}
+              </Pressable>
+              {providers
+                .filter((p) => p.enabled)
+                .map((provider) => (
+                  <Pressable
+                    key={provider.id}
+                    onPress={() => {
+                      void updateVoiceSettings({ sttProviderId: provider.id });
+                    }}
+                    style={[
+                      styles.modalItem,
+                      {
+                        borderBottomColor: theme.colors.separator,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
+                      {provider.name}
+                    </Text>
+                    {voiceSettings.sttProviderId === provider.id ? (
+                      <Text style={{ color: theme.colors.accent }}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              <Text style={[styles.modalTitle, { color: theme.colors.textSecondary, marginTop: spacing.md, fontSize: 13 }]}>
+                STT 模型
+              </Text>
+              {STT_MODEL_OPTIONS.map((modelName) => (
+                <Pressable
+                  key={modelName}
+                  onPress={() => {
+                    void updateVoiceSettings({ sttModel: modelName });
+                  }}
+                  style={[
+                    styles.modalItem,
+                    {
+                      borderBottomColor: theme.colors.separator,
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
+                    {modelName}
+                  </Text>
+                  {voiceSettings.sttModel === modelName ? (
+                    <Text style={{ color: theme.colors.accent }}>✓</Text>
+                  ) : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+            <Button
+              onPress={() => setSttPickerOpen(false)}
+              title="完成"
+              variant="secondary"
+            />
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         animationType="slide"

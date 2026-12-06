@@ -150,3 +150,19 @@ describe('personaPromptBuilder', () => {
     expect(prompt.match(/\[MCE 长期项目上下文/g)).toHaveLength(1);
     expect(prompt).toContain('项目使用 SQLite');
   });
+
+  it('将人设与活人感规范放在工具声明之前', () => {
+    const prompt = buildPersonaSystemPrompt({
+      persona: persona(),
+      toolGuidance: '[TOOL_GUIDANCE_BLOCK]',
+    });
+
+    const personaIdx = prompt.indexOf('[当前人格设定]');
+    const naturalIdx = prompt.indexOf('[活人感表达规范（Anti-Slop）]');
+    const toolIdx = prompt.indexOf('[TOOL_GUIDANCE_BLOCK]');
+
+    expect(personaIdx).toBeGreaterThan(-1);
+    expect(naturalIdx).toBeGreaterThan(personaIdx);
+    expect(toolIdx).toBeGreaterThan(naturalIdx);
+    expect(prompt).toContain('这是一个很好的问题');
+  });

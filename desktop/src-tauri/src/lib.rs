@@ -44,6 +44,7 @@ use supervisor::CoreState;
 ///
 /// - 拼字符串意味着 URL/端口要手工转义进 JS，漏掉一处转义就是注入点；
 /// - 现在页面一个插值都没有，测试可以直接对文件内容做断言（见下方 `tests`）。
+#[cfg_attr(not(test), allow(dead_code))]
 const WAITING_PAGE: &str = include_str!("../ui/index.html");
 
 /// 启动内置核心并把它的输出接进日志。

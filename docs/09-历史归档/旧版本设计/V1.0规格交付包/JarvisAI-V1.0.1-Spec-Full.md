@@ -501,7 +501,7 @@ P0：文档完成。**V1.0.1 技术规格第二轮修订完成**，代码尚未�
 
 ## 1. 本机环境实测（2026-11-09）
 
-在 `C:\Users\Administrator\WorkBuddy\2026-11-06-15-28-22` 下执行：
+在 `<HOME>\WorkBuddy\2026-11-06-15-28-22` 下执行：
 
 ```
 node -v            → v22.22.2
@@ -537,7 +537,7 @@ export PATH="$USERPROFILE/.local/node_modules/.bin:$PATH"
 ## 2. 创建工程
 
 ```bash
-cd "C:/Users/Administrator/WorkBuddy/2026-11-06-15-28-22"
+cd "<HOME>/WorkBuddy/2026-11-06-15-28-22"
 # 仅当 latest 生成的 SDK 与已确认的 Expo Go SDK 一致时使用；正式步骤见 docs/spec/11
 npx create-expo-app@latest JarvisAI --template blank-typescript
 cd JarvisAI

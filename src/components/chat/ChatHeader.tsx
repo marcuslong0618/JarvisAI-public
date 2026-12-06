@@ -17,6 +17,7 @@ type ChatHeaderProps = {
   onOpenConversations: () => void;
   onOpenConversationPicker?: () => void;
   onOpenDrawer?: () => void;
+  onOpenVoiceMode?: () => void;
   onBack?: () => void;
   isGenerating?: boolean;
 };
@@ -24,7 +25,7 @@ type ChatHeaderProps = {
 type HeaderButtonProps = {
   accessibilityLabel: string;
   onPress: () => void;
-  symbol: 'chevron.left' | 'square.and.pencil' | 'list.bullet';
+  symbol: 'chevron.left' | 'square.and.pencil' | 'list.bullet' | 'waveform';
   fallback: string;
   tintColor: string;
 };
@@ -67,6 +68,7 @@ export function ChatHeader({
   onOpenConversations,
   onOpenConversationPicker,
   onOpenDrawer,
+  onOpenVoiceMode,
   onBack,
   isGenerating = false,
 }: ChatHeaderProps) {
@@ -161,6 +163,16 @@ export function ChatHeader({
           />
         ) : null}
       </Pressable>
+
+      {onOpenVoiceMode !== undefined ? (
+        <HeaderButton
+          accessibilityLabel="打开连续语音模式"
+          fallback="🎙"
+          onPress={onOpenVoiceMode}
+          symbol="waveform"
+          tintColor={theme.colors.accent}
+        />
+      ) : null}
 
       <HeaderButton
         accessibilityLabel="新建会话"

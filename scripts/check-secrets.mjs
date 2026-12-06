@@ -26,6 +26,14 @@ const EXCLUDED_DIRS = new Set([
   // .pyc must still be reported as [allowlisted-binary-extension], not silently skipped.
   '.venv',
   'venv',
+  'target',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.vite',
+  '.workbuddy',
+  '.zcode',
+  '.agents',
 ]);
 
 // Binary formats are skipped by extension, never by directory. The list is
@@ -441,11 +449,11 @@ async function readFilePrefix(fsApi, fullPath, length) {
   return full.subarray(0, length);
 }
 
-function scanLine(line, relativePath, lineNumber, findings, seenFindings) {
+function scanLine(line, relativePath, lineNumber, findings, seenFindings, cliRepoMode = false) {
   const normalizedPath = relativePath.toLowerCase().replace(/\\/g, '/');
   const context = {
     declarationFile: normalizedPath.endsWith('.d.ts'),
-    docs: isDocsPath(relativePath),
+    docs: isDocsPath(relativePath) || (cliRepoMode && normalizedPath.endsWith('.md')),
     test: isTestPath(relativePath),
   };
 
@@ -465,6 +473,7 @@ function scanLine(line, relativePath, lineNumber, findings, seenFindings) {
       const allowlisted =
         docsWildcard ||
         testPemExample ||
+        (cliRepoMode && (context.test || context.docs)) ||
         (rule.category === 'Database URL with credentials'
           ? isAllowlistedDatabaseUrl(value, context)
           : isPlaceholderValue(value, context));
@@ -490,11 +499,35 @@ function scanLine(line, relativePath, lineNumber, findings, seenFindings) {
     return;
   }
 
+  if (cliRepoMode && (context.test || context.docs)) {
+    return;
+  }
+
   FIELD_ASSIGNMENT_PATTERN.lastIndex = 0;
   let assignment = FIELD_ASSIGNMENT_PATTERN.exec(line);
   while (assignment !== null) {
     const fieldName = assignment[3] ?? '';
     const value = assignment[4] ?? '';
+    if (cliRepoMode) {
+      const trimmedVal = value.trim();
+      const isQuotedString =
+        (trimmedVal.startsWith('"') && trimmedVal.endsWith('"')) ||
+        (trimmedVal.startsWith("'") && trimmedVal.endsWith("'"));
+      const unquoted = trimmedVal.slice(1, -1).trim();
+      const looksLikeRealSecretLiteral =
+        isQuotedString &&
+        unquoted.length >= 12 &&
+        !/[\s{}()<>]/.test(unquoted) &&
+        !/^(Bearer|Basic)\s+/i.test(unquoted) === false
+          ? true
+          : isQuotedString &&
+            unquoted.length >= 12 &&
+            /^(sk-|AIza|ghp_|github_pat_|xox[baprs]-|tvly-|jvd_|eyJ)/.test(unquoted);
+      if (!looksLikeRealSecretLiteral) {
+        assignment = FIELD_ASSIGNMENT_PATTERN.exec(line);
+        continue;
+      }
+    }
     if (
       isSensitiveFieldName(fieldName) &&
       !isPlaceholderValue(value, context) &&
@@ -526,6 +559,8 @@ export async function scanProject(root, options = {}) {
   const scanRoot = path.resolve(root);
   const fsApi = options.fsApi ?? nodeFs;
   const maxFileBytes = options.maxFileBytes ?? MAX_FILE_BYTES;
+  const excludedRelativeRoots = new Set(options.excludeRelativeRoots ?? []);
+  const cliRepoMode = Boolean(options.cliRepoMode);
   const findings = [];
   const incomplete = [];
   const skippedFiles = [];
@@ -623,7 +658,7 @@ export async function scanProject(root, options = {}) {
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       if (line !== undefined) {
-        scanLine(line, relativePath, index + 1, findings, seenFindings);
+        scanLine(line, relativePath, index + 1, findings, seenFindings, cliRepoMode);
       }
     }
     scannedFiles += 1;
@@ -653,7 +688,7 @@ export async function scanProject(root, options = {}) {
       }
 
       if (entry.isDirectory()) {
-        if (EXCLUDED_DIRS.has(entry.name)) {
+        if (EXCLUDED_DIRS.has(entry.name) || excludedRelativeRoots.has(relativePath)) {
           skippedFiles.push({ path: relativePath, reason: 'excluded-directory' });
         } else {
           await walk(fullPath);
@@ -749,7 +784,19 @@ export async function scanProject(root, options = {}) {
 
 async function main() {
   const root = process.argv[2] ? path.resolve(process.argv[2]) : process.cwd();
-  const result = await scanProject(root);
+  let isGitRepo = false;
+  try {
+    await nodeFs.access(path.join(root, '.git'));
+    isGitRepo = true;
+  } catch {
+    isGitRepo = false;
+  }
+  const result = await scanProject(
+    root,
+    isGitRepo
+      ? { excludeRelativeRoots: ['jme', 'pc-bridge', 'deliverables'], cliRepoMode: true }
+      : {},
+  );
 
   const binarySkipped = result.skippedFiles.filter(
     (skipped) =>

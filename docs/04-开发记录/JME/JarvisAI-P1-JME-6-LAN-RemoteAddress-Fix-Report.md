@@ -33,7 +33,7 @@ Windows 防火墙 CIM 提供者会把 IPv4 CIDR 规范化为**点分掩码**形�
 字符串比较不相等 → 命中 `Invoke-FailedCleanup` → 删除规则、删除状态文件、
 `Stop-Process -Force` 终止正常运行的 Uvicorn。
 
-**佐证（本机实测）**：Codex 沙箱规则创建日志（`C:\Users\Administrator\.codex\.sandbox\sandbox-c80191fe6d3e5f45.log`）记录
+**佐证（本机实测）**：Codex 沙箱规则创建日志（`<HOME>\.codex\.sandbox\sandbox-c80191fe6d3e5f45.log`）记录
 `RemoteAddresses=127.0.0.0/8,::/127`，而同一规则经 `Get-NetFirewallAddressFilter` 回读为
 `127.0.0.0/255.0.0.0,::/127`。输入 `/8`，回读 `/255.0.0.0`。
 

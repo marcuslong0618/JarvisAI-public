@@ -149,7 +149,7 @@
 
 命令（jme 目录）：
 ```
-FASTEMBED_CACHE_PATH=/Users/meikailong/Documents/JAI/JarvisAI/jme/data/models \
+FASTEMBED_CACHE_PATH=<HOME>/Documents/JAI/JarvisAI/jme/data/models \
   .venv/bin/python scripts/run_tests.py -rs -p no:cacheprovider
 ```
 环境：Python 3.13.18（jme/.venv），macOS；`-p no:cacheprovider` 仅防 .pytest_cache 写入，未使用任何 -k/-m/--ignore/--noconftest/--confcutdir/-o 过滤。

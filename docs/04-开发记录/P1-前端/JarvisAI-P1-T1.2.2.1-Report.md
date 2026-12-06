@@ -178,7 +178,7 @@ tests/unit/theme.test.ts
 
 备份目录：
 
-`C:\Users\Administrator\AppData\Local\Temp\jarvis-t1.2.2-backup`
+`<HOME>\AppData\Local\Temp\jarvis-t1.2.2-backup`
 
 | 文件 | 开始备份 SHA256 |
 |---|---|

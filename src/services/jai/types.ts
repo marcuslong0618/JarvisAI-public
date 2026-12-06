@@ -1,4 +1,8 @@
-import type { AdapterMessage, UsageStats } from '@/services/providers/openAICompatibleAdapter';
+import type {
+  AdapterToolCall,
+  ChatMessageRole,
+  UsageStats,
+} from '@/services/providers/openAICompatibleAdapter';
 import type { VizSpec } from '@/components/viz/vizSchema';
 
 /**
@@ -134,9 +138,17 @@ export interface JaiExecutionTrace {
   vizSpecs?: VizSpec[];
 }
 
+export interface JaiTextMessage {
+  role: ChatMessageRole;
+  content: string;
+  tool_calls?: readonly AdapterToolCall[];
+  tool_call_id?: string;
+  name?: string;
+}
+
 export interface JaiCompletionRequest {
   tier: 'fast' | 'primary';
-  messages: readonly AdapterMessage[];
+  messages: readonly JaiTextMessage[];
   maxOutputTokens?: number;
   temperature?: number;
   signal: AbortSignal;

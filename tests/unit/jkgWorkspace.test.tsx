@@ -538,9 +538,9 @@ describe('buildJkgAdminUrl', () => {
     );
   });
 
-  it('未配置回落到 http://127.0.0.1:8777', () => {
-    expect(buildJkgAdminUrl('')).toBe('http://127.0.0.1:8777/jkg-admin');
-    expect(buildJkgAdminUrl('   ')).toBe('http://127.0.0.1:8777/jkg-admin');
+  it('未配置回落到 http://127.0.0.1:7890', () => {
+    expect(buildJkgAdminUrl('')).toBe('http://127.0.0.1:7890/jkg-admin');
+    expect(buildJkgAdminUrl('   ')).toBe('http://127.0.0.1:7890/jkg-admin');
     expect(buildJkgAdminUrl('')).not.toContain('//jkg-admin');
   });
 });

@@ -3,7 +3,7 @@
     "name": "JarvisAI",
     "slug": "jarvisai",
     "scheme": "jarvisai",
-    "version": "2.1.1",
+    "version": "2.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -50,7 +50,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#0a0a0f"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true

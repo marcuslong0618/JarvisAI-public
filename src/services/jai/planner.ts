@@ -1,3 +1,4 @@
+import type { RecentTurnMessage } from './intentRouter';
 import {
   jaiToolLabelFor,
   type JaiToolDefinition,
@@ -38,6 +39,8 @@ export interface GeneratePlanParams {
   complete: JaiCompletionFn;
   signal: AbortSignal;
   projectId?: string | null;
+  memoryContext?: string | null;
+  recentHistory?: readonly RecentTurnMessage[];
 }
 
 interface RawPlanStep {
@@ -99,9 +102,38 @@ function parsePlanSteps(raw: string): RawPlanStep[] | null {
   return null;
 }
 
+function extractFollowupSubject(userMessage: string): string {
+  return userMessage
+    .trim()
+    .replace(/^(?:请帮我|帮我|麻烦|请|那|再)?(?:查一下|查下|查一查|查|看看|看下|看|换成|换|改成|改|问一下|问)\s*/i, '')
+    .replace(/(?:的|呢|吗|吧|啊|呀|天气|气温|预报|行情|股价)+$/i, '')
+    .trim();
+}
+
+function isPreviousWeatherContext(recentHistory?: readonly RecentTurnMessage[]): boolean {
+  if (!recentHistory || recentHistory.length === 0) return false;
+  const lastUser = [...recentHistory].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const lastAssistant = [...recentHistory].reverse().find((m) => m.role === 'assistant')?.content ?? '';
+  return (
+    WEATHER_FALLBACK_PATTERN.test(lastUser) ||
+    /实时天气|未来\s*7\s*天|天气预报|体感\s*\/\s*湿度/.test(lastAssistant)
+  );
+}
+
+function isPreviousMarketContext(recentHistory?: readonly RecentTurnMessage[]): boolean {
+  if (!recentHistory || recentHistory.length === 0) return false;
+  const lastUser = [...recentHistory].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const lastAssistant = [...recentHistory].reverse().find((m) => m.role === 'assistant')?.content ?? '';
+  return (
+    MARKET_FALLBACK_PATTERN.test(lastUser) ||
+    /实时行情|涨跌幅|开盘|收盘/.test(lastAssistant)
+  );
+}
+
 function buildDeterministicFallbackPlan(
   userMessage: string,
   toolRegistry: JaiToolRegistry,
+  recentHistory?: readonly RecentTurnMessage[],
 ): JaiPlanStep[] | null {
   if (COST_USAGE_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('cost_summary')) {
     const range: 'today' | 'month' | 'all' = /(本月|这个月|当月|月度|month)/i.test(userMessage)
@@ -154,11 +186,16 @@ function buildDeterministicFallbackPlan(
     ];
   }
 
-  if (WEATHER_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('weather_forecast')) {
-    const cityMatch = /([\u4e00-\u9fa5]{2,6}|[A-Za-z]{2,20})(?:的)?(?:今天|今日|明天|未来|最近)?(?:天气|气温|预报)/.exec(
+  if (
+    (WEATHER_FALLBACK_PATTERN.test(userMessage) || isPreviousWeatherContext(recentHistory)) &&
+    toolRegistry.has('weather_forecast')
+  ) {
+    const cityMatch = /([\u4e00-\u9fa5]{2,8}|[A-Za-z]{2,20})(?:的)?(?:今天|今日|明天|未来|最近)?(?:天气|气温|预报)/.exec(
       userMessage,
     );
-    const rawCity = cityMatch?.[1]?.replace(/^(今天|今日|明天|现在|查询)/, '').trim();
+    const rawCity =
+      cityMatch?.[1]?.replace(/^(今天|今日|明天|现在|查询|查一下|查下|查)/, '').trim() ||
+      extractFollowupSubject(userMessage);
     const city = rawCity && rawCity.length > 0 ? rawCity : '北京';
     const args = { city };
     return [
@@ -168,6 +205,23 @@ function buildDeterministicFallbackPlan(
         toolName: 'weather_forecast',
         args,
         riskLevel: toolRegistry.getRiskLevel('weather_forecast', args),
+        status: 'pending',
+        retries: 0,
+      },
+    ];
+  }
+
+  if (isPreviousMarketContext(recentHistory) && toolRegistry.has('market_quote')) {
+    const query = extractFollowupSubject(userMessage) || userMessage.trim();
+    const range = /(月|30天|1mo|近期走势)/i.test(userMessage) ? '1mo' : '5d';
+    const args = { query, range };
+    return [
+      {
+        id: 'step_1',
+        title: '查询实时行情',
+        toolName: 'market_quote',
+        args,
+        riskLevel: toolRegistry.getRiskLevel('market_quote', args),
         status: 'pending',
         retries: 0,
       },
@@ -244,10 +298,21 @@ export async function generatePlan(
     params.projectId
       ? `当前绑定项目 ID：${params.projectId}（如需派发远程任务可作为 projectId）。`
       : '',
-    '规则：只使用上述工具名与白名单参数；如果不需要工具，返回 {"steps":[]}。',
+    params.memoryContext && params.memoryContext.trim().length > 0
+      ? `已知用户记忆上下文（可直接用于参数，禁止在 args 中写 {{...}} 占位符）：\n${params.memoryContext.trim().slice(0, 600)}`
+      : '',
+    '规则：只使用上述工具名与白名单参数，所有参数值必须是具体值，严禁输出 {{...}} 等占位符；如果不需要工具，返回 {"steps":[]}。',
   ]
     .filter((line) => line.length > 0)
     .join('\n');
+
+  const contextMessages = (params.recentHistory ?? [])
+    .slice(-4)
+    .filter((m) => m.content.trim().length > 0)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim().slice(0, 240),
+    }));
 
   let response;
   try {
@@ -258,11 +323,16 @@ export async function generatePlan(
       signal: params.signal,
       messages: [
         { role: 'system', content: systemPrompt },
+        ...contextMessages,
         { role: 'user', content: params.userMessage },
       ],
     });
   } catch (error) {
-    const fallbackSteps = buildDeterministicFallbackPlan(params.userMessage, params.toolRegistry);
+    const fallbackSteps = buildDeterministicFallbackPlan(
+      params.userMessage,
+      params.toolRegistry,
+      params.recentHistory,
+    );
     if (fallbackSteps !== null) {
       return {
         ok: true,
@@ -281,7 +351,11 @@ export async function generatePlan(
 
   const rawSteps = parsePlanSteps(response.content);
   if (rawSteps === null || rawSteps.length === 0) {
-    const fallbackSteps = buildDeterministicFallbackPlan(params.userMessage, params.toolRegistry);
+    const fallbackSteps = buildDeterministicFallbackPlan(
+      params.userMessage,
+      params.toolRegistry,
+      params.recentHistory,
+    );
     if (fallbackSteps !== null) {
       return {
         ok: true,
@@ -304,7 +378,11 @@ export async function generatePlan(
   });
 
   if (validRaw.length === 0) {
-    const fallbackSteps = buildDeterministicFallbackPlan(params.userMessage, params.toolRegistry);
+    const fallbackSteps = buildDeterministicFallbackPlan(
+      params.userMessage,
+      params.toolRegistry,
+      params.recentHistory,
+    );
     if (fallbackSteps !== null) {
       return {
         ok: true,

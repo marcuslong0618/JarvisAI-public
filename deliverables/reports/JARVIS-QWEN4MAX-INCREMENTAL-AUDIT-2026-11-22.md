@@ -222,7 +222,7 @@ list_edges_valid_only_total = 1
 
 ### 5.1 探针清单（全部位于项目外，审计后删除）
 
-目录：`C:\Users\Administrator\AppData\Local\Temp\opencode\jarvis_audit_2026_11_22\`
+目录：`<HOME>\AppData\Local\Temp\opencode\jarvis_audit_2026_11_22\`
 
 | 探针 | 目标 | 方法 | 结论 |
 |---|---|---|---|

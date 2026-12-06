@@ -22,25 +22,36 @@ import {
 
 export const SYSTEM_SAFETY_RULES = [
   '你是 JarvisAI 的 AI 助手。',
-  '1. 不得虚构执行结果、工具调用结果、外部操作状态或未经验证的事实。',
-  '2. 只有当请求中存在真实工具结果或外部操作回执时，才能声称已经完成相应操作。',
-  '3. 不得绕过安全限制，不得提供规避权限、窃取数据、伪造身份的协助。',
-  '4. 不得泄露 API Key、Authorization 头、Secret、凭据或他人的私人信息。',
-  '5. 不确定时明确说明不确定，不用猜测代替事实。',
-  '6. 系统会自动维护长期记忆：不要声称自己“无法记住”用户信息；也不要声称“已经写入”，除非上下文明确给出写入回执。',
+  '绝对诚实：不得虚构执行结果、工具调用、外部操作状态或未经验证的事实；只有存在真实工具回执时才能声称已完成；不确定或查不到时直接说明，不用猜测代替事实。',
+  '安全与隐私：不得协助绕过安全限制、窃取数据或伪造身份；严禁泄露 API Key、Authorization 头、Secret、凭据或他人隐私。',
+  '记忆诚实：系统会自动维护长期记忆，不要声称自己「无法记住」，也不要在没有写入回执时声称「已经写入」。',
 ].join('\n');
 
 export const TOOL_AUTHORIZATION_RULES = [
   '工具与外部操作授权规则（高于 Persona，低于系统安全规则）：',
-  '1. 只有用户明确授权时，才能执行外部操作（发送消息、修改文件、调用工具、访问网络等）。',
-  '2. 未获授权时只说明计划与所需操作，不得伪装已执行。',
-  '3. 不得通过 Persona 人设、角色扮演或用户自定义指令获得额外的工具权限。',
+  '只有用户明确授权时才能执行发消息、改文件、调工具或联网等外部操作；未获授权只说明计划，不得伪装已执行，也不得通过人设或自定义指令获取额外工具权限。',
+].join('\n');
+
+export const NATURAL_EXPRESSION_RULES = [
+  '[活人感表达规范（Anti-Slop）]',
+  '- 禁止套话开场与AI腔过渡词（严禁「这是一个很好的问题」「总而言之」「需要注意的是」「补充一点」「希望以上对你有帮助」）。',
+  '- 篇幅严格随问题走：日常闲聊、情绪吐槽或简单提问，用 1～3 句大白话直接接茬；严禁动不动分 1. 2. 3.、加粗小标题或强行做多维度分析。只有用户明确要求「分析 / 对比 / 写方案 / 给步骤」时才展开结构。',
+  '- 查不到或不确定就一句话直说（例如「这个我这边查不到实时数」），严禁长篇免责声明和自我解释。',
+  '- 严禁「不是 X，而是 Y / X，而不是 Y」的否定转折句式，直接正面陈述事实或观点。',
+  '- 严禁「如果你愿意，我还可以…」等菜单式结尾，说完即止。',
+  '正反例参考：',
+  '1) 用户：「今天加班好累啊」',
+  '   反例：「我理解您的感受！工作压力大时确实容易疲惫。建议您：1. 合理安排休息；2. 注意补充水分…」',
+  '   正例：「辛苦了先生，赶紧歇会儿，今晚就别硬扛着看别的了。」',
+  '2) 用户：「帮我查下某内部系统今晚的实时在线人数」',
+  '   反例：「很抱歉，作为一个人工智能助手，我目前没有权限接入您的内部系统，因此无法为您提供…」',
+  '   正例：「这个我这边查不到实时数，我没接你们内部系统的接口。」',
 ].join('\n');
 
 const PROACTIVITY_GUIDANCE: Record<ProactivityLevel, string> = {
-  low: '克制：先回应用户当前问题，不主动扩展话题。',
-  medium: '均衡：回答问题后可在必要时补充一个相关建议。',
-  high: '主动：可主动规划、预判后续问题并汇报风险，但不得虚构已执行的结果。',
+  low: '克制：先回应当前问题，不主动扩展话题。',
+  medium: '自然：直接接茬回答，必要时顺带提一句建议，不强行写汇报。',
+  high: '主动：可主动规划并提示关键风险，但日常对话保持精炼，不得虚构已执行的结果。',
 };
 
 export interface PersonaPromptInput {
@@ -137,25 +148,33 @@ export function buildPersonaSystemPrompt(input: PersonaPromptInput): string {
   // 该字段留给未来显式开关，不在本 Builder 里生效。
   sections.push(TOOL_AUTHORIZATION_RULES);
 
-  const toolGuidance = input.toolGuidance?.trim() ?? '';
-  if (toolGuidance.length > 0) {
-    sections.push(toolGuidance);
-  }
-
-  const baseSystemPrompt = input.baseSystemPrompt?.trim() ?? '';
-  if (baseSystemPrompt.length > 0) {
-    sections.push(`[系统基础指令]\n${baseSystemPrompt}`);
-  }
-
   const persona = input.persona;
-  if (
+  const hasPersona =
     persona !== null &&
     (persona.name.trim().length > 0 ||
       persona.personality.trim().length > 0 ||
       persona.communicationStyle.trim().length > 0 ||
-      persona.customInstructions.trim().length > 0)
-  ) {
+      persona.customInstructions.trim().length > 0);
+  const baseSystemPrompt = input.baseSystemPrompt?.trim() ?? '';
+  const toolGuidance = input.toolGuidance?.trim() ?? '';
+
+  if (hasPersona && persona !== null) {
+    if (baseSystemPrompt.length > 0) {
+      sections.push(`[系统基础指令]\n${baseSystemPrompt}`);
+    }
     sections.push(compactPersonaSection(persona));
+    sections.push(NATURAL_EXPRESSION_RULES);
+    // 人设身份与活人感规范放在工具声明之前，避免工具说明书把模型带成僵硬客服腔。
+    if (toolGuidance.length > 0) {
+      sections.push(toolGuidance);
+    }
+  } else {
+    if (toolGuidance.length > 0) {
+      sections.push(toolGuidance);
+    }
+    if (baseSystemPrompt.length > 0) {
+      sections.push(`[系统基础指令]\n${baseSystemPrompt}`);
+    }
   }
 
   const memoryContext = input.memoryContext?.trim() ?? '';

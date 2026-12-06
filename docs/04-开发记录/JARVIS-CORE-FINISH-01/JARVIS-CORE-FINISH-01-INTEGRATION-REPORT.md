@@ -267,7 +267,7 @@ P0-03A 安全/整改门禁：`safety=27/27 remediation=40/40 total=1040 ok=True`
 
 设备：iPhone 14 Pro / iOS 27.0.1 / Expo Go 58.0.8
 后端：`http://192.168.1.4:8777`
-Tunnel：`exp://c-meikailong-yafgud-mwleb939y2sbubr0.on.expo.app`
+Tunnel：`exp://<USER>-expo-tunnel.on.expo.app`
 
 | 验收项 | 结果 | 证据 |
 |---|---|---|

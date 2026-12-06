@@ -41,7 +41,7 @@
 | 审计窗口 | 2026-11-09 15:09:40–15:49:11 +08:00 |
 | 文件清单快照 | 2026-11-09 15:22:44 +08:00（报告创建前） |
 | 报告首次创建 | 2026-11-09 15:48:17 +08:00 |
-| OpenCode 数据库 | `C:\Users\Administrator\.local\share\opencode\opencode.db`，只读打开 |
+| OpenCode 数据库 | `<HOME>\.local\share\opencode\opencode.db`，只读打开 |
 | 审计报告路径 | `D:\JarvisAI\deliverables\reports\JarvisAI-Workspace-Recovery-Audit.md` |
 | 报告创建前是否存在 | 否 |
 
@@ -248,7 +248,7 @@ T1.2.2 报告和 T1.2.2.1 停止报告记载的 T1.2.2 目录数量为 `app=12`�
 
 ## 5. 历史临时备份核查
 
-检查目录：`C:\Users\Administrator\AppData\Local\Temp\jarvis-t1.2.2-backup`。目录存在。内容为 6 个原文件加 `hashes-before.csv` / `hashes-after.csv` 共 8 个文件。
+检查目录：`<HOME>\AppData\Local\Temp\jarvis-t1.2.2-backup`。目录存在。内容为 6 个原文件加 `hashes-before.csv` / `hashes-after.csv` 共 8 个文件。
 
 | 备份文件 | 字节 | SHA256 | 与 `hashes-before.csv` |
 |---|---:|---|---|

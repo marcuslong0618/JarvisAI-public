@@ -66,6 +66,11 @@ import {
 import { resolveModelForTier } from '@/services/jai/modelTierRouter';
 import type { JaiToolRegistry } from '@/services/jai/toolRegistry';
 import { JaiOrchestrator } from '@/services/jai/jaiOrchestrator';
+import {
+  buildMultimodalUserContent,
+  type ChatAttachment,
+} from '@/services/multimodal/types';
+import { readImageAsBase64 } from '@/services/multimodal/documentParser';
 
 /**
  * 真实对话引擎（T1.6）。
@@ -154,6 +159,8 @@ export interface ChatEngineRunInput {
   onJaiTrace?: (trace: JaiExecutionTrace) => void;
   /** JAI-01：L2/L3 受控工具人工审批回调。 */
   onJaiApprovalRequest?: (request: JaiApprovalRequest) => Promise<JaiApprovalDecision>;
+  /** JMM-01：本轮用户消息附带的图片/文档附件。 */
+  attachments?: readonly ChatAttachment[];
 }
 
 /** 本轮回答使用的记忆，供 UI 展示来源与 Token 预算。 */
@@ -488,9 +495,14 @@ export class RealChatEngine implements ChatEngine {
       toolRegistry !== undefined &&
       toolRegistry.list().length > 0;
 
+    const activeAttachments = input.attachments ?? [];
+    const hasImageAttachments = activeAttachments.some((a) => a.kind === 'image');
+
     // JAI-01：当注入了 jaiProvider 与 jaiToolRegistry 且 jai.enabled === true 时，
     // 先经过智能中枢路由。若判定为 direct_chat，零额外调用直接回落下方原流式路径。
+    // 含图片附件的请求直接走多模态视觉流式通道。
     if (
+      !hasImageAttachments &&
       this.deps.jaiProvider !== undefined &&
       this.deps.jaiToolRegistry !== undefined
     ) {
@@ -747,6 +759,29 @@ export class RealChatEngine implements ChatEngine {
       input.onToolEvent?.(nativeTrace);
     }
     const conversation: AdapterMessage[] = [...context.messages];
+    if (hasImageAttachments) {
+      const imageBase64Map: Record<string, string> = {};
+      for (const att of activeAttachments) {
+        if (att.kind === 'image') {
+          try {
+            imageBase64Map[att.id] = await readImageAsBase64(att.localUri);
+          } catch {
+            // 忽略单张读取失败，避免阻断其他附件
+          }
+        }
+      }
+      for (let i = conversation.length - 1; i >= 0; i -= 1) {
+        const msg = conversation[i];
+        if (msg !== undefined && msg.role === 'user') {
+          const textContent = typeof msg.content === 'string' ? msg.content : '';
+          conversation[i] = {
+            ...msg,
+            content: buildMultimodalUserContent(textContent, activeAttachments, imageBase64Map),
+          };
+          break;
+        }
+      }
+    }
     // JB-01：破甲开启时在末尾预置 assistant 开头（prefill），
     // 让模型进入「补完」而不是「决定要不要答」。只改副本，不碰 input.history。
     const requestKind = classifyRequest(lastUserMessage(input.history) ?? '');
@@ -964,7 +999,7 @@ export class RealChatEngine implements ChatEngine {
         return {
           ok: false,
           phase: detail.phase,
-          message: withNativeSearchHint(detail, enableSearch),
+          message: withNativeSearchHint(detail, enableSearch, hasImageAttachments),
           httpStatus: detail.httpStatus,
           providerCode: detail.providerCode,
           settledCostMicroCny: totalCostMicroCny,
@@ -1173,7 +1208,13 @@ function estimateConversationTokens(
   for (const message of messages) {
     const callText =
       message.tool_calls === undefined ? '' : JSON.stringify(message.tool_calls);
-    total += estimateTokens(message.content) + estimateTokens(callText) + 4;
+    const contentText =
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .map((part) => (part.type === 'text' ? part.text : ''))
+            .join(' ');
+    total += estimateTokens(contentText) + estimateTokens(callText) + 4;
   }
   return total;
 }
@@ -1379,7 +1420,18 @@ interface FailureDetail {
 /**
  * 阿里云原生 enable_search 被通道拒绝（400）时给出可操作的提示，其它情况原样返回。
  */
-function withNativeSearchHint(detail: FailureDetail, enableSearch: boolean): string {
+function withNativeSearchHint(
+  detail: FailureDetail,
+  enableSearch: boolean,
+  hasImageAttachments = false,
+): string {
+  if (
+    hasImageAttachments &&
+    detail.phase === 'http' &&
+    (detail.httpStatus === 400 || detail.httpStatus === 422)
+  ) {
+    return `当前模型不支持图片识别，请切换支持视觉/多模态的模型后重试。（${detail.message}）`;
+  }
   if (enableSearch && detail.phase === 'http' && detail.httpStatus === 400) {
     return `${detail.message}（当前模型或通道可能不支持阿里云原生 enable_search，可在设置 → 联网搜索切回 Tavily 或免配置 DuckDuckGo。）`;
   }

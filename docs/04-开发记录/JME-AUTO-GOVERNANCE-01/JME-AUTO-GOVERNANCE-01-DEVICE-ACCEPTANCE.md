@@ -4,7 +4,7 @@
 - 系统：iOS 27.0.1
 - 运行方式：Expo Go 58.0.8（Windows 10 + Tunnel）
 - 后端：`http://192.168.1.4:8777`（最新代码，数据库 v6）
-- Tunnel：`exp://c-meikailong-yafgud-mwlif00hsfx46shx.on.expo.app`
+- Tunnel：`exp://<USER>-expo-tunnel.on.expo.app`
 - 日期：2026-11-18
 - 结论：**PASS（经多轮修复后通过）**
 

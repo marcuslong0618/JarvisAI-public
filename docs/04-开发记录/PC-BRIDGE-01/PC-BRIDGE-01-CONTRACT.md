@@ -2,7 +2,7 @@
 
 ## 0. Phase 0 实测结论（本机 OpenCode）
 
-- CLI 路径：`C:\Users\Administrator\AppData\Local\Programs\ai.opencode.desktop\resources\opencode-cli.exe`（随桌面应用 2.4.1 附带，`opencode-cli.version` = `2.4.1`）。
+- CLI 路径：`<HOME>\AppData\Local\Programs\ai.opencode.desktop\resources\opencode-cli.exe`（随桌面应用 2.4.1 附带，`opencode-cli.version` = `2.4.1`）。
 - 相关子命令（已用 `--help` 实测）：
   - `run [flags] [message...]`：`--format json|default`、`--session/-s`、`--continue/-c`、`--title`、`--archived`、`--model`、`--agent`、`--auto`（自动批准权限，桥接默认不使用）。
   - `session list [--format table|json] [-n N]`：列出会话。

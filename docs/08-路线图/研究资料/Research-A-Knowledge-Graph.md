@@ -13,7 +13,7 @@
 | GitHub API 状态 | 阶段①匿名：元信息查询成功（HTTP 200），随后 `core` 配额耗尽（remaining=0/60，reset 17:46），trees/contents 不可用。阶段②认证（`gh auth token`，limit 5000/h）：`/repos/topoteretes/cognee` 200、`/license` 200（Apache-2.0）、`/releases/latest` 200（v1.6.7）、`/commits/main` 200（HEAD `8853378eae...`）、`/git/trees/main?recursive=1` 200（**6152 entries、truncated=False**）、`/contents/cognee?ref=main` 200（24 项） | [实测结果] |
 | **owner 拼写异常澄清** | 团队通报的「`/repos/topotertetes/cognee` 返回 404」「trees 返回空清单」「contents 返回 404」经本 Agent 认证 API 复核：根因是 owner **拼写笔误**——正确为 `topoteretes`（`t-o-p-o-t-e-r-e-t-e-s`），误写为 `topotertetes`。用正确 owner 时上述端点全部 HTTP 200 且返回正常数据；拼错 owner 时 `/repos/topotertetes/cognee` 确为 404「Not Found」。token 仅在 shell 变量内流转，未打印/未写入任何文件 | [实测结果] |
 | raw.githubusercontent.com | 实测可连但极慢（`curl --max-time 15` 仅收到 10968/20885 字节即超时），未作为主通道 | [实测结果] |
-| 源码缓存 | 自有目录 `C:/Users/Administrator/AppData/Local/Temp/kg-a/`（Git Bash 视角 `/tmp/kg-a/`）；两项目 codeload tarball（`refs/heads/main`）均已下载解压（`getzep_graphiti/`、`topoteretes_cognee/` 5175 文件），cognee 关键文件另经 jsDelivr 读取并与 tarball 交叉校验 | [实测结果] |
+| 源码缓存 | 自有目录 `<HOME>/AppData/Local/Temp/kg-a/`（Git Bash 视角 `/tmp/kg-a/`）；两项目 codeload tarball（`refs/heads/main`）均已下载解压（`getzep_graphiti/`、`topoteretes_cognee/` 5175 文件），cognee 关键文件另经 jsDelivr 读取并与 tarball 交叉校验 | [实测结果] |
 | 下载对应分支 | 两仓库默认分支均为 `main`（codeload 用 `refs/heads/main`） | [实测结果] |
 | 版本核对 | 见各项目 ① 节（API `releases/latest`、`tags`、`commits/HEAD` 返回值） | [实测结果] |
 | 核实时间 | 2026-11-12（环境当日） | [实测结果] |

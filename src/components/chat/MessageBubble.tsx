@@ -1,9 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatMessage } from '@/types/chat';
 import type { ToolCallTrace } from '@/types/tools';
 import type { JaiExecutionTrace } from '@/services/jai/types';
+import { formatBytes } from '@/services/multimodal/types';
 import { formatClock } from '@/utils/format';
 import { JaiPlanTraceCard } from '@/components/JaiPlanTraceCard';
 import { JaiVisualChartCard } from '@/components/JaiVisualChartCard';
@@ -35,6 +36,11 @@ type MessageBubbleProps = {
   jaiTrace?: JaiExecutionTrace;
   onApproveJai?: (requestId: string) => void;
   onRejectJai?: (requestId: string) => void;
+  /** JMM-01 / JVA-01：图片预览、朗读与存入记忆回调。 */
+  onPreviewImage?: (uri: string) => void;
+  isSpeaking?: boolean;
+  onToggleSpeak?: (message: ChatMessage) => void;
+  onSaveMemory?: (message: ChatMessage) => void;
 };
 
 function buildAccessibilityLabel(message: ChatMessage): string {
@@ -57,12 +63,19 @@ export function MessageBubble({
   jaiTrace,
   onApproveJai,
   onRejectJai,
+  onPreviewImage,
+  isSpeaking = false,
+  onToggleSpeak,
+  onSaveMemory,
 }: MessageBubbleProps) {
   const theme = useColorTheme();
   const isUser = message.role === 'user';
   const isStreaming = message.status === 'streaming';
   const showMemoryCount =
     !isUser && memoryCount !== undefined && memoryCount > 0;
+  const attachments = message.attachments ?? [];
+  const imageAttachments = attachments.filter((a) => a.kind === 'image');
+  const docAttachments = attachments.filter((a) => a.kind === 'document');
 
   return (
     <View
@@ -118,14 +131,51 @@ export function MessageBubble({
               正在生成…
             </Text>
           </View>
-        ) : message.content.length > 0 ? (
+        ) : message.content.length > 0 || attachments.length > 0 ? (
           isUser ? (
-            <Text
-              selectable
-              style={[styles.plainText, { color: theme.colors.userBubbleText }]}
-            >
-              {message.content}
-            </Text>
+            <View style={{ gap: 6 }}>
+              {imageAttachments.length > 0 ? (
+                <View style={styles.attachImageGrid}>
+                  {imageAttachments.map((img) => (
+                    <Pressable
+                      accessibilityLabel={`查看大图 ${img.name}`}
+                      key={img.id}
+                      onPress={() => onPreviewImage?.(img.localUri)}
+                    >
+                      <Image source={{ uri: img.localUri }} style={styles.attachImage} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              {docAttachments.length > 0 ? (
+                <View style={styles.attachDocList}>
+                  {docAttachments.map((doc) => (
+                    <View
+                      key={doc.id}
+                      style={[
+                        styles.attachDocChip,
+                        { backgroundColor: 'rgba(255,255,255,0.16)' },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.attachDocText, { color: theme.colors.userBubbleText }]}
+                      >
+                        📄 {doc.name} · {formatBytes(doc.sizeBytes)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {message.content.length > 0 ? (
+                <Text
+                  selectable
+                  style={[styles.plainText, { color: theme.colors.userBubbleText }]}
+                >
+                  {message.content}
+                </Text>
+              ) : null}
+            </View>
           ) : (
             <View style={{ gap: 6 }}>
               {splitContentWithViz(message.content).map((seg, idx) => {
@@ -222,6 +272,35 @@ export function MessageBubble({
                 </Text>
               </Pressable>
             ) : null}
+            {!isStreaming && message.content.length > 0 && onToggleSpeak !== undefined ? (
+              <Pressable
+                accessibilityLabel={isSpeaking ? '停止朗读' : '朗读回复'}
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => onToggleSpeak(message)}
+              >
+                <Text
+                  style={[
+                    styles.meta,
+                    { color: isSpeaking ? theme.colors.danger : theme.colors.accent },
+                  ]}
+                >
+                  {isSpeaking ? '⏹ 停止' : '🔊 朗读'}
+                </Text>
+              </Pressable>
+            ) : null}
+            {!isStreaming && message.content.length > 0 && onSaveMemory !== undefined ? (
+              <Pressable
+                accessibilityLabel="将解析摘要存入记忆"
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => onSaveMemory(message)}
+              >
+                <Text style={[styles.meta, { color: theme.colors.accent }]}>
+                  存入记忆
+                </Text>
+              </Pressable>
+            ) : null}
           </>
         ) : null}
         <Pressable
@@ -247,6 +326,27 @@ const styles = StyleSheet.create({
   row: {
     marginBottom: spacing.lg,
     width: '100%',
+  },
+  attachImageGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  attachImage: {
+    borderRadius: radii.small,
+    height: 76,
+    width: 76,
+  },
+  attachDocList: {
+    gap: 4,
+  },
+  attachDocChip: {
+    borderRadius: radii.small,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  attachDocText: {
+    ...typography.caption,
   },
   rowUser: {
     alignItems: 'flex-end',

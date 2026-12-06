@@ -290,7 +290,7 @@ CC Switch 数据 ──写入──▶ api_usage_logs.period_id='bp_dev_once'
 | D7 | 未提 `avg_latency_ms` 可用性 | 89/93 行为 0 | 映射必须 `NULLIF(...,0)` |
 | D8 | 未提 `cache_read` 与 `input` 的量级关系 | 87/93 行 `cache_read > input` | 直接映射违反 `:194`，会 100% 插入失败 |
 | D9 | 累计 $60.2983 | 精确 `60.298318`；`total_cost_usd` 最长 **10 位小数** | 精度足以整数化，无实质损失 |
-| D10 | （未提及） | `session_log_sync` 存 `C:\Users\Administrator\.codex\…` 等 Windows 路径 | 该库来自 Windows 主机，时区/路径语义需确认（Q5） |
+| D10 | （未提及） | `session_log_sync` 存 `<HOME>\.codex\…` 等 Windows 路径 | 该库来自 Windows 主机，时区/路径语义需确认（Q5） |
 
 > **仓库文档过期点**：`docs/02-技术规范/DATABASE-DESIGN.md:308` 标注 `api_usage_logs` 为「写入；**成本页不读**」，而 `costCenterRepository.ts:20-33` 明确从该表读取（COST-UI-01）。以源码为准：该表已是成本页读取来源。本文不改动 DATABASE-DESIGN，仅记录。
 

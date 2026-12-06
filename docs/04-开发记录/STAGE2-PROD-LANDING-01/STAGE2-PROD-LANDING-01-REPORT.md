@@ -65,7 +65,7 @@
 - 只需一页：`scanned_nodes=12`，`scanned_total=12`，`truncated=false`，`next_offset=null`。
 - 拟失效节点 12 个，`skipped` 各项均为 0（`no_evaluable_source=0`、`still_produced=0`、`extraction_failed=0`、`edges_truncated=0`）。
 - 候选节点与测试夹具 `V1_GARBAGE` 记录的 12 条 `jkg-rules/1` 遗留节点逐一对应，例如"用户""用户在物流快运行业""JarvisAI 2.0 当前交付范围"等。未发现合法人物或项目核心节点，符合执行条件。
-- 演练结果保存于 `C:\Users\Administrator\AppData\Local\Temp\opencode\stage2_prod\dryrun.json`。
+- 演练结果保存于 `<HOME>\AppData\Local\Temp\opencode\stage2_prod\dryrun.json`。
 
 ### 4.2 执行前复核
 
@@ -74,7 +74,7 @@
 ### 4.3 执行（`dry_run=false`）
 
 - 单页完成：`wrote=true`，`nodes_invalidated=12`，`edges_invalidated` 返回 12 个条目（去重后 6 条唯一边）。
-- 执行结果保存于 `C:\Users\Administrator\AppData\Local\Temp\opencode\stage2_prod\apply.json`。
+- 执行结果保存于 `<HOME>\AppData\Local\Temp\opencode\stage2_prod\apply.json`。
 
 ### 4.4 执行后核验
 
@@ -124,7 +124,7 @@
 
 - 没有使用 `POST /index/rebuild`（即 `rebuild_index`）。该方法先调用 `recreate_collection`，会清空并重新嵌入全部 172 条 ACTIVE 记录，影响范围远大于"安全对账"的授权。
 - 改为对 8 个 ID 逐条调用应用自身的 `MemoryService._index_record_safely`，即应用原有的增量索引路径。
-- 执行脚本位于仓库外：`C:\Users\Administrator\AppData\Local\Temp\opencode\stage2_prod\index_pending.py`。脚本只调用上述方法和读取，未调用 `recreate_collection`。
+- 执行脚本位于仓库外：`<HOME>\AppData\Local\Temp\opencode\stage2_prod\index_pending.py`。脚本只调用上述方法和读取，未调用 `recreate_collection`。
 - 写入前预检：`embedding_available=True`，`vector_store_ready=True`。两项任一为假则不写入。
 
 ### 6.2 执行结果

@@ -211,7 +211,7 @@
 
 ```bash
 # 0. 定位
-cd /Users/meikailong/Documents/JarvisAI-public/.agents/worktrees/dsh-875ad6c5-083f
+cd <HOME>/Documents/JarvisAI-public/.agents/worktrees/dsh-875ad6c5-083f
 git rev-parse HEAD pre-cost-ccswitch-01^{commit}      # ceeef2e… / 8bf32f0…
 git diff --name-only pre-cost-ccswitch-01..HEAD
 git diff --name-only pre-cost-ccswitch-01..HEAD -- jme src/services/database/migrations   # 必须为空
@@ -235,7 +235,7 @@ python3 http_real_probe.py    # 真实库 HTTP 200/401 与字段契约
 
 # 4. 只读性证明（写语句被 SQLite 拒绝）
 python3 - <<'PY'
-import os,sys; sys.path.insert(0,"/Users/meikailong/…/pc-bridge")
+import os,sys; sys.path.insert(0,"<HOME>/…/pc-bridge")
 from cc_switch_usage import readonly_connection
 from pathlib import Path
 with readonly_connection(Path("/tmp/cost_ccswitch_probe/synth/cc-switch.db")) as c:

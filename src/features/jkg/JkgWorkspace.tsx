@@ -12,6 +12,7 @@ import {
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { useJkgStore, type JkgPhase } from '@/stores/jkgStore';
+import { useDesktopLinkStore } from '@/stores/desktopLinkStore';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { JkgStatus } from '@/types/jkg';
 
@@ -49,7 +50,7 @@ export function formatTotal(total: number | null, truncated = false): string {
   return String(total);
 }
 
-const DEFAULT_JME_BASE_URL = 'http://127.0.0.1:8777';
+const DEFAULT_JME_BASE_URL = 'http://127.0.0.1:7890';
 
 /**
  * 管理台地址：`<JME Base URL 去尾部斜杠>/jkg-admin`。
@@ -92,6 +93,7 @@ export function JkgWorkspace({ showHeader = false }: JkgWorkspaceProps) {
   const overview = useJkgStore((state) => state.overview);
   const desktopOverview = useJkgStore((state) => state.desktopOverview);
   const desktopBaseUrl = useJkgStore((state) => state.desktopBaseUrl);
+  const linkedBaseUrl = useDesktopLinkStore((state) => state.baseUrl);
   const summary = useJkgStore((state) => state.summary);
   const summaryError = useJkgStore((state) => state.summaryError);
   const loading = useJkgStore((state) => state.loading);
@@ -126,7 +128,7 @@ export function JkgWorkspace({ showHeader = false }: JkgWorkspaceProps) {
     setSyncing(false);
   }, [refreshStatus]);
 
-  const adminUrl = buildJkgAdminUrl(desktopBaseUrl ?? '');
+  const adminUrl = buildJkgAdminUrl(linkedBaseUrl ?? desktopBaseUrl ?? '');
   const onCopyAdminUrl = useCallback(async () => {
     const copied = await copyToClipboard(adminUrl);
     if (copied) {

@@ -17,6 +17,8 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppDrawer, type DrawerNavTarget } from '@/components/AppDrawer';
+import { ImagePreviewModal } from '@/components/AttachmentBar';
+import { VoiceModeModal } from '@/components/VoiceModeModal';
 import { CaptureNoticeBar } from '@/components/chat/CaptureNoticeBar';
 import { ChatComposer, type ChatComposerHandle } from '@/components/chat/ChatComposer';
 import { ChatHeader } from '@/components/chat/ChatHeader';
@@ -40,6 +42,19 @@ import { useDesktopLinkStore } from '@/stores/desktopLinkStore';
 import { useJmeStore } from '@/stores/jmeStore';
 import { useJmrStore } from '@/stores/jmrStore';
 import { useRemoteSessionStore } from '@/stores/remoteSessionStore';
+import { useVoiceStore } from '@/stores/voiceStore';
+import {
+  pickDocument,
+  pickFromCamera,
+  pickFromLibrary,
+} from '@/services/multimodal/attachmentPicker';
+import {
+  buildSafeMemorySummaryFromMultimodal,
+  type ChatAttachment,
+} from '@/services/multimodal/types';
+import { getUnifiedMemoryService } from '@/services/memory/memoryRuntime';
+import { cleanupAudioFile, VoiceRecorder } from '@/services/voice/voiceRecorder';
+import { resolveSttTarget, transcribeAudio } from '@/services/voice/sttClient';
 import type { ChatMessage } from '@/types/chat';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { Id } from '@/types/jarvis-contracts';
@@ -136,13 +151,28 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const refreshSelection = useChatStore((state) => state.refreshSelection);
 
   const composerRef = useRef<ChatComposerHandle>(null);
+  const quickRecorderRef = useRef<VoiceRecorder | null>(null);
   const [draft, setDraft] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
+  const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false);
+  const [isRecordingQuickVoice, setIsRecordingQuickVoice] = useState(false);
+  const [isTranscribingQuickVoice, setIsTranscribingQuickVoice] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [conversationPickerOpen, setConversationPickerOpen] = useState(false);
   const [conversationQuery, setConversationQuery] = useState('');
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [remotePickerOpen, setRemotePickerOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const speakingMessageId = useVoiceStore((state) => state.speakingMessageId);
+  const speakMessage = useVoiceStore((state) => state.speakMessage);
+  const voiceSettings = useVoiceStore((state) => state.settings);
+  const hydrateVoice = useVoiceStore((state) => state.hydrate);
+
+  useEffect(() => {
+    void hydrateVoice();
+  }, [hydrateVoice]);
 
   const userInitial =
     authUser?.name && authUser.name.trim().length > 0
@@ -247,8 +277,127 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     void jmeHydrate();
   }, [jmeHydrate]);
 
+  const handleOpenAttachmentMenu = useCallback(() => {
+    const appendResult = (res: { ok: boolean; cancelled?: boolean; attachments: ChatAttachment[]; error?: string }) => {
+      if (!res.ok) {
+        Alert.alert('无法添加附件', res.error ?? '请稍后重试。');
+        return;
+      }
+      if (!res.cancelled && res.attachments.length > 0) {
+        setPendingAttachments((prev) => [...prev, ...res.attachments]);
+      }
+    };
+
+    Alert.alert('添加附件', '选择图片或文档（单条最多 4 张图，每张 ≤ 2MB）', [
+      {
+        text: '拍照',
+        onPress: () => {
+          void pickFromCamera(pendingAttachments).then(appendResult);
+        },
+      },
+      {
+        text: '从相册选图',
+        onPress: () => {
+          void pickFromLibrary(pendingAttachments).then(appendResult);
+        },
+      },
+      {
+        text: '选择文档',
+        onPress: () => {
+          void pickDocument().then(appendResult);
+        },
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  }, [pendingAttachments]);
+
+  const handleQuickVoiceToggle = useCallback(async () => {
+    if (!quickRecorderRef.current) {
+      quickRecorderRef.current = new VoiceRecorder();
+    }
+    const recorder = quickRecorderRef.current;
+
+    if (!recorder.isRecording) {
+      const started = await recorder.start();
+      if (!started.ok) {
+        Alert.alert('无法录音', started.error ?? '请检查麦克风权限。');
+        return;
+      }
+      setIsRecordingQuickVoice(true);
+      return;
+    }
+
+    setIsRecordingQuickVoice(false);
+    setIsTranscribingQuickVoice(true);
+    const rec = await recorder.stop();
+    if (!rec) {
+      setIsTranscribingQuickVoice(false);
+      return;
+    }
+    try {
+      const target = await resolveSttTarget(
+        voiceSettings.sttProviderId,
+        voiceSettings.sttModel,
+      );
+      if (!target) {
+        Alert.alert('未配置语音转文字', '请先在「设置 → 语音交互」中配置可用的 STT 服务商。');
+        return;
+      }
+      const text = await transcribeAudio({
+        audioUri: rec.uri,
+        baseUrl: target.baseUrl,
+        apiKey: target.apiKey,
+        model: target.model,
+      });
+      setDraft((prev) => (prev.trim().length > 0 ? `${prev.trim()} ${text}` : text));
+      composerRef.current?.focus();
+    } catch (error) {
+      Alert.alert('语音识别失败', error instanceof Error ? error.message : '请稍后重试。');
+    } finally {
+      setIsTranscribingQuickVoice(false);
+      await cleanupAudioFile(rec.uri);
+    }
+  }, [voiceSettings.sttModel, voiceSettings.sttProviderId]);
+
+  const handleSaveMessageToMemory = useCallback(
+    async (message: ChatMessage) => {
+      const idx = messages.findIndex((m) => m.id === message.id);
+      const prevUser =
+        idx > 0
+          ? [...messages.slice(0, idx)].reverse().find((m) => m.role === 'user')
+          : undefined;
+      const safeContent = buildSafeMemorySummaryFromMultimodal(
+        message.content,
+        prevUser?.attachments ?? [],
+      );
+      if (safeContent.trim().length === 0) {
+        Alert.alert('无法保存', '该回复没有可保存的文本内容。');
+        return;
+      }
+      try {
+        const service = await getUnifiedMemoryService();
+        if (!service) {
+          Alert.alert('记忆服务未就绪', '请稍后重试。');
+          return;
+        }
+        await service.createMemory({
+          content: safeContent,
+          memoryType: 'SEMANTIC',
+          importance: 5,
+        });
+        Alert.alert('已存入记忆', '已将脱敏摘要与附件引用保存至记忆库（不含原图数据）。');
+      } catch (error) {
+        Alert.alert('存入记忆失败', error instanceof Error ? error.message : '请稍后重试。');
+      }
+    },
+    [messages],
+  );
+
   const handleSend = useCallback(async () => {
     if (!isHydrated || isGenerating || isSending) {
+      return;
+    }
+    if (!remoteMode && draft.trim().length === 0 && pendingAttachments.length === 0) {
       return;
     }
     // Remote mode: the message goes to the computer's agent, not to a model. The
@@ -269,9 +418,11 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     }
     setIsSending(true);
     try {
-      const result = await sendMessage(draft);
+      const attachmentsToSend = pendingAttachments;
+      const result = await sendMessage(draft, attachmentsToSend);
       if (result.ok) {
         setDraft('');
+        setPendingAttachments([]);
         composerRef.current?.focus();
         return;
       }
@@ -296,7 +447,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     } finally {
       setIsSending(false);
     }
-  }, [draft, isGenerating, isHydrated, isSending, remoteMode, sendMessage, sendRemote]);
+  }, [draft, isGenerating, isHydrated, isSending, pendingAttachments, remoteMode, sendMessage, sendRemote]);
 
   /**
    * 退出远程模式。
@@ -443,6 +594,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
           }
         }}
         onOpenDrawer={standalone ? undefined : () => setDrawerOpen(true)}
+        onOpenVoiceMode={remoteMode ? undefined : () => setVoiceModeOpen(true)}
         title={currentConversation?.title ?? '新对话'}
       />
 
@@ -584,8 +736,16 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             onApproveJai={(requestId) => resolveJaiApproval(requestId, 'approve')}
             onLongPressMessage={handleMessageLongPress}
             onOpenMemory={() => router.push('/jme')}
+            onPreviewImage={setPreviewImageUri}
             onRejectJai={(requestId) => resolveJaiApproval(requestId, 'reject')}
             onRetryMessage={(message) => regenerateMessage(message.id)}
+            onSaveMemory={(message) => {
+              void handleSaveMessageToMemory(message);
+            }}
+            onToggleSpeak={(message) => {
+              void speakMessage(message.id, message.content);
+            }}
+            speakingMessageId={speakingMessageId}
             toolTraces={toolTraces}
           />
         )}
@@ -625,18 +785,37 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
 
         {isHydrated ? (
           <ChatComposer
+            attachments={remoteMode ? [] : pendingAttachments}
             bottomInset={insets.bottom}
             isGenerating={remoteMode ? remoteBusy : isGenerating || isSending}
+            isRecordingVoice={isRecordingQuickVoice}
+            isTranscribingVoice={isTranscribingQuickVoice}
             onChangeText={setDraft}
+            onOpenAttachmentMenu={remoteMode ? undefined : handleOpenAttachmentMenu}
+            onPreviewAttachment={setPreviewImageUri}
+            onRemoveAttachment={(id) =>
+              setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
+            }
             onSend={() => {
               void handleSend();
             }}
             onStop={remoteMode ? () => { void cancelRemote(); } : stopGeneration}
+            onVoiceToggle={remoteMode ? undefined : () => { void handleQuickVoiceToggle(); }}
             ref={composerRef}
             value={draft}
           />
         ) : null}
       </KeyboardAvoidingView>
+
+      <ImagePreviewModal
+        onClose={() => setPreviewImageUri(null)}
+        uri={previewImageUri}
+      />
+
+      <VoiceModeModal
+        onClose={() => setVoiceModeOpen(false)}
+        visible={voiceModeOpen}
+      />
 
       <ProjectPickerSheet
         currentProjectId={currentConversation?.projectId ?? null}

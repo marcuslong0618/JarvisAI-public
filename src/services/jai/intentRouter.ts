@@ -58,11 +58,42 @@ const AMBIGUOUS_ACTION_HINTS =
   /(帮我|请|能否|可以|分析|对比|规划|调查|检查|核实|汇总|整理)/;
 
 const SHORT_FOLLOWUP_PATTERN =
-  /(电脑|手机|分别|具体|详细|展开|对比|还有|呢|多少|哪个|哪些)/i;
+  /(电脑|手机|分别|具体|详细|展开|对比|还有|呢|多少|哪个|哪些)|^(查|看|看看|换|换成|改|改成|搜|问|算|那|再)|[的呢吗]$/;
+
+export interface RecentTurnMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
 
 export interface ClassifyIntentOptions {
   previousTurnUsedTools?: boolean;
+  recentHistory?: readonly RecentTurnMessage[];
   webSearchMode?: WebSearchMode;
+}
+
+function inferRecentToolContext(recentHistory?: readonly RecentTurnMessage[]): {
+  usedTools: boolean;
+  toolHint: ReturnType<typeof suggestDeterministicTool>;
+} {
+  if (!recentHistory || recentHistory.length === 0) {
+    return { usedTools: false, toolHint: null };
+  }
+  const lastUser = [...recentHistory].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const lastAssistant = [...recentHistory].reverse().find((m) => m.role === 'assistant')?.content ?? '';
+  const fromUser = lastUser ? suggestDeterministicTool(lastUser) : null;
+  if (fromUser !== null) {
+    return { usedTools: true, toolHint: fromUser };
+  }
+  if (/实时天气|未来\s*7\s*天|天气预报|体感\s*\/\s*湿度/.test(lastAssistant)) {
+    return { usedTools: true, toolHint: 'weather_forecast' };
+  }
+  if (/实时行情|涨跌幅|开盘|收盘/.test(lastAssistant)) {
+    return { usedTools: true, toolHint: 'market_quote' };
+  }
+  if (/已自主联网检索|来源：https?:\/\//.test(lastAssistant)) {
+    return { usedTools: true, toolHint: 'web_search' };
+  }
+  return { usedTools: false, toolHint: null };
 }
 
 export function needsAutoWebSearch(userMessage: string): boolean {
@@ -123,13 +154,26 @@ export function classifyIntentByRules(
     return { intent: 'direct_chat', confident: true };
   }
 
-  // 短追问承接上下文：上一轮刚执行过工具时，避免追问「电脑呢」「详细呢」退回 direct_chat。
+  // 短追问承接上下文：上一轮刚执行过工具时，避免追问「电脑呢」「查金华的」「详细呢」退回 direct_chat。
+  const recentCtx = inferRecentToolContext(options?.recentHistory);
+  const hasToolContext = options?.previousTurnUsedTools === true || recentCtx.usedTools;
+  const isSimpleDirectChat = SIMPLE_DIRECT_CHAT_PATTERNS.some((p) => p.test(text));
   if (
-    options?.previousTurnUsedTools === true &&
-    text.length <= 20 &&
+    hasToolContext &&
+    !isSimpleDirectChat &&
+    text.length <= 24 &&
     SHORT_FOLLOWUP_PATTERN.test(text)
   ) {
-    return { intent: 'plan_and_act', confident: true };
+    const needsWeb =
+      mode === 'auto' &&
+      (recentCtx.toolHint === 'weather_forecast' ||
+        recentCtx.toolHint === 'market_quote' ||
+        recentCtx.toolHint === 'web_search');
+    return {
+      intent: 'plan_and_act',
+      confident: true,
+      ...(needsWeb ? { autoWebSearch: true } : {}),
+    };
   }
 
   for (const pattern of SIMPLE_DIRECT_CHAT_PATTERNS) {
@@ -154,6 +198,7 @@ export function classifyIntentByRules(
 export interface RouteIntentParams {
   userMessage: string;
   previousTurnUsedTools?: boolean;
+  recentHistory?: readonly RecentTurnMessage[];
   webSearchMode?: WebSearchMode;
   complete?: JaiCompletionFn;
   signal: AbortSignal;
@@ -203,6 +248,7 @@ export async function routeIntent(
 
   const rule = classifyIntentByRules(params.userMessage, {
     previousTurnUsedTools: params.previousTurnUsedTools,
+    recentHistory: params.recentHistory,
     webSearchMode: params.webSearchMode,
   });
   if (rule.confident) {
@@ -217,6 +263,14 @@ export async function routeIntent(
     return { intent: 'direct_chat', source: 'fallback' };
   }
 
+  const contextMessages = (params.recentHistory ?? [])
+    .slice(-4)
+    .filter((m) => m.content.trim().length > 0)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim().slice(0, 240),
+    }));
+
   try {
     const response = await params.complete({
       tier: 'fast',
@@ -230,9 +284,10 @@ export async function routeIntent(
             '你是意图路由器，只输出严格 JSON：{"intent":"direct_chat"|"memory_qa"|"plan_and_act"}。',
             '- direct_chat：普通问答、闲聊、翻译、写作、代码解释，无需调用工具或查记忆。',
             '- memory_qa：需要检索或写入用户长期记忆。',
-            '- plan_and_act：需要联网搜索、读网页、查成本、查电脑工作台状态或派发远程任务。',
+            '- plan_and_act：需要联网搜索、查天气/行情、读网页、查成本、查电脑工作台状态或派发远程任务（含结合上文的短追问，如切换城市/股票/追问详情）。',
           ].join('\n'),
         },
+        ...contextMessages,
         {
           role: 'user',
           content: params.userMessage,

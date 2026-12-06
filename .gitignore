@@ -104,3 +104,7 @@ desktop/**/models.json
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/binaries/
+
+# Legacy V1 directories kept untracked locally
+/jme/
+/pc-bridge/

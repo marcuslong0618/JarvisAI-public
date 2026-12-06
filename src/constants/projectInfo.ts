@@ -6,7 +6,7 @@
  */
 export const PROJECT_INFO = Object.freeze({
   appName: 'JarvisAI',
-  version: '2.1.0',
+  version: '2.2.0',
   buildType: '开源版',
   author: 'Marcuslong0618',
   repositoryUrl: 'https://github.com/marcuslong0618/JarvisAI-public',

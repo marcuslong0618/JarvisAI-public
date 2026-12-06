@@ -1,4 +1,5 @@
 import { sanitizeJarvisUiHtml } from './htmlSanitizer';
+import { mermaidToJarvisUiHtml } from './mermaidToHtml';
 
 /**
  * JAI Generative UI：统一声明式可视化协议与流式安全解析器。
@@ -318,32 +319,38 @@ export function validateVizSpec(raw: unknown): VizSpec | null {
 
 const VIZ_OPEN_TAG = '```jarvis-viz';
 const UI_OPEN_TAG = '```jarvis-ui';
+const MERMAID_OPEN_TAG = '```mermaid';
+const SVG_OPEN_TAG = '```svg';
 
 /**
- * 流式安全拆分正文与 ```jarvis-viz``` / ```jarvis-ui``` 块：
- * - 遇到未闭合块时分别返回 viz_pending / ui_pending，绝不露出半截 JSON 或 HTML 源码；
- * - 闭合后严格校验/清洗（validateVizSpec / sanitizeJarvisUiHtml），非法或超限时静默降级忽略。
+ * 流式安全拆分正文与 ```jarvis-viz``` / ```jarvis-ui``` / ```mermaid``` / ```svg``` 块：
+ * - 遇到未闭合块时分别返回 viz_pending / ui_pending，绝不露出半截 JSON 或源码；
+ * - ```mermaid 离线自动转为单色 HTML 卡片并经安全清洗；
+ * - 闭合后严格校验/清洗，非法或超限时静默降级（mermaid 解析失败保留原 Markdown 代码块）。
  */
 export function splitContentWithViz(content: string): VizContentSegment[] {
   const segments: VizContentSegment[] = [];
   let cursor = 0;
 
-  while (cursor < content.length) {
-    const vizIdx = content.indexOf(VIZ_OPEN_TAG, cursor);
-    const uiIdx = content.indexOf(UI_OPEN_TAG, cursor);
+  const candidates: ReadonlyArray<{ kind: 'viz' | 'ui' | 'mermaid' | 'svg'; tag: string }> = [
+    { kind: 'viz', tag: VIZ_OPEN_TAG },
+    { kind: 'ui', tag: UI_OPEN_TAG },
+    { kind: 'mermaid', tag: MERMAID_OPEN_TAG },
+    { kind: 'svg', tag: SVG_OPEN_TAG },
+  ];
 
+  while (cursor < content.length) {
     let startIdx = -1;
-    let tagKind: 'viz' | 'ui' = 'viz';
+    let tagKind: 'viz' | 'ui' | 'mermaid' | 'svg' = 'viz';
     let openTag = VIZ_OPEN_TAG;
 
-    if (vizIdx >= 0 && (uiIdx < 0 || vizIdx <= uiIdx)) {
-      startIdx = vizIdx;
-      tagKind = 'viz';
-      openTag = VIZ_OPEN_TAG;
-    } else if (uiIdx >= 0) {
-      startIdx = uiIdx;
-      tagKind = 'ui';
-      openTag = UI_OPEN_TAG;
+    for (const candidate of candidates) {
+      const idx = content.indexOf(candidate.tag, cursor);
+      if (idx >= 0 && (startIdx < 0 || idx < startIdx)) {
+        startIdx = idx;
+        tagKind = candidate.kind;
+        openTag = candidate.tag;
+      }
     }
 
     if (startIdx < 0) {
@@ -370,6 +377,10 @@ export function splitContentWithViz(content: string): VizContentSegment[] {
     const rawBody = afterTag.slice(0, inlineCloseOffset).trim();
     const fenceEndInAfter =
       closeOffset >= 0 ? closeOffset + 4 : inlineCloseOffset + 3;
+    const rawFenceBlock = content.slice(
+      startIdx,
+      startIdx + openTag.length + fenceEndInAfter,
+    );
     cursor = startIdx + openTag.length + fenceEndInAfter;
 
     if (tagKind === 'viz') {
@@ -382,6 +393,16 @@ export function splitContentWithViz(content: string): VizContentSegment[] {
       } catch {
         // 损坏的 JSON 静默降级忽略
       }
+    } else if (tagKind === 'mermaid') {
+      const htmlFromMermaid = mermaidToJarvisUiHtml(rawBody);
+      if (htmlFromMermaid !== null) {
+        const sanitized = sanitizeJarvisUiHtml(htmlFromMermaid);
+        if (sanitized.ok) {
+          segments.push({ kind: 'ui', html: sanitized.html });
+          continue;
+        }
+      }
+      segments.push({ kind: 'markdown', text: rawFenceBlock });
     } else {
       const sanitized = sanitizeJarvisUiHtml(rawBody);
       if (sanitized.ok) {

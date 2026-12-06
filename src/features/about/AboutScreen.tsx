@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Alert, Image, Linking, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   Card,
@@ -11,12 +11,16 @@ import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { THIRD_PARTY_LICENSES } from '@/constants/thirdPartyLicenses';
 import { PROJECT_INFO } from '@/constants/projectInfo';
-import { Linking } from 'react-native';
 import {
   displayValue,
   getAppInfo,
   type AppInfo,
 } from '@/services/appInfo';
+import {
+  applyOtaUpdate,
+  checkAndDownloadOtaUpdate,
+  getOtaUpdateInfo,
+} from '@/services/updates/otaUpdateService';
 
 /**
  * 关于 JarvisAI。
@@ -27,7 +31,78 @@ import {
 export function AboutScreen({ info }: { info?: AppInfo }) {
   const theme = useColorTheme();
   const appInfo = useMemo(() => info ?? getAppInfo(), [info]);
+  const otaInfo = useMemo(() => getOtaUpdateInfo(), []);
+  const [otaChecking, setOtaChecking] = useState(false);
+  const [otaStatusText, setOtaStatusText] = useState<string | null>(null);
   const year = new Date().getFullYear();
+
+  const handleCheckOtaUpdate = async () => {
+    if (otaChecking) {
+      return;
+    }
+    setOtaChecking(true);
+    setOtaStatusText('检查中...');
+    try {
+      const result = await checkAndDownloadOtaUpdate();
+      if (result.status === 'ready') {
+        setOtaStatusText('新版本已就绪');
+        Alert.alert('发现新版本', result.message, [
+          { text: '稍后', style: 'cancel' },
+          {
+            text: '立即重启',
+            onPress: () => {
+              void applyOtaUpdate();
+            },
+          },
+        ]);
+        return;
+      }
+
+      if (result.status === 'release-available') {
+        setOtaStatusText(
+          result.latestVersion ? `发现 v${result.latestVersion}` : '发现新版本',
+        );
+        Alert.alert('发现新版本', result.message, [
+          { text: '稍后', style: 'cancel' },
+          {
+            text: '前往下载',
+            onPress: () => {
+              if (result.releaseUrl) {
+                void Linking.openURL(result.releaseUrl);
+              }
+            },
+          },
+        ]);
+        return;
+      }
+
+      if (result.status === 'expo-go') {
+        setOtaStatusText('开发预览模式');
+        Alert.alert('开发预览模式', result.message);
+        return;
+      }
+
+      if (result.status === 'unsupported') {
+        setOtaStatusText('未启用热更新');
+        Alert.alert('提示', result.message);
+        return;
+      }
+
+      if (result.status === 'up-to-date') {
+        setOtaStatusText('已是最新');
+        Alert.alert('检查完成', result.message);
+        return;
+      }
+
+      setOtaStatusText('检查失败');
+      Alert.alert('检查更新失败', result.message);
+    } finally {
+      setOtaChecking(false);
+    }
+  };
+
+  const otaVersionPrefix = otaInfo.appVersion ? `v${otaInfo.appVersion} · ` : '';
+  const otaRowValue = `${otaVersionPrefix}${otaStatusText ?? otaInfo.statusLabel}`;
 
   const heroTint =
     theme.colorScheme === 'dark' ? 'rgba(10, 132, 255, 0.16)' : '#F3F7FF';
@@ -61,6 +136,11 @@ export function AboutScreen({ info }: { info?: AppInfo }) {
 
       <GroupedSection title="应用信息">
         <Row title="应用版本" value={PROJECT_INFO.version} />
+        <Row
+          onPress={() => void handleCheckOtaUpdate()}
+          title="检查应用更新"
+          value={otaRowValue}
+        />
         <Row title="Build 编号" value={displayValue(appInfo.buildNumber)} />
         <Row
           subtitle={`系统版本 ${displayValue(appInfo.platformVersion)}`}

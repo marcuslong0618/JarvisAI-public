@@ -67,6 +67,7 @@ describe('about screen', () => {
     await renderAbout(info('1.2.3', '42'));
 
     expect(screen.getByText('JarvisAI')).toBeTruthy();
+    expect(screen.getByText('检查应用更新')).toBeTruthy();
     expect(screen.getByText(PROJECT_INFO.version)).toBeTruthy();
     expect(screen.getAllByText('42').length).toBeGreaterThan(0);
     expect(screen.getByText('iOS')).toBeTruthy();

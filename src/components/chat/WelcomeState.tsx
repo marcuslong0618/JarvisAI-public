@@ -111,9 +111,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   suggestionText: {
-    ...typography.subheadline,
     flex: 1,
+    fontSize: 16,
     fontWeight: '500',
+    lineHeight: 22,
   },
   suggestionChevron: {
     ...typography.subheadline,

@@ -26,7 +26,7 @@ import type {
  * JAI Generative UI：6 种纯 React Native 原生可视化组件渲染器（100% Expo Go 兼容）。
  */
 
-const PALETTE = ['#007AFF', '#34C759', '#FF9500', '#5856D6', '#FF3B30', '#5AC8FA'];
+const PALETTE = ['#1C1C1E', '#48484A', '#636366', '#8E8E93', '#AEAEB2', '#D1D1D6'];
 
 function toneColor(
   tone: VizTone | undefined,

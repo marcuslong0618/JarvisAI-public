@@ -110,16 +110,10 @@ export function MessageBubble({
         delayLongPress={280}
         onLongPress={() => onLongPress(message)}
         style={[
-          styles.bubble,
-          isUser ? styles.userBubble : styles.assistantBubble,
+          isUser ? styles.bubble : styles.assistantContainer,
           isUser
-            ? { backgroundColor: theme.colors.userBubble }
-            : {
-                backgroundColor: theme.colors.aiBubble,
-                borderColor: theme.colors.cardBorder,
-                borderWidth: StyleSheet.hairlineWidth,
-                ...theme.cardShadow,
-              },
+            ? [styles.userBubble, { backgroundColor: theme.colors.userBubble }]
+            : styles.assistantBubble,
         ]}
       >
         {isStreaming && message.content.length === 0 ? (
@@ -364,16 +358,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
+  assistantContainer: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 18,
+    paddingVertical: 2,
+  },
   userBubble: {
     borderBottomRightRadius: 6,
     maxWidth: '82%',
   },
   assistantBubble: {
-    borderBottomLeftRadius: 6,
-    maxWidth: '92%',
+    width: '100%',
   },
   plainText: {
-    ...typography.body,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 24.5,
   },
   generating: {
     alignItems: 'center',
@@ -394,7 +394,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   meta: {
-    ...typography.caption,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   moreButton: {
     alignItems: 'center',

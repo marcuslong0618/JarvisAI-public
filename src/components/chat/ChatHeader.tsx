@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { ScalePressable } from '@/components/ui';
-import { spacing, typography } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ReasoningEffort } from '@/types/chat';
 
@@ -273,9 +273,10 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   centerPillText: {
-    ...typography.subheadline,
     flexShrink: 1,
+    fontSize: 16,
     fontWeight: '600',
+    lineHeight: 22,
   },
   generatingDot: {
     fontSize: 14,

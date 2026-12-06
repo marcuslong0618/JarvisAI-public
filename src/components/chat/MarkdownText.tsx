@@ -281,7 +281,7 @@ export function MarkdownText({ content }: MarkdownTextProps) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.sm,
+    gap: 13,
   },
   heading1: {
     ...typography.title2,
@@ -289,15 +289,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   heading2: {
-    ...typography.body,
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 24,
+    fontSize: 19,
+    fontWeight: '600',
+    lineHeight: 26,
     marginTop: spacing.xs,
   },
   heading3: {
-    ...typography.body,
+    fontSize: 17,
     fontWeight: '600',
+    lineHeight: 24,
     marginTop: spacing.xs,
   },
   list: {
@@ -309,15 +309,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   bullet: {
-    ...typography.body,
-    lineHeight: 22,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 24.5,
     textAlign: 'center',
     width: 12,
   },
   marker: {
-    ...typography.body,
+    fontSize: 16,
     fontWeight: '600',
-    lineHeight: 22,
+    lineHeight: 24.5,
     minWidth: 20,
   },
   listContent: {
@@ -341,7 +342,7 @@ const styles = StyleSheet.create({
   },
   codeText: {
     fontFamily: MONOSPACE_FONT,
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 20,
   },
   tableWrap: {

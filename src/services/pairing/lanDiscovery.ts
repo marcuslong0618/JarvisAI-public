@@ -226,9 +226,9 @@ export async function scanLan(options: ScanOptions = {}): Promise<ScanResult> {
     try {
       info = await Network.getNetworkStateAsync();
     } catch {
-      fail('no_network');
+      info = null;
     }
-    if (!info?.isConnected || info.type !== Network.NetworkStateType.WIFI) {
+    if (info?.isConnected === false || info?.type === Network.NetworkStateType.CELLULAR) {
       fail('no_network');
     }
     try {
@@ -237,7 +237,9 @@ export async function scanLan(options: ScanOptions = {}): Promise<ScanResult> {
       ownIp = null;
     }
     prefix = subnetPrefix(ownIp ?? '');
-    if (prefix === null) fail('no_network');
+    if (prefix === null || prefix === '0.0.0' || prefix === '127.0.0') {
+      fail('no_network');
+    }
   }
 
   const hosts: string[] = [];

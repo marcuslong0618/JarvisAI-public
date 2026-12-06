@@ -354,8 +354,10 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   input: {
-    ...typography.body,
     flex: 1,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 22,
     paddingBottom: spacing.xs,
     paddingTop: spacing.xs,
   },

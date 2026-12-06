@@ -20,7 +20,9 @@ export function ProgressBar({
   const theme = useColorTheme();
   const clamped = Math.min(1, Math.max(0, value));
   const fillColor =
-    tone === 'brand' ? theme.colors.brandStart : theme.colors[tone];
+    tone === 'brand' || tone === 'accent'
+      ? theme.colors.primaryFill
+      : theme.colors[tone];
 
   return (
     <View style={styles.container}>

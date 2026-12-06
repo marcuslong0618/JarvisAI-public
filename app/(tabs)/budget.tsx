@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   EmptyState,
-  GradientCard,
   GroupedSection,
   IconBadge,
   LoadingState,
@@ -17,7 +16,6 @@ import {
 } from '@/components/ui';
 import type { SegmentedControlOption } from '@/components/ui/SegmentedControl';
 import type { ProgressTone } from '@/components/ui/ProgressBar';
-import { CcSwitchStatusCard } from '@/components/cost/CcSwitchStatusCard';
 import type { CcSwitchSyncStatus } from '@/components/cost/CcSwitchStatusCard';
 import {
   CostBreakdownCard,
@@ -26,7 +24,6 @@ import {
 import { CostSettingsSection } from '@/components/cost/CostSettingsSection';
 import { OverviewTrend } from '@/components/cost/OverviewTrend';
 import { RecentDetails } from '@/components/cost/RecentDetails';
-import { JaiVizRenderer } from '@/components/viz/JaiVizRenderer';
 import {
   formatCnyFromYuan,
   formatUsdCny,
@@ -70,7 +67,12 @@ import {
   formatCnyAmount,
   isAbnormalUsage,
 } from '@/services/cost/costCenterMath';
-import { formatClock, formatDate, formatTokenCount } from '@/utils/format';
+import {
+  formatClock,
+  formatCompactTokenCount,
+  formatDate,
+  formatTokenCount,
+} from '@/utils/format';
 
 /**
  * 成本 Tab（COST-UI-01 + COST-CCSWITCH-01）。
@@ -261,35 +263,39 @@ export default function CostScreen() {
     saveSettings: saveCcSwitchSettings,
   };
 
+  const handleRefreshAll = () => {
+    void refresh();
+    if (scope !== 'mobile') {
+      ccView.onRefresh();
+    }
+  };
+
+  const totalRequests =
+    (snapshot?.total.requests ?? 0) +
+    (ccSummary?.available ? ccSummary.totals.requestCount : 0);
+
   return (
     <Screen
       onBack={() => router.navigate('/(tabs)')}
-      subtitle="真实调用流水与预算。"
+      rightAction={{
+        disabled: isLoading,
+        label: isLoading ? '刷新中…' : '刷新',
+        onPress: handleRefreshAll,
+        testID: 'cost-refresh-button',
+      }}
       title="成本"
     >
-
-      <View style={styles.toolbar}>
-        <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
-          {snapshot !== null && status === 'ready'
-            ? snapshot.hasUsage
-              ? `累计 ${snapshot.total.requests} 条流水`
-              : '暂无成本流水'
-            : '成本账本'}
-        </Text>
-        <Button
-          disabled={isLoading}
-          onPress={() => void refresh()}
-          style={styles.refreshButton}
-          title={isLoading ? '读取中…' : '刷新'}
-          variant="secondary"
-        />
-      </View>
-
       <SegmentedControl
         onChange={setTab}
         options={TABS}
         value={tab}
       />
+
+      {snapshot !== null && status === 'ready' && totalRequests > 0 ? (
+        <Text style={[styles.count, { color: theme.colors.textSecondary }]}>
+          累计 {formatCompactTokenCount(totalRequests)} 次调用
+        </Text>
+      ) : null}
 
       {isLoading ? <LoadingState label="正在读取本机成本账本…" /> : null}
 
@@ -375,30 +381,10 @@ function OverviewTab({ snapshot, scope, onChangeScope, cc }: OverviewTabProps) {
         value={scope}
       />
 
-      {showPc ? (
-        <CcSwitchStatusCard
-          days={cc.days}
-          lastSyncedAt={cc.lastSyncedAt}
-          message={cc.message}
-          onRefresh={cc.onRefresh}
-          rangeLabel={
-            cc.summary?.startDate && cc.summary?.endDate && cc.days !== 1 && cc.days !== 7 && cc.days !== 30
-              ? `${cc.summary.startDate} ~ ${cc.summary.endDate}`
-              : cc.days === 1
-                ? '当日'
-                : `最近 ${cc.days} 天`
-          }
-          status={cc.status}
-          totalTokens={
-            ccAvailable && cc.summary !== null
-              ? cc.summary.totals.totalTokens ??
-                cc.summary.totals.inputTokens +
-                  cc.summary.totals.outputTokens +
-                  cc.summary.totals.cacheReadTokens +
-                  cc.summary.totals.cacheCreationTokens
-              : null
-          }
-        />
+      {showPc && !ccAvailable && cc.status !== 'loading' ? (
+        <Text style={styles.pcHintText}>
+          {cc.message ?? '电脑端（CC Switch）未同步或暂不可达'}
+        </Text>
       ) : null}
 
       {showMobile ? (
@@ -459,6 +445,7 @@ function MobileHero({
   scope: CostScope;
   merge: CostOverviewMerge;
 }) {
+  const theme = useColorTheme();
   const dev = snapshot.budget.dev;
   const showMerged = scope === 'all' && merge.ccSwitchAvailable;
   const monthAmount = showMerged
@@ -469,39 +456,38 @@ function MobileHero({
 
   return (
     <>
-      <GradientCard testID="budget-hero">
+      <Card testID="budget-hero">
         <View style={styles.heroTop}>
           <View style={styles.heroBlock}>
-            <Text style={styles.heroLabel}>
+            <Text style={[styles.heroLabel, { color: theme.colors.textSecondary }]}>
               {showMerged ? '本月已用成本（含电脑端）' : '本月已用成本'}
             </Text>
-            <Text style={styles.heroAmount}>{monthAmount}</Text>
+            <Text style={[styles.heroAmount, { color: theme.colors.text }]}>
+              {monthAmount}
+            </Text>
           </View>
           <View style={[styles.heroBlock, styles.heroRight]}>
-            <Text style={styles.heroLabel}>预算上限</Text>
-            <Text style={styles.heroBudget}>
+            <Text style={[styles.heroLabel, { color: theme.colors.textSecondary }]}>
+              预算上限
+            </Text>
+            <Text style={[styles.heroBudget, { color: theme.colors.text }]}>
               {dev.configured ? formatCnyAmount(dev.totalMicroCny) : '未配置'}
             </Text>
           </View>
         </View>
         <View style={styles.heroProgress}>
-          <ProgressBar tone="brand" value={dev.usageRatio ?? 0} />
+          <ProgressBar tone={budgetTone(snapshot.governance.level)} value={dev.usageRatio ?? 0} />
           <View style={styles.heroFoot}>
-            <Text style={styles.heroFootText}>
+            <Text style={[styles.heroFootText, { color: theme.colors.textSecondary }]}>
               {dev.configured ? formatCostPercent(dev.usageRatio) : '—'}
             </Text>
-            <Text style={styles.heroFootText}>
+            <Text style={[styles.heroFootText, { color: theme.colors.textSecondary }]}>
               剩余{' '}
               {dev.configured ? formatCnyAmount(dev.remainingMicroCny) : '—'}
             </Text>
           </View>
-          {showMerged ? (
-            <Text style={styles.heroFootText}>
-              预算进度仅统计手机端，电脑端不会触发 100% 硬停
-            </Text>
-          ) : null}
         </View>
-      </GradientCard>
+      </Card>
 
       {!dev.configured ? (
         <Banner
@@ -804,19 +790,19 @@ function PcSummarySection({
         value={formatUsdCny(totals.rangeUsd, rate)}
         valueLines={2}
       />
-      <Row title="总 Token" value={formatTokenCount(totalTokens)} />
-      <Row title="请求数" value={`${formatTokenCount(totals.requestCount)} 次`} />
-      <Row title="输入 Token" value={formatTokenCount(totals.inputTokens)} />
-      <Row title="输出 Token" value={formatTokenCount(totals.outputTokens)} />
+      <Row title="总 Token" value={formatCompactTokenCount(totalTokens)} />
+      <Row title="请求数" value={`${formatCompactTokenCount(totals.requestCount)} 次`} />
+      <Row title="输入 Token" value={formatCompactTokenCount(totals.inputTokens)} />
+      <Row title="输出 Token" value={formatCompactTokenCount(totals.outputTokens)} />
       <Row
         title="缓存读取 Token"
-        value={formatTokenCount(totals.cacheReadTokens)}
+        value={formatCompactTokenCount(totals.cacheReadTokens)}
       />
     </GroupedSection>
   );
 }
 
-/** 电脑端按工具 / 按模型拆分；未知 app_type 原样回显。 */
+/** 电脑端按工具 / 按模型拆分；合并单色卡片，修复 0 输入输出显示。 */
 function PcBreakdown({
   summary,
   rate,
@@ -824,19 +810,24 @@ function PcBreakdown({
   summary: CcSwitchSummary;
   rate: number;
 }) {
-  const appRows: CostBreakdownRow[] = summary.byApp.map((item) => ({
-    key: `app-${item.appType}`,
-    name: ccSwitchAppLabel(item.appType) || item.appType || '未知工具',
-    meta: `${formatTokenCount(item.requestCount)} 次请求 · 输入 ${formatTokenCount(
-      item.inputTokens,
-    )} / 输出 ${formatTokenCount(item.outputTokens)}`,
-    usd: item.totalCostUsd,
-    cny: usdToCny(item.totalCostUsd, rate),
-  }));
+  const appRows: CostBreakdownRow[] = summary.byApp.map((item) => {
+    const hasIo = item.inputTokens > 0 || item.outputTokens > 0;
+    const reqPart = `${formatCompactTokenCount(item.requestCount)} 次请求`;
+    const ioPart = hasIo
+      ? ` · 输入 ${formatCompactTokenCount(item.inputTokens)} / 输出 ${formatCompactTokenCount(item.outputTokens)}`
+      : '';
+    return {
+      key: `app-${item.appType}`,
+      name: ccSwitchAppLabel(item.appType) || item.appType || '未知工具',
+      meta: `${reqPart}${ioPart}`,
+      usd: item.totalCostUsd,
+      cny: usdToCny(item.totalCostUsd, rate),
+    };
+  });
   const modelRows: CostBreakdownRow[] = summary.byModel.map((item, index) => ({
     key: `model-${item.providerName}-${item.model}-${index}`,
     name: item.model.length > 0 ? item.model : '未知模型',
-    meta: `${item.providerName.length > 0 ? `${item.providerName} · ` : ''}${formatTokenCount(
+    meta: `${item.providerName.length > 0 ? `${item.providerName} · ` : ''}${formatCompactTokenCount(
       item.requestCount,
     )} 次请求`,
     usd: item.totalCostUsd,
@@ -845,31 +836,14 @@ function PcBreakdown({
 
   return (
     <>
-      {summary.byApp.length > 0 ? (
-        <JaiVizRenderer
-          spec={{
-            type: 'breakdown_bar',
-            title: '电脑端工具花费占比',
-            segments: summary.byApp.map((item) => {
-              const label = ccSwitchAppLabel(item.appType) || item.appType || '未知工具';
-              return {
-                label: `${label} ($${item.totalCostUsd.toFixed(2)})`,
-                value: Math.max(0, item.totalCostUsd),
-              };
-            }),
-          }}
-        />
-      ) : null}
       <CostBreakdownCard
         emptyText="最近同步范围内没有按工具的电脑端用量。"
-        footer="工具名按 app_type 映射（OpenCode / Codex / Claude Code / WorkBuddy / ZCode / DSH），未知类型原样回显。"
-        meta={`共 ${formatTokenCount(summary.totals.requestCount)} 次请求`}
+        meta={`共 ${formatCompactTokenCount(summary.totals.requestCount)} 次请求`}
         rows={appRows}
         title="电脑端 · 按工具"
       />
       <CostBreakdownCard
         emptyText="最近同步范围内没有按模型的电脑端用量。"
-        footer="金额为 USD 原值 + 按当前汇率折算的 CNY，仅用于展示。"
         meta={`${modelRows.length} 个模型`}
         rows={modelRows}
         title="电脑端 · 按模型"
@@ -1555,16 +1529,13 @@ const styles = StyleSheet.create({
   },
   heroLabel: {
     ...typography.footnote,
-    color: 'rgba(255, 255, 255, 0.82)',
   },
   heroAmount: {
     ...typography.largeTitle,
-    color: '#FFFFFF',
     fontWeight: '700',
   },
   heroBudget: {
     ...typography.title2,
-    color: '#FFFFFF',
     fontWeight: '600',
   },
   heroProgress: {
@@ -1578,7 +1549,6 @@ const styles = StyleSheet.create({
   },
   heroFootText: {
     ...typography.footnote,
-    color: 'rgba(255, 255, 255, 0.9)',
   },
   cardHeader: {
     alignItems: 'center',
@@ -1696,5 +1666,9 @@ const styles = StyleSheet.create({
   },
   emptyAbnormal: {
     ...typography.subheadline,
+  },
+  pcHintText: {
+    ...typography.footnote,
+    color: '#8E8E93',
   },
 });

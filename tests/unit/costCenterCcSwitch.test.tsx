@@ -317,17 +317,15 @@ describe('cost center · CC Switch 三态视图与设置', () => {
     await renderScreen();
     await waitForOverview();
 
-    expect(screen.getByTestId('cc-switch-status-card')).toBeTruthy();
-    expect(screen.getByText('最近 30 天电脑端用量已就绪（Token 670,000）。')).toBeTruthy();
-    expect(screen.getByText(/最近同步：21:05/)).toBeTruthy();
+    expect(screen.getByTestId('cost-refresh-button')).toBeTruthy();
 
-    // 今日 USD 原值 + 按 7.2 折算的 CNY
-    expect(screen.getByText('US$1.2345 · ¥8.89')).toBeTruthy();
+    // 今日 USD 原值（统一 2 位小数）+ 按 7.2 折算的 CNY
+    expect(screen.getByText('US$1.23 · ¥8.89')).toBeTruthy();
     expect(screen.getByText('本月')).toBeTruthy();
     expect(screen.getAllByText('电脑端 · 按工具').length).toBeGreaterThan(0);
     // 工具名 app_type 映射 + USD/CNY 双币
     expect(screen.getByText('OpenCode')).toBeTruthy();
-    expect(screen.getAllByText('US$6.5500').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('US$6.55').length).toBeGreaterThan(0);
     expect(screen.getAllByText('¥47.16').length).toBeGreaterThan(0);
     // 按模型拆分
     expect(screen.getByText('claude-haiku-5-5')).toBeTruthy();
@@ -345,7 +343,6 @@ describe('cost center · CC Switch 三态视图与设置', () => {
     await waitForOverview();
 
     expect(screen.getByText('电脑端未找到 CC Switch 数据库。')).toBeTruthy();
-    expect(screen.getByText('电脑端用量不可用，仅显示手机端账本。')).toBeTruthy();
     // 手机端金额照常展示，没有被锁死或替换成占位 0
     expect(screen.getByText('¥3.50')).toBeTruthy();
     expect(screen.getByText('¥1.50')).toBeTruthy();

@@ -460,8 +460,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   brand: {
-    ...typography.title2,
+    fontSize: 22,
     fontWeight: '700',
+    lineHeight: 28,
   },
   searchCircle: {
     alignItems: 'center',
@@ -507,8 +508,9 @@ const styles = StyleSheet.create({
     width: 20,
   },
   navLabel: {
-    ...typography.body,
+    fontSize: 16,
     fontWeight: '500',
+    lineHeight: 22,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -519,8 +521,9 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   sectionTitle: {
-    ...typography.caption,
+    fontSize: 12.5,
     fontWeight: '600',
+    lineHeight: 17,
     marginBottom: 4,
     paddingHorizontal: spacing.sm,
   },
@@ -537,7 +540,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   emptyHint: {
-    ...typography.caption,
+    fontSize: 12.5,
+    lineHeight: 17,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },

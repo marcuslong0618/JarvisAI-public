@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { radii, spacing, typography } from '@/constants/theme';
+import { FadeSlideIn, ScalePressable } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { JaiExecutionTrace, JaiPlanStep } from '@/services/jai/types';
 
@@ -74,20 +75,21 @@ export function JaiPlanTraceCard({
   const totalDur = formatDuration(trace.totalDurationMs);
 
   return (
-    <View style={styles.container} testID="jai-plan-trace-card">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded((prev) => !prev)}
-        style={[
-          styles.summaryRow,
-          {
-            backgroundColor: theme.colors.bgElevated,
-            borderColor: theme.colors.cardBorder,
-          },
-        ]}
-        testID="jai-trace-toggle"
-      >
+    <FadeSlideIn duration={180} offset={6} style={styles.container}>
+      <View testID="jai-plan-trace-card">
+        <ScalePressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((prev) => !prev)}
+          style={[
+            styles.summaryRow,
+            {
+              backgroundColor: theme.colors.bgElevated,
+              borderColor: theme.colors.cardBorder,
+            },
+          ]}
+          testID="jai-trace-toggle"
+        >
         {isRunning ? (
           <ActivityIndicator color={theme.colors.accent} size="small" />
         ) : (
@@ -116,7 +118,7 @@ export function JaiPlanTraceCard({
         <Text style={[styles.chevron, { color: theme.colors.textSecondary }]}>
           {expanded ? '收起' : '详情'}
         </Text>
-      </Pressable>
+      </ScalePressable>
 
       {expanded && trace.steps.length > 0 ? (
         <View
@@ -253,20 +255,21 @@ export function JaiPlanTraceCard({
               style={[
                 styles.actionBtn,
                 {
-                  backgroundColor: theme.colors.accent,
-                  borderColor: theme.colors.accent,
+                  backgroundColor: theme.colors.primaryFill,
+                  borderColor: theme.colors.primaryFill,
                 },
               ]}
               testID="jai-approval-approve"
             >
-              <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>
+              <Text style={[styles.actionBtnText, { color: theme.colors.primaryFillText }]}>
                 批准执行
               </Text>
             </Pressable>
           </View>
         </View>
       ) : null}
-    </View>
+      </View>
+    </FadeSlideIn>
   );
 }
 

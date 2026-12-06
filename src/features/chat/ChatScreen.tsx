@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -23,16 +24,14 @@ import { CaptureNoticeBar } from '@/components/chat/CaptureNoticeBar';
 import { ChatComposer, type ChatComposerHandle } from '@/components/chat/ChatComposer';
 import { ChatHeader } from '@/components/chat/ChatHeader';
 import { ChatList } from '@/components/chat/ChatList';
-import { ModelReasoningBar } from '@/components/chat/ModelReasoningBar';
 import { ProjectPickerSheet } from '@/components/chat/ProjectPickerSheet';
-import { ProjectScopeBar } from '@/components/chat/ProjectScopeBar';
 import { RemoteProjectSheet } from '@/components/chat/RemoteProjectSheet';
 import { RemoteRunBanner } from '@/components/chat/RemoteRunBanner';
 import { RemoteTranscript } from '@/components/chat/RemoteTranscript';
 import { WelcomeState } from '@/components/chat/WelcomeState';
 import { useProjectDirectory } from '@/hooks/useProjectDirectory';
-import { Banner, LoadingState } from '@/components/ui';
-import { spacing, typography } from '@/constants/theme';
+import { Banner, FadeSlideIn, LoadingState, ScalePressable } from '@/components/ui';
+import { radii, spacing, typography } from '@/constants/theme';
 import { formatCnyAmount } from '@/services/cost/costCenterMath';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { useAuthStore } from '@/stores/authStore';
@@ -55,12 +54,19 @@ import {
 import { getUnifiedMemoryService } from '@/services/memory/memoryRuntime';
 import { cleanupAudioFile, VoiceRecorder } from '@/services/voice/voiceRecorder';
 import { resolveSttTarget, transcribeAudio } from '@/services/voice/sttClient';
-import type { ChatMessage } from '@/types/chat';
+import type { ChatMessage, ReasoningEffort } from '@/types/chat';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { Id } from '@/types/jarvis-contracts';
 import { fuzzySearch } from '@/utils/fuzzySearch';
 
 const EMPTY_MESSAGES: readonly ChatMessage[] = [];
+
+const REASONING_OPTIONS: readonly { label: string; value: ReasoningEffort }[] = [
+  { label: '默认', value: 'default' },
+  { label: '低', value: 'low' },
+  { label: '中', value: 'medium' },
+  { label: '高', value: 'high' },
+];
 
 type ChatScreenProps = {
   /** 从 /chat/:id 进入时没有底部 Tab，需要自行处理 Home Indicator 安全区。 */
@@ -88,10 +94,6 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const selection = useChatStore((state) => state.selection);
   const reasoningEffort = useChatStore((state) => state.reasoningEffort);
   const setReasoningEffort = useChatStore((state) => state.setReasoningEffort);
-  const webSearchMode = useChatStore((state) => state.webSearchMode);
-  const cycleWebSearchMode = useChatStore(
-    (state) => state.cycleWebSearchMode,
-  );
   const pinnedConversationIds = useChatStore(
     (state) => state.pinnedConversationIds,
   );
@@ -136,7 +138,6 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const exitRemote = useRemoteSessionStore((state) => state.exit);
   const clearRemoteError = useRemoteSessionStore((state) => state.clearError);
   const desktopDeviceName = useDesktopLinkStore((state) => state.deviceName);
-  const desktopPaired = useDesktopLinkStore((state) => state.paired);
   const hydrateDesktopLink = useDesktopLinkStore((state) => state.hydrate);
   const remoteMode = remoteProject !== null;
   /** 输入框的停止按钮只在该轮真的在跑时出现；发送中也算忙（不能连发）。 */
@@ -163,7 +164,38 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const [conversationQuery, setConversationQuery] = useState('');
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [remotePickerOpen, setRemotePickerOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(drawerProgress, {
+      toValue: drawerOpen ? 1 : 0,
+      tension: 68,
+      friction: 12,
+      useNativeDriver: true,
+    }).start();
+  }, [drawerOpen, drawerProgress]);
+
+  const mainContentShiftStyle = useMemo(
+    () => ({
+      transform: [
+        {
+          translateX: drawerProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 28],
+          }),
+        },
+        {
+          scale: drawerProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [1, 0.96],
+          }),
+        },
+      ],
+    }),
+    [drawerProgress],
+  );
 
   const speakingMessageId = useVoiceStore((state) => state.speakingMessageId);
   const speakMessage = useVoiceStore((state) => state.speakMessage);
@@ -568,64 +600,36 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
       edges={['top', 'left', 'right']}
       style={[styles.safe, { backgroundColor: theme.colors.bg }]}
     >
-      <ChatHeader
-        isGenerating={isGenerating}
-        onBack={standalone ? handleBack : undefined}
-        onNewConversation={() => {
-          if (!isHydrated) {
-            return;
-          }
-          createConversation();
-          setDraft('');
-        }}
-        onOpenConversationPicker={() => {
-          if (!isHydrated) {
-            return;
-          }
-          if (remoteMode || desktopPaired) {
-            setRemotePickerOpen(true);
-            return;
-          }
-          setConversationPickerOpen(true);
-        }}
-        onOpenConversations={() => {
-          if (isHydrated) {
-            router.push('/conversations');
-          }
-        }}
-        onOpenDrawer={standalone ? undefined : () => setDrawerOpen(true)}
-        onOpenVoiceMode={remoteMode ? undefined : () => setVoiceModeOpen(true)}
-        title={currentConversation?.title ?? '新对话'}
-      />
-
-      {/*
-        V2-UNIFIED：同一个胶囊承担两个模式。远程模式必须一眼可辨 —— 同样一个输入框，
-        本地是问模型，远程是让电脑上的 Agent 真的改文件。
-      */}
-      <View style={styles.scopeRow}>
-        <ProjectScopeBar
-          mode={remoteMode ? 'remote' : 'local'}
-          paired={desktopPaired}
-          projectId={remoteMode ? remoteProject?.project_id ?? null : currentConversation?.projectId ?? null}
-          projectName={remoteMode ? remoteProject?.name ?? null : currentConversation?.projectName ?? null}
+      <Animated.View style={[styles.flex, mainContentShiftStyle]}>
+        <ChatHeader
+          isGenerating={isGenerating}
+          modelName={selection?.modelName ?? null}
+          onBack={standalone ? handleBack : undefined}
           onExitRemote={remoteMode ? handleExitRemote : undefined}
-          onOpenPicker={() => {
+          onNewConversation={() => {
             if (!isHydrated) {
               return;
             }
-            if (remoteMode || desktopPaired) {
-              // 已配对时默认给「远程项目」：这是用户装了电脑端之后真正想要的那件事。
+            createConversation();
+            setDraft('');
+          }}
+          onOpenDrawer={standalone ? undefined : () => setDrawerOpen(true)}
+          onOpenModelMenu={() => {
+            if (!isHydrated) {
+              return;
+            }
+            if (remoteMode) {
               setRemotePickerOpen(true);
               return;
             }
-            setProjectPickerOpen(true);
-            // P2-10：项目目录改为打开选择面板时按需拉取，挂载不再请求。
-            void projectDirectory.reload();
+            setModelMenuOpen(true);
           }}
+          reasoningEffort={reasoningEffort}
+          remoteMode={remoteMode}
+          remoteProjectName={remoteProject?.name ?? null}
         />
-      </View>
 
-      <KeyboardAvoidingView
+        <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}
         style={styles.flex}
@@ -768,21 +772,6 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
           />
         ) : null}
 
-        {/*
-          远程模式里模型与思考强度不适用：跑的是电脑端的 CLI，模型由那一边的
-          adapter 决定。把本地模型选择器留着，用户会以为选了就能生效。
-        */}
-        {isHydrated && !remoteMode ? (
-          <ModelReasoningBar
-            modelName={selection?.modelName ?? null}
-            onChangeReasoningEffort={setReasoningEffort}
-            onCycleWebSearchMode={cycleWebSearchMode}
-            onOpenModelPicker={openModelPicker}
-            reasoningEffort={reasoningEffort}
-            webSearchMode={webSearchMode}
-          />
-        ) : null}
-
         {isHydrated ? (
           <ChatComposer
             attachments={remoteMode ? [] : pendingAttachments}
@@ -792,6 +781,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             isTranscribingVoice={isTranscribingQuickVoice}
             onChangeText={setDraft}
             onOpenAttachmentMenu={remoteMode ? undefined : handleOpenAttachmentMenu}
+            onOpenVoiceMode={remoteMode ? undefined : () => setVoiceModeOpen(true)}
             onPreviewAttachment={setPreviewImageUri}
             onRemoveAttachment={(id) =>
               setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
@@ -806,6 +796,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
           />
         ) : null}
       </KeyboardAvoidingView>
+      </Animated.View>
 
       <ImagePreviewModal
         onClose={() => setPreviewImageUri(null)}
@@ -986,6 +977,106 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         />
       ) : null}
 
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setModelMenuOpen(false)}
+        transparent
+        visible={modelMenuOpen}
+      >
+        <Pressable
+          onPress={() => setModelMenuOpen(false)}
+          style={[styles.modelMenuBackdrop, { backgroundColor: theme.colors.overlay }]}
+        >
+          <FadeSlideIn duration={180} offset={16} style={styles.modelMenuSheetWrap}>
+            <Pressable
+              onPress={() => {}}
+              style={[
+                styles.modelMenuSheet,
+                {
+                  backgroundColor: theme.colors.bgElevated,
+                  borderColor: theme.colors.cardBorder,
+                },
+              ]}
+              testID="model-menu-sheet"
+            >
+              <Text style={[styles.modelMenuSectionLabel, { color: theme.colors.textSecondary }]}>
+                当前模型
+              </Text>
+              <ScalePressable
+                accessibilityLabel="去选择或切换模型"
+                accessibilityRole="button"
+                onPress={() => {
+                  setModelMenuOpen(false);
+                  openModelPicker();
+                }}
+                style={[
+                  styles.modelMenuSelectRow,
+                  {
+                    backgroundColor: theme.colors.controlBg,
+                    borderColor: theme.colors.cardBorder,
+                  },
+                ]}
+                testID="model-menu-open-picker"
+              >
+                <Text numberOfLines={1} style={[styles.modelMenuValue, { color: theme.colors.text }]}>
+                  {selection?.modelName ?? '未选择模型（点击配置）'}
+                </Text>
+                <Text style={[styles.modelMenuAction, { color: theme.colors.textSecondary }]}>
+                  切换 ›
+                </Text>
+              </ScalePressable>
+
+              <Text
+                style={[
+                  styles.modelMenuSectionLabel,
+                  { color: theme.colors.textSecondary, marginTop: spacing.md },
+                ]}
+              >
+                思考档位
+              </Text>
+              <View style={styles.effortRow}>
+                {REASONING_OPTIONS.map((option) => {
+                  const active = reasoningEffort === option.value;
+                  return (
+                    <ScalePressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      key={option.value}
+                      onPress={() => setReasoningEffort(option.value)}
+                      style={[
+                        styles.effortPill,
+                        {
+                          backgroundColor: active
+                            ? theme.colors.primaryFill
+                            : theme.colors.controlBg,
+                          borderColor: active
+                            ? theme.colors.primaryFill
+                            : theme.colors.cardBorder,
+                        },
+                      ]}
+                      testID={`reasoning-option-${option.value}`}
+                    >
+                      <Text
+                        style={[
+                          styles.effortPillText,
+                          {
+                            color: active
+                              ? theme.colors.primaryFillText
+                              : theme.colors.text,
+                          },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </ScalePressable>
+                  );
+                })}
+              </View>
+            </Pressable>
+          </FadeSlideIn>
+        </Pressable>
+      </Modal>
+
       <AppDrawer
         conversations={conversations}
         currentConversationId={currentConversationId}
@@ -998,6 +1089,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         onSelectConversation={selectConversation}
         onTogglePin={togglePinConversation}
         pinnedIds={pinnedConversationIds}
+        progress={drawerProgress}
         userInitial={userInitial}
         visible={drawerOpen}
       />
@@ -1123,5 +1215,58 @@ const styles = StyleSheet.create({
     ...typography.body,
     padding: spacing.xl,
     textAlign: 'center',
+  },
+  modelMenuBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modelMenuSheetWrap: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xl,
+  },
+  modelMenuSheet: {
+    borderRadius: radii.large,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.lg,
+  },
+  modelMenuSectionLabel: {
+    ...typography.caption,
+    fontWeight: '600',
+    marginBottom: spacing.xs,
+  },
+  modelMenuSelectRow: {
+    alignItems: 'center',
+    borderRadius: radii.medium,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+  },
+  modelMenuValue: {
+    ...typography.subheadline,
+    flex: 1,
+    fontWeight: '600',
+  },
+  modelMenuAction: {
+    ...typography.footnote,
+    marginLeft: spacing.sm,
+  },
+  effortRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  effortPill: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    minWidth: 52,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  effortPillText: {
+    ...typography.footnote,
+    fontWeight: '600',
   },
 });

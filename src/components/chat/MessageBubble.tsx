@@ -1,5 +1,6 @@
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '@/constants/theme';
+import { FadeSlideIn } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatMessage } from '@/types/chat';
 import type { ToolCallTrace } from '@/types/tools';
@@ -78,7 +79,9 @@ export function MessageBubble({
   const docAttachments = attachments.filter((a) => a.kind === 'document');
 
   return (
-    <View
+    <FadeSlideIn
+      duration={180}
+      offset={6}
       style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}
     >
       {!isUser && jaiTrace !== undefined && jaiTrace.intent !== 'direct_chat' ? (
@@ -318,7 +321,7 @@ export function MessageBubble({
           </Text>
         </Pressable>
       </View>
-    </View>
+    </FadeSlideIn>
   );
 }
 

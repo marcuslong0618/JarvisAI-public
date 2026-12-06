@@ -15,9 +15,15 @@ describe('theme', () => {
     useSettingsStore.getState().reset();
   });
 
-  it('defines light and dark color schemes', () => {
+  it('defines light and dark monochrome color schemes', () => {
     expect(lightTheme.colorScheme).toBe('light');
     expect(darkTheme.colorScheme).toBe('dark');
+    expect(lightTheme.colors.bg).toBe('#FFFFFF');
+    expect(darkTheme.colors.bg).toBe('#000000');
+    expect(lightTheme.colors.primaryFill).toBe('#000000');
+    expect(lightTheme.colors.primaryFillText).toBe('#FFFFFF');
+    expect(darkTheme.colors.primaryFill).toBe('#FFFFFF');
+    expect(darkTheme.colors.primaryFillText).toBe('#000000');
     expect(lightTheme.colors.bg).not.toBe(darkTheme.colors.bg);
   });
 

@@ -6,7 +6,6 @@ import {
   useState,
 } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -15,12 +14,13 @@ import {
 } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { AttachmentBar } from '@/components/AttachmentBar';
-import { radii, spacing, typography } from '@/constants/theme';
+import { ScalePressable } from '@/components/ui';
+import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatAttachment } from '@/services/multimodal/types';
 
 const MIN_INPUT_HEIGHT = 40;
-const MAX_INPUT_HEIGHT = 160;
+const MAX_INPUT_HEIGHT = 140;
 const MAX_MESSAGE_LENGTH = 8000;
 
 export type ChatComposerHandle = {
@@ -39,6 +39,7 @@ type ChatComposerProps = {
   onPreviewAttachment?: (uri: string) => void;
   onOpenAttachmentMenu?: () => void;
   onVoiceToggle?: () => void;
+  onOpenVoiceMode?: () => void;
   isRecordingVoice?: boolean;
   isTranscribingVoice?: boolean;
 };
@@ -57,6 +58,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       onPreviewAttachment,
       onOpenAttachmentMenu,
       onVoiceToggle,
+      onOpenVoiceMode,
       isRecordingVoice = false,
       isTranscribingVoice = false,
     },
@@ -88,8 +90,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         style={[
           styles.container,
           {
-            backgroundColor: theme.colors.bgElevated,
-            borderTopColor: theme.colors.separator,
+            backgroundColor: theme.colors.bg,
             paddingBottom: spacing.sm + bottomInset,
           },
         ]}
@@ -105,20 +106,16 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             {
               backgroundColor: theme.colors.controlBg,
               borderColor: theme.colors.cardBorder,
-              borderWidth: StyleSheet.hairlineWidth,
               paddingLeft: onOpenAttachmentMenu ? spacing.xs : spacing.lg,
             },
           ]}
         >
           {onOpenAttachmentMenu ? (
-            <Pressable
+            <ScalePressable
               accessibilityLabel="添加图片或文档"
               accessibilityRole="button"
               onPress={onOpenAttachmentMenu}
-              style={({ pressed }) => [
-                styles.attachButton,
-                pressed && styles.pressed,
-              ]}
+              style={styles.attachButton}
               testID="composer-attach-button"
             >
               <SymbolView
@@ -136,8 +133,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 size={20}
                 tintColor={theme.colors.textSecondary}
               />
-            </Pressable>
+            </ScalePressable>
           ) : null}
+
           <TextInput
             accessibilityLabel="消息输入框"
             autoCapitalize="sentences"
@@ -155,7 +153,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               );
               setInputHeight(nextHeight);
             }}
-            placeholder="发消息给 Jarvis…"
+            placeholder="询问 Jarvis..."
             placeholderTextColor={theme.colors.textTertiary}
             ref={inputRef}
             spellCheck
@@ -163,39 +161,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               styles.input,
               { color: theme.colors.text, height: inputHeight },
             ]}
-            textAlignVertical="top"
+            textAlignVertical="center"
             value={value}
           />
 
-          {isGenerating ? (
-            <Pressable
-              accessibilityLabel="停止生成"
-              accessibilityRole="button"
-              onPress={onStop}
-              style={({ pressed }) => [
-                styles.actionButton,
-                { backgroundColor: theme.colors.danger },
-                pressed && styles.pressed,
-              ]}
-            >
-              <SymbolView
-                fallback={
-                  <Text
-                    style={[
-                      styles.fallbackIcon,
-                      { color: theme.colors.userBubbleText },
-                    ]}
-                  >
-                    ■
-                  </Text>
-                }
-                name="stop.fill"
-                size={19}
-                tintColor={theme.colors.userBubbleText}
-              />
-            </Pressable>
-          ) : !canSend && onVoiceToggle ? (
-            <Pressable
+          {!isGenerating && onVoiceToggle ? (
+            <ScalePressable
               accessibilityLabel={
                 isRecordingVoice
                   ? '停止录音并转文字'
@@ -206,14 +177,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               accessibilityRole="button"
               disabled={isTranscribingVoice}
               onPress={onVoiceToggle}
-              style={({ pressed }) => [
-                styles.actionButton,
-                {
-                  backgroundColor: isRecordingVoice
-                    ? theme.colors.danger
-                    : theme.colors.controlBg,
-                },
-                pressed && styles.pressed,
+              style={[
+                styles.micButton,
+                isRecordingVoice && { backgroundColor: theme.colors.danger },
               ]}
               testID="composer-voice-button"
             >
@@ -232,26 +198,23 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                     {isRecordingVoice ? '■' : isTranscribingVoice ? '…' : '🎙'}
                   </Text>
                 }
-                name={isRecordingVoice ? 'stop.fill' : 'mic.fill'}
-                size={20}
-                tintColor={isRecordingVoice ? '#FFFFFF' : theme.colors.textSecondary}
+                name={isRecordingVoice ? 'stop.fill' : 'mic'}
+                size={19}
+                tintColor={
+                  isRecordingVoice ? '#FFFFFF' : theme.colors.textSecondary
+                }
               />
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityLabel="发送消息"
+            </ScalePressable>
+          ) : null}
+
+          {isGenerating ? (
+            <ScalePressable
+              accessibilityLabel="停止生成"
               accessibilityRole="button"
-              accessibilityState={{ disabled: !canSend }}
-              disabled={!canSend}
-              onPress={onSend}
-              style={({ pressed }) => [
+              onPress={onStop}
+              style={[
                 styles.actionButton,
-                {
-                  backgroundColor: canSend
-                    ? theme.colors.primaryFill
-                    : theme.colors.controlBg,
-                },
-                pressed && canSend && styles.pressed,
+                { backgroundColor: theme.colors.primaryFill },
               ]}
             >
               <SymbolView
@@ -259,25 +222,98 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                   <Text
                     style={[
                       styles.fallbackIcon,
-                      {
-                        color: canSend
-                          ? theme.colors.primaryFillText
-                          : theme.colors.textTertiary,
-                      },
+                      { color: theme.colors.primaryFillText },
+                    ]}
+                  >
+                    ■
+                  </Text>
+                }
+                name="stop.fill"
+                size={17}
+                tintColor={theme.colors.primaryFillText}
+              />
+            </ScalePressable>
+          ) : canSend ? (
+            <ScalePressable
+              accessibilityLabel="发送消息"
+              accessibilityRole="button"
+              onPress={onSend}
+              style={[
+                styles.actionButton,
+                { backgroundColor: theme.colors.primaryFill },
+              ]}
+            >
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.fallbackIcon,
+                      { color: theme.colors.primaryFillText },
                     ]}
                   >
                     ↑
                   </Text>
                 }
                 name="arrow.up"
-                size={20}
-                tintColor={
-                  canSend
-                    ? theme.colors.primaryFillText
-                    : theme.colors.textTertiary
-                }
+                size={18}
+                tintColor={theme.colors.primaryFillText}
               />
-            </Pressable>
+            </ScalePressable>
+          ) : onOpenVoiceMode ? (
+            <ScalePressable
+              accessibilityLabel="打开连续语音模式"
+              accessibilityRole="button"
+              onPress={onOpenVoiceMode}
+              style={[
+                styles.actionButton,
+                { backgroundColor: theme.colors.primaryFill },
+              ]}
+              testID="composer-voice-mode-button"
+            >
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.fallbackIcon,
+                      { color: theme.colors.primaryFillText },
+                    ]}
+                  >
+                    〰
+                  </Text>
+                }
+                name="waveform"
+                size={18}
+                tintColor={theme.colors.primaryFillText}
+              />
+            </ScalePressable>
+          ) : (
+            <ScalePressable
+              accessibilityLabel="发送消息"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: true }}
+              disabled
+              onPress={onSend}
+              style={[
+                styles.actionButton,
+                { backgroundColor: theme.colors.bgSecondary },
+              ]}
+            >
+              <SymbolView
+                fallback={
+                  <Text
+                    style={[
+                      styles.fallbackIcon,
+                      { color: theme.colors.textTertiary },
+                    ]}
+                  >
+                    ↑
+                  </Text>
+                }
+                name="arrow.up"
+                size={18}
+                tintColor={theme.colors.textTertiary}
+              />
+            </ScalePressable>
           )}
         </View>
 
@@ -303,49 +339,51 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
 
 const styles = StyleSheet.create({
   container: {
-    borderTopWidth: StyleSheet.hairlineWidth,
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
   },
   inputShell: {
     alignItems: 'flex-end',
-    borderRadius: radii.card,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.xs,
     paddingLeft: spacing.lg,
-    paddingRight: spacing.xs,
-    paddingVertical: spacing.xs,
+    paddingRight: 5,
+    paddingVertical: 5,
   },
   input: {
     ...typography.body,
     flex: 1,
-    paddingBottom: spacing.sm,
-    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+    paddingTop: spacing.xs,
   },
   attachButton: {
     alignItems: 'center',
-    borderRadius: 20,
-    height: 40,
+    borderRadius: 19,
+    height: 38,
     justifyContent: 'center',
-    marginBottom: 2,
-    width: 38,
+    width: 36,
+  },
+  micButton: {
+    alignItems: 'center',
+    borderRadius: 19,
+    height: 38,
+    justifyContent: 'center',
+    width: 36,
   },
   actionButton: {
     alignItems: 'center',
-    borderRadius: 22,
-    height: 44,
+    borderRadius: 19,
+    height: 38,
     justifyContent: 'center',
-    marginBottom: 1,
-    width: 44,
+    width: 38,
   },
   fallbackIcon: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
-    lineHeight: 22,
-  },
-  pressed: {
-    opacity: 0.65,
+    lineHeight: 20,
   },
   counter: {
     ...typography.caption,

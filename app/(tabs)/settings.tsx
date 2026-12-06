@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button, GroupedSection, Row, Screen, SegmentedControl } from '@/components/ui';
@@ -11,13 +21,20 @@ import { useJailbreakStore } from '@/stores/jailbreakStore';
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { useAuthStore } from '@/stores/authStore';
+import { useChatStore } from '@/stores/chatStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useJkgStore } from '@/stores/jkgStore';
 import { usePersonaStore } from '@/stores/personaStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useVoiceStore } from '@/stores/voiceStore';
 import type { SpeechRatePreset } from '@/services/voice/voiceSettings';
+import type { WebSearchMode } from '@/services/jai/types';
 import { getAppInfo } from '@/services/appInfo';
+import {
+  applyOtaUpdate,
+  checkAndDownloadOtaUpdate,
+  getOtaUpdateInfo,
+} from '@/services/updates/otaUpdateService';
 import { WebSearchSettingsModal } from '@/features/settings/WebSearchSettingsModal';
 
 /**
@@ -44,9 +61,18 @@ const SPEECH_RATE_OPTIONS: SegmentedControlOption<SpeechRatePreset>[] = [
 
 const STT_MODEL_OPTIONS = ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe'] as const;
 
+const WEB_SEARCH_MODE_OPTIONS: SegmentedControlOption<WebSearchMode>[] = [
+  { label: '自动', value: 'auto' },
+  { label: '强制', value: 'on' },
+  { label: '关闭', value: 'off' },
+];
+
 export default function SettingsScreen() {
   const theme = useColorTheme();
   const appInfo = getAppInfo();
+  const otaInfo = getOtaUpdateInfo();
+  const [otaChecking, setOtaChecking] = useState(false);
+  const [otaStatusText, setOtaStatusText] = useState<string | null>(null);
 
   const user = useAuthStore((state) => state.user);
   const authStatus = useAuthStore((state) => state.status);
@@ -57,6 +83,8 @@ export default function SettingsScreen() {
   const setThemePreference = useSettingsStore((state) => state.setThemePreference);
   const jaiEnabled = useSettingsStore((state) => state.jaiEnabled);
   const setJaiEnabled = useSettingsStore((state) => state.setJaiEnabled);
+  const webSearchMode = useChatStore((state) => state.webSearchMode);
+  const setWebSearchMode = useChatStore((state) => state.setWebSearchMode);
   const jaiFastModelRef = useSettingsStore((state) => state.jaiFastModelRef);
   const setJaiFastModelRef = useSettingsStore((state) => state.setJaiFastModelRef);
   const jailbreakLevel = useJailbreakStore((state) => state.profile.level);
@@ -99,6 +127,74 @@ export default function SettingsScreen() {
       ? '跟随主力模型'
       : (fastModelOptions.find((item) => item.id === jaiFastModelRef)?.label ??
           jaiFastModelRef);
+
+  const handleCheckOtaUpdate = async () => {
+    if (otaChecking) {
+      return;
+    }
+    setOtaChecking(true);
+    setOtaStatusText('检查中...');
+    try {
+      const result = await checkAndDownloadOtaUpdate();
+      if (result.status === 'ready') {
+        setOtaStatusText('新版本已就绪');
+        Alert.alert('发现新版本', result.message, [
+          { text: '稍后', style: 'cancel' },
+          {
+            text: '立即重启',
+            onPress: () => {
+              void applyOtaUpdate();
+            },
+          },
+        ]);
+        return;
+      }
+
+      if (result.status === 'release-available') {
+        setOtaStatusText(
+          result.latestVersion ? `发现 v${result.latestVersion}` : '发现新版本',
+        );
+        Alert.alert('发现新版本', result.message, [
+          { text: '稍后', style: 'cancel' },
+          {
+            text: '前往下载',
+            onPress: () => {
+              if (result.releaseUrl) {
+                void Linking.openURL(result.releaseUrl);
+              }
+            },
+          },
+        ]);
+        return;
+      }
+
+      if (result.status === 'expo-go') {
+        setOtaStatusText('开发预览模式');
+        Alert.alert('开发预览模式', result.message);
+        return;
+      }
+
+      if (result.status === 'unsupported') {
+        setOtaStatusText('未启用热更新');
+        Alert.alert('提示', result.message);
+        return;
+      }
+
+      if (result.status === 'up-to-date') {
+        setOtaStatusText('已是最新');
+        Alert.alert('检查完成', result.message);
+        return;
+      }
+
+      setOtaStatusText('检查失败');
+      Alert.alert('检查更新失败', result.message);
+    } finally {
+      setOtaChecking(false);
+    }
+  };
+
+  const otaVersionPrefix = otaInfo.appVersion ? `v${otaInfo.appVersion} · ` : '';
+  const otaRowValue = `${otaVersionPrefix}${otaStatusText ?? otaInfo.statusLabel}`;
 
   const sttProviderLabel =
     voiceSettings.sttProviderId === null
@@ -202,6 +298,12 @@ export default function SettingsScreen() {
           value={appInfo.version ?? '未提供'}
         />
         <Row
+          icon={{ name: 'arrow.triangle.2.circlepath', tone: 'teal' }}
+          onPress={() => void handleCheckOtaUpdate()}
+          title="检查应用更新"
+          value={otaRowValue}
+        />
+        <Row
           icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
           title="开源许可"
           onPress={() => router.push('/licenses')}
@@ -266,6 +368,18 @@ export default function SettingsScreen() {
           title="轻量推理模型（省钱路由）"
           value={fastModelLabel}
         />
+        <View style={styles.themeRow} testID="settings-jai-web-search">
+          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
+            自动联网
+          </Text>
+          <View style={{ flex: 1 }}>
+            <SegmentedControl
+              onChange={setWebSearchMode}
+              options={WEB_SEARCH_MODE_OPTIONS}
+              value={webSearchMode}
+            />
+          </View>
+        </View>
       </GroupedSection>
 
       <GroupedSection title="语音交互">

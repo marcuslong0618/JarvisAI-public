@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 import { radii, spacing, typography } from '@/constants/theme';
+import { ScalePressable } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { Conversation } from '@/types/chat';
 import type { Id } from '@/types/jarvis-contracts';
@@ -40,6 +41,7 @@ export interface AppDrawerProps {
   onNewConversation: () => void;
   onNavigate: (target: DrawerNavTarget) => void;
   userInitial: string;
+  progress?: Animated.Value;
 }
 
 const DRAWER_WIDTH = Math.min(310, Math.round(Dimensions.get('window').width * 0.82));
@@ -72,32 +74,50 @@ export function AppDrawer({
   onNewConversation,
   onNavigate,
   userInitial,
+  progress,
 }: AppDrawerProps) {
   const theme = useColorTheme();
   const insets = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const translateX = useRef(new Animated.Value(visible ? 0 : -DRAWER_WIDTH)).current;
-  const backdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const internalTranslateX = useRef(new Animated.Value(visible ? 0 : -DRAWER_WIDTH)).current;
+  const internalBackdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(translateX, {
-        toValue: visible ? 0 : -DRAWER_WIDTH,
-        duration: 210,
-        useNativeDriver: true,
-      }),
-      Animated.timing(backdropOpacity, {
-        toValue: visible ? 1 : 0,
-        duration: 210,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    if (progress === undefined) {
+      Animated.parallel([
+        Animated.spring(internalTranslateX, {
+          toValue: visible ? 0 : -DRAWER_WIDTH,
+          tension: 68,
+          friction: 12,
+          useNativeDriver: true,
+        }),
+        Animated.timing(internalBackdropOpacity, {
+          toValue: visible ? 1 : 0,
+          duration: 210,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
     if (!visible) {
       setSearchOpen(false);
       setQuery('');
     }
-  }, [visible, translateX, backdropOpacity]);
+  }, [visible, progress, internalTranslateX, internalBackdropOpacity]);
+
+  const translateX = progress
+    ? progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-DRAWER_WIDTH, 0],
+      })
+    : internalTranslateX;
+
+  const backdropOpacity = progress
+    ? progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 1],
+      })
+    : internalBackdropOpacity;
 
   const panResponder = useMemo(
     () =>
@@ -106,21 +126,33 @@ export function AppDrawer({
           gesture.dx < -14 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderMove: (_, gesture) => {
           if (gesture.dx < 0) {
-            translateX.setValue(Math.max(-DRAWER_WIDTH, gesture.dx));
+            if (progress) {
+              const ratio = Math.max(0, 1 + gesture.dx / DRAWER_WIDTH);
+              progress.setValue(ratio);
+            } else {
+              internalTranslateX.setValue(Math.max(-DRAWER_WIDTH, gesture.dx));
+            }
           }
         },
         onPanResponderRelease: (_, gesture) => {
           if (gesture.dx < -DRAWER_WIDTH * 0.28 || gesture.vx < -0.45) {
             onClose();
+          } else if (progress) {
+            Animated.spring(progress, {
+              toValue: 1,
+              tension: 68,
+              friction: 12,
+              useNativeDriver: true,
+            }).start();
           } else {
-            Animated.spring(translateX, {
+            Animated.spring(internalTranslateX, {
               toValue: 0,
               useNativeDriver: true,
             }).start();
           }
         },
       }),
-    [onClose, translateX],
+    [onClose, progress, internalTranslateX],
   );
 
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
@@ -347,7 +379,7 @@ export function AppDrawer({
         </ScrollView>
 
         <View style={styles.footer}>
-          <Pressable
+          <ScalePressable
             accessibilityLabel="新建聊天"
             accessibilityRole="button"
             onPress={() => {
@@ -356,14 +388,16 @@ export function AppDrawer({
             }}
             style={[
               styles.newChatPill,
-              { backgroundColor: theme.colors.accent },
+              { backgroundColor: theme.colors.primaryFill },
             ]}
             testID="drawer-new-chat"
           >
-            <Text style={styles.newChatPillText}>✎ 聊天</Text>
-          </Pressable>
+            <Text style={[styles.newChatPillText, { color: theme.colors.primaryFillText }]}>
+              ✎ 聊天
+            </Text>
+          </ScalePressable>
 
-          <Pressable
+          <ScalePressable
             accessibilityLabel="打开设置"
             accessibilityRole="button"
             onPress={() => {
@@ -382,7 +416,7 @@ export function AppDrawer({
             <Text style={[styles.avatarInitial, { color: theme.colors.text }]}>
               {userInitial}
             </Text>
-          </Pressable>
+          </ScalePressable>
         </View>
       </Animated.View>
     </View>

@@ -129,7 +129,7 @@ function renderChat() {
 }
 
 describe('聊天页快捷切换（T1.7）', () => {
-  it('点击标题打开会话菜单，可搜索并新建会话', async () => {
+  it('打开左侧抽屉可搜索并新建会话', async () => {
     const firstId = useChatStore.getState().createConversation();
     await waitFor(() => {
       expect(useChatStore.getState().conversations).toHaveLength(1);
@@ -137,41 +137,40 @@ describe('聊天页快捷切换（T1.7）', () => {
     useChatStore.setState({ currentConversationId: firstId });
 
     const view = await renderChat();
-    await fireEvent.press(view.getByLabelText('切换会话'));
+    await fireEvent.press(view.getByTestId('chat-header-menu'));
     await waitFor(() => {
-      expect(view.getByText('切换会话')).toBeTruthy();
+      expect(view.getByTestId('app-drawer')).toBeTruthy();
     });
-    expect(view.getByText(/新建会话/)).toBeTruthy();
 
-    await fireEvent.press(view.getByText(/新建会话/));
+    await fireEvent.press(view.getByTestId('drawer-search-button'));
+    await waitFor(() => expect(view.getByTestId('drawer-search-input')).toBeTruthy());
+    await fireEvent.changeText(view.getByTestId('drawer-search-input'), '不存在的会话');
     await waitFor(() => {
-      expect(view.queryByText(/新建会话/)).toBeNull();
+      expect(view.getByText('没有匹配的会话')).toBeTruthy();
+    });
+
+    await fireEvent.press(view.getByTestId('drawer-new-chat'));
+    await waitFor(() => {
+      expect(view.queryByTestId('app-drawer')).toBeNull();
     });
     expect(useChatStore.getState().currentConversationId).not.toBeNull();
   });
 
-  it('会话菜单支持按标题/内容模糊搜索', async () => {
-    const conversationA = useChatStore.getState().createConversation();
-    await waitFor(() => expect(conversationA.length).toBeGreaterThan(0));
-
+  it('点击顶部模型胶囊可切换思考档位并进入 ModelPickerScreen', async () => {
     const view = await renderChat();
-    await fireEvent.press(view.getByLabelText('切换会话'));
-    await waitFor(() => expect(view.getByLabelText('搜索历史会话')).toBeTruthy());
-
-    await fireEvent.changeText(view.getByLabelText('搜索历史会话'), '不存在的会话');
-    await waitFor(() => {
-      expect(view.getByText('没有匹配的会话')).toBeTruthy();
-    });
-  });
-
-  it('点击模型胶囊打开既有模型选择页（ModelPickerScreen）', async () => {
-    const view = await renderChat();
-    // 假引擎的 preflight 返回固定 selection，只验证胶囊接线。
     await waitFor(() => {
       expect(useChatStore.getState().selection).not.toBeNull();
     });
 
-    await fireEvent.press(view.getByLabelText('切换模型'));
+    await fireEvent.press(view.getByTestId('chat-header-model-pill'));
+    await waitFor(() => {
+      expect(view.getByTestId('model-menu-sheet')).toBeTruthy();
+    });
+
+    await fireEvent.press(view.getByTestId('reasoning-option-high'));
+    expect(useChatStore.getState().reasoningEffort).toBe('high');
+
+    await fireEvent.press(view.getByTestId('model-menu-open-picker'));
     expect(routerMock.push).toHaveBeenCalledWith('/model-picker');
   });
 });

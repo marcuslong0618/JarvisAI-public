@@ -8,7 +8,7 @@
 
 [![Stars](https://img.shields.io/github/stars/marcuslong0618/JarvisAI-public?style=flat-square&logo=github&label=Stars)](https://github.com/marcuslong0618/JarvisAI-public/stargazers)
 [![Models](https://img.shields.io/badge/Models-GPT--6.2_Astra_%7C_Claude_Haiku_5.5_%7C_Claude_Sonnet_5.5_%7C_Qwen4--Max_%7C_DeepSeek_V4.1_Flash-8A2BE2?style=flat-square)](#更新记录)
-[![Version](https://img.shields.io/badge/Version-2.1.1-blue?style=flat-square)](#更新记录)
+[![Version](https://img.shields.io/badge/Version-2.2.0-blue?style=flat-square)](#更新记录)
 
 [![iOS](https://img.shields.io/badge/iOS-Expo_Go-000000?style=flat-square&logo=apple&logoColor=white)](#快速开始)
 [![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&logo=react&logoColor=black)](#快速开始)
@@ -55,6 +55,7 @@
 | 2026-12-04 | **2.1.0**：手机端 + 桌面端统一单仓（`desktop/` 并入主仓）、双模 JME 与双向增量同步、桌面内置 JME + CC Switch 只读成本管控 + 电脑端模型统一管理同步、Expo Go 单开关局域网发现配对、首页「远程项目」原生 Agent 历史对话与续聊、macOS Tauri 2 原生 `.app` 一键构建 |
 | 2026-12-05 | **2.1.1**：合入 Windows Tauri 2 原生打包脚本（`desktop/win/build-win-app.ps1`）与 Rust 27 项单测全绿、关闭安全与卫生遗留项（`WT-1` / `WT-2` / `PB-7`）、移除废弃 V1 独立目录（`jme/`、`pc-bridge/`）与孤立占位页、全仓测试门禁 0 failed |
 | 2026-12-05 | **JAI-01 / 02（`feat/jai-01-core`）**：上线 **Jarvis Agent Intelligence 智能中枢**（三类意图分流、快慢模型省钱路由、硬编码 `L0-L3` 审批闸门、`MAX_STEPS=5` / `MAX_RETRIES=2` 有界自纠）、沉浸聊天与左侧滑出抽屉（会话置顶/搜索/头像进设置）、默认 `auto` 自主联网与 `web_search → web_fetch` 自动两步深读、8 种原生 Generative UI 可视化卡片 + Markdown 表格渲染，以及免 Key `market_quote` / `weather_forecast` / `smart_calc` 工具套件 |
+| 2026-12-06 | **2.2.0**：正式发布 `v2.2.0`（修复审计 A/B/C 发现项并统一版本号）；新增手动触发的 0 元 iOS 未签名云打包工作流（`.github/workflows/build-ios-unsigned.yml`，`macos-latest` 零密钥产出 `.ipa`）；新增爱发电赞助入口（`.github/FUNDING.yml`）并更新 `JarvisAI v2.2` 宣传封面 |
 
 ---
 
@@ -170,7 +171,7 @@ deliverables/         阶段交付与独立审计报告
 | **智能能力与执行层** | JAI（智能中枢）、JAR（统一安全执行与审批运行时，衔接桌面 Agent 桥接）、JCP、JPA、JMM、JVA |
 | **记忆基础设施层** | JME（双模统一接口 + 双向增量同步）、JMR（隐私/权限/治理）、JKG（派生知识图谱）、MCE（跨会话长期上下文） |
 
-### 默认开发顺序与当前进度（2026-12-05）
+### 默认开发顺序与当前进度（2026-12-06）
 
 | # | 项目 | 定位 | 优先级 | 当前状态 |
 |---|---|---|---|---|
@@ -193,7 +194,7 @@ deliverables/         阶段交付与独立审计报告
 
 ### 阶段重点
 
-- **已完成基线（1–7 & 9，至 `v2.1.1` + `JAI-01`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与首页「远程项目」原生 Agent 续聊全部跑通；主线已同步落地 `JAI-01` 智能中枢、沉浸抽屉导航、8 种原生声明式可视化、三态自主联网与免 Key 实时工具套件，历史安全债清零。
+- **已完成基线（1–7 & 9，至 `v2.2.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与首页「远程项目」原生 Agent 续聊全部跑通；主线已同步落地 `JAI-01` 智能中枢、沉浸抽屉导航、8 种原生声明式可视化、三态自主联网与免 Key 实时工具套件，历史安全债清零，并已提供手动触发的 0 元 iOS 未签名 `.ipa` 云打包工作流。
 - **下一阶段（8：`LINUX-HUB-01`）**：提供可选的 Linux Docker 独立部署与反向长连接中继，解决电脑关机或外出切 5G 时的跨网漫游与多设备（公司 Windows + 家里 Mac）统一调度。
 - **远期智能与行动阶段（10–14）**：承接 `JAI-01` 已落地的 `L0–L3` 分级闸门，演进 JAR 统一安全执行运行时（幂等与审计）、JCP 派生认知画像、JPA 授权主动智能、JMM 多模态记忆与 JVA 实时语音交互。
 

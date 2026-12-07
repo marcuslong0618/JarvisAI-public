@@ -48,6 +48,18 @@ DEFAULT_TEMPLATES: List[Dict[str, Any]] = [
         "last_run_date": None,
         "last_status": None,
     },
+    {
+        "id": "memory_llm_organize",
+        "name": "定时大模型记忆整理",
+        "kind": "memory_organize",
+        "description": "每 2 小时及设备连接时自动调用大模型去重、合并碎片与纠偏分类",
+        "interval_minutes": 120,
+        "time_hhmm": "00:00",
+        "enabled": True,
+        "last_run_at": None,
+        "last_run_date": None,
+        "last_status": None,
+    },
 ]
 
 
@@ -208,6 +220,12 @@ class SchedulerService:
                 detail = self._execute_briefing()
             elif kind == "jme_backup":
                 detail = self._execute_jme_backup()
+            elif kind == "memory_organize":
+                organizer = getattr(self.desktop, "memory_organizer", None)
+                if organizer is None:
+                    detail = {"status": "skipped", "summary": "记忆整理服务未启用"}
+                else:
+                    detail = organizer.organize_all(reason="schedule_2h")
             else:
                 raise BadRequest("invalid_request", f"不支持的任务类型: {kind}")
             status = "completed"
@@ -393,10 +411,28 @@ class SchedulerService:
     def tick(self, *, now_hhmm: Optional[str] = None, today: Optional[str] = None) -> List[Dict[str, Any]]:
         hhmm = now_hhmm or _local_hhmm()
         date_str = today or _local_today()
+        now_dt = datetime.now(timezone.utc)
         due_ids: List[str] = []
         with self._lock:
             for sched in self._schedules:
                 if not sched.get("enabled"):
+                    continue
+                interval_min = sched.get("interval_minutes")
+                if interval_min is not None:
+                    try:
+                        interval_sec = max(60.0, float(interval_min) * 60.0)
+                    except (TypeError, ValueError):
+                        interval_sec = 7200.0
+                    last_raw = sched.get("last_run_at")
+                    if not last_raw:
+                        due_ids.append(str(sched["id"]))
+                    else:
+                        try:
+                            last_dt = datetime.fromisoformat(str(last_raw).replace("Z", "+00:00"))
+                            if (now_dt - last_dt).total_seconds() >= interval_sec:
+                                due_ids.append(str(sched["id"]))
+                        except ValueError:
+                            due_ids.append(str(sched["id"]))
                     continue
                 if sched.get("last_run_date") == date_str:
                     continue

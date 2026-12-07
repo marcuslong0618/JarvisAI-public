@@ -479,6 +479,38 @@ def extract_document_text(name: str, raw_content: str, is_base64: bool = False) 
     return text or "[空文档]"
 
 
+_WEATHER_FILLER_RE = re.compile(
+    r"(?:帮我|请|给我|能不能|可以|麻烦|看看|看一下|查一下|查查|查下|查|看下|问一下|知道"
+    r"|我在|我住在|我目前在|城市是|所在地是|位置在|位置是|今天|明天|后天|大后天|本周|这周|周末"
+    r"|现在|目前|当前|最近|的|天气|气温|温度|下雨|降水量|情况|怎么样|如何|预报|查询"
+    r"|吗|呢|啊|吧|呀|[？?，,。.\s])+"
+)
+_WEATHER_NON_CITY_HINTS = ("记忆", "内存", "算了", "不用", "不要", "取消", "为什么", "怎么", "不能")
+
+
+def extract_weather_city(message: str) -> str:
+    """Extract a city name from a weather query or short location reply, or '' if none."""
+    cleaned = _WEATHER_FILLER_RE.sub("", str(message or "").strip()).strip()
+    if not cleaned or any(k in cleaned for k in _WEATHER_NON_CITY_HINTS):
+        return ""
+    return cleaned[:40]
+
+
+def detect_weather_followup_city(prior_messages: List[Dict[str, Any]], current_message: str) -> str:
+    """If the prior assistant turn asked for a city/weather and current_message supplies one, return it."""
+    text = str(current_message or "").strip()
+    if not text or len(text) > 24 or any(ch in text for ch in ("?", "？")):
+        return ""
+    last_assistant = ""
+    for msg in reversed(prior_messages[-4:]):
+        if msg.get("role") == "assistant" and msg.get("content"):
+            last_assistant = str(msg["content"])
+            break
+    if not last_assistant or not any(k in last_assistant for k in ("城市", "天气")):
+        return ""
+    return extract_weather_city(text)
+
+
 # --------------------------------------------------------------------------- intent & engine
 def classify_intent_heuristic(message: str, *, web_mode: str = "auto", has_attachments: bool = False) -> str:
     """Deterministic fallback intent classifier aligned with JAI-01 routes."""
@@ -673,6 +705,14 @@ class JaiChatEngine:
             mtype = str(args.get("memory_type") or "EPISODIC").upper()
             if mtype not in ("PROFILE", "SEMANTIC", "EPISODIC", "PROJECT", "WORKING", "REFLECTION"):
                 mtype = "EPISODIC"
+            organizer = getattr(self.desktop, "memory_organizer", None)
+            if organizer is not None:
+                return await organizer.organize_incoming(
+                    content=sanitized,
+                    memory_type=mtype,
+                    summary=redact_text(str(args.get("summary") or "")) or None,
+                    importance=float(args.get("importance") or 6.0),
+                )
             created = self.desktop.jme_store.create(
                 {
                     "memory_type": mtype,
@@ -738,14 +778,24 @@ class JaiChatEngine:
         raise BadRequest("unknown_tool", f"未实现工具: {name}")
 
     async def _fetch_weather(self, city: str) -> Dict[str, Any]:
+        city = str(city or "").strip()
+        if not city:
+            return {"available": False, "city": "", "reason": "未指定城市"}
+        candidates = [city]
+        if len(city) > 2 and city[-1] in ("市", "县", "区"):
+            candidates.append(city[:-1])
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
-                geo = await client.get(
-                    "https://geocoding-api.open-meteo.com/v1/search",
-                    params={"name": city, "count": 1, "language": "zh", "format": "json"},
-                )
-                geo.raise_for_status()
-                results = (geo.json() or {}).get("results") or []
+                results: List[Dict[str, Any]] = []
+                for query_city in candidates:
+                    geo = await client.get(
+                        "https://geocoding-api.open-meteo.com/v1/search",
+                        params={"name": query_city, "count": 1, "language": "zh", "format": "json"},
+                    )
+                    geo.raise_for_status()
+                    results = (geo.json() or {}).get("results") or []
+                    if results:
+                        break
                 if not results:
                     return {"available": False, "city": city, "reason": "未找到该城市"}
                 loc = results[0]
@@ -941,8 +991,13 @@ class JaiChatEngine:
                 else main_model
             )
 
+            prior_messages = (session.get("messages") or [])[:-1]
+            followup_city = detect_weather_followup_city(prior_messages, clean_msg)
+
             route = classify_intent_heuristic(clean_msg, web_mode=eff_web, has_attachments=bool(doc_texts or image_urls))
-            if fast_model and route == "direct_chat" and len(clean_msg) > 24:
+            if followup_city:
+                route = "plan_and_act"
+            elif fast_model and route == "direct_chat" and len(clean_msg) > 24:
                 try:
                     route_raw = await self.llm_caller(
                         fast_model,
@@ -990,7 +1045,7 @@ class JaiChatEngine:
                     yield ("step", {"run_id": run_id, "step": st_w})
 
             elif route == "plan_and_act":
-                planned_calls = self._plan_tool_calls(clean_msg, eff_web)
+                planned_calls = self._plan_tool_calls(clean_msg, eff_web, followup_city=followup_city)
                 for call in planned_calls:
                     if run.cancelled or step_budget >= MAX_STEPS:
                         break
@@ -1120,7 +1175,7 @@ class JaiChatEngine:
             with self._lock:
                 self._runs.pop(run_id, None)
 
-    def _plan_tool_calls(self, message: str, web_mode: str) -> List[Dict[str, Any]]:
+    def _plan_tool_calls(self, message: str, web_mode: str, *, followup_city: str = "") -> List[Dict[str, Any]]:
         text = str(message or "")
         low = text.lower()
         calls: List[Dict[str, Any]] = []
@@ -1130,9 +1185,14 @@ class JaiChatEngine:
         for u in urls[:2]:
             calls.append({"tool": "web_fetch", "args": {"url": u}})
 
-        if any(k in low for k in ("天气", "气温", "下雨")):
-            city = re.sub(r"(今天|明天|本周|的|天气|怎么样|如何|预报|查询)", "", text).strip() or "Beijing"
-            calls.append({"tool": "weather_forecast", "args": {"city": city[:40]}})
+        if followup_city:
+            calls.append({"tool": "weather_forecast", "args": {"city": followup_city}})
+        elif any(k in low for k in ("天气", "气温", "下雨")):
+            city = extract_weather_city(text)
+            if city:
+                calls.append({"tool": "weather_forecast", "args": {"city": city}})
+            else:
+                calls.append({"tool": "memory_search", "args": {"query": "城市 位置 常驻 所在地", "limit": 4}})
 
         if any(k in low for k in ("花费", "成本", "预算", "cc switch", "token")):
             calls.append({"tool": "cost_summary", "args": {"days": 30}})

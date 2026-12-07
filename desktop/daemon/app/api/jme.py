@@ -85,7 +85,11 @@ def jme_create(request: Request, payload: Optional[Dict[str, Any]] = None) -> Di
     body = payload or {}
     if not isinstance(body, dict):
         raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
-    return {"data": _store(request).create(body)}
+    created = _store(request).create(body)
+    organizer = getattr(_desktop(request), "memory_organizer", None)
+    if organizer is not None:
+        organizer.trigger_background(reason="write", debounce_seconds=5.0)
+    return {"data": created}
 
 
 @router.patch("/jme/memories/{memory_id}")
@@ -124,6 +128,14 @@ def jme_sync(request: Request, payload: Optional[Dict[str, Any]] = None) -> Dict
         raise BadRequest("invalid_request", f"单批最多 {MAX_BATCH} 条")
     result = _store(request).apply_sync_batch(records)
     result["batch_size"] = len(records)
+    organizer = getattr(_desktop(request), "memory_organizer", None)
+    if organizer is not None:
+        has_writes = bool(result.get("inserted") or result.get("updated"))
+        organizer.trigger_background(
+            reason="sync_connect",
+            debounce_seconds=3.0,
+            respect_cooldown=not has_writes,
+        )
     return result
 
 
@@ -158,6 +170,24 @@ def jme_import_candidates(
 ) -> Dict[str, Any]:
     """Dry-run preview for the console (no writes at all)."""
     return _store(request).preview_import(Path(source_path))
+
+
+@console_router.post("/jme/organize")
+def jme_organize_now(request: Request) -> Dict[str, Any]:
+    """Run an immediate LLM memory consolidation pass."""
+    organizer = getattr(_desktop(request), "memory_organizer", None)
+    if organizer is None:
+        return {"status": "skipped", "reason": "记忆整理服务未启用"}
+    return organizer.organize_all(reason="manual")
+
+
+@console_router.get("/jme/organize/status")
+def jme_organize_status(request: Request) -> Dict[str, Any]:
+    """Return status and last run summary of the LLM memory organizer."""
+    organizer = getattr(_desktop(request), "memory_organizer", None)
+    if organizer is None:
+        return {"running": False, "last_run_at": None, "last_result": None}
+    return organizer.status()
 
 
 @router.get("/jme/audit")

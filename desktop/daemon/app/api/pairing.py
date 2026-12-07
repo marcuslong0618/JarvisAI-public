@@ -282,9 +282,13 @@ def claim_pairing_code(request: Request, payload: Optional[Dict[str, Any]] = Non
     client_name = str(body.get("client_name") or "JarvisAI Mobile")[:80]
     service = _service(request)
     try:
-        return service.claim(code, client_name=client_name, client_id=_client_id(request))
+        claimed = service.claim(code, client_name=client_name, client_id=_client_id(request))
     except PairingError as exc:
         raise ApiError(exc.status, exc.code, exc.message) from exc
+    organizer = getattr(_desktop(request), "memory_organizer", None)
+    if organizer is not None:
+        organizer.trigger_background(reason="pair_connect", debounce_seconds=2.0, respect_cooldown=True)
+    return claimed
 
 
 __all__ = ["router", "public_router", "QR_FIELDS"]

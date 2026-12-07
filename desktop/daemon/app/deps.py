@@ -103,6 +103,11 @@ def build_principal_dependency(desktop: Any) -> Callable:
             devices.touch(device.device_id)
         except Exception:  # pragma: no cover - presence is best-effort
             pass
+        organizer = getattr(desktop, "memory_organizer", None)
+        if organizer is not None:
+            organizer.trigger_background(
+                reason="device_connect", debounce_seconds=2.0, respect_cooldown=True
+            )
         return Principal(kind="device", device_id=device.device_id, phone_id=device.phone_id)
 
     return dependency

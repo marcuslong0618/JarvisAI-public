@@ -119,6 +119,11 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
 
         threading.Thread(target=_warm, name="adapter-warmup", daemon=True).start()
         desktop.scheduler.start()
+        organizer = getattr(desktop, "memory_organizer", None)
+        if organizer is not None:
+            organizer.trigger_background(
+                reason="startup", debounce_seconds=5.0, respect_cooldown=True
+            )
 
     def _warm() -> None:  # pragma: no cover - background warmup
         try:

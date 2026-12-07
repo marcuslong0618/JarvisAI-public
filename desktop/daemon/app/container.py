@@ -12,6 +12,7 @@ from .services.discovery import DiscoveryService
 from .services.embedded_jme import EmbeddedJme
 from .services.jai_chat import CHAT_SESSIONS_FILENAME, ChatSessionStore, JaiChatEngine
 from .services.jme_proxy import JmeProxy
+from .services.memory_organizer import MemoryOrganizerService
 from .services.model_registry import ModelRegistry
 from .services.pairing import PairingService
 from .services.scheduler import SchedulerService
@@ -52,6 +53,7 @@ class DesktopApp:
         self.sessions = SessionStore(self.store.home / SESSIONS_FILENAME)
         self.chat_sessions = ChatSessionStore(self.store.home / CHAT_SESSIONS_FILENAME)
         self.jai_chat = JaiChatEngine(self)
+        self.memory_organizer = MemoryOrganizerService(self)
         self.scheduler = SchedulerService(self)
 
     # ------------------------------------------------------------------ helpers

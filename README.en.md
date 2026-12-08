@@ -27,8 +27,8 @@
 
 **JarvisAI** is a local-first, cross-device personal AI hub that has evolved into a **unified monorepo architecture combining a mobile Expo App and a lightweight Windows/macOS native desktop client**:
 
-- **Mobile App (iOS / Android, 100% Expo Go compatible)**: React Native 0.88 + Expo SDK 58 + TypeScript; full-screen immersive chat with a left slide-out drawer (avatar button opens Settings); built-in **JAI Agent Hub** (fast/primary model-tier routing, hardcoded `L0-L3` approval gate, 3-state autonomous web search with `web_search → web_fetch` 2-step deep read, 8 native Generative UI cards, and zero-key market/weather/local-calc tools); offline JME memory store with `expo-secure-store` credentials and single-toggle LAN desktop pairing.
-- **Desktop Client (macOS & Windows native apps, `desktop/`)**: Tauri 2 (native window + system tray) + embedded Python FastAPI daemon + React console; includes a full built-in JME memory engine (supporting read-only import from legacy `jme.db`), **CC Switch** read-only cost governance (strictly blocking reads of secret fields), unified desktop model management and two-way sync, and automatic discovery of local agent projects and session histories (`OpenCode` / `Claude Code` / `Codex` / `DSH`).
+- **Mobile App (iOS / Android, 100% Expo Go compatible)**: React Native 0.88 + Expo SDK 58 + TypeScript; full-screen immersive chat with a left slide-out drawer (including a dedicated **File Manager** screen and avatar-to-Settings button); built-in **JAI Agent Hub** (fast/primary model-tier routing, hardcoded `L0-L3` approval gate, 3-state autonomous web search with `web_search → web_fetch` 2-step deep read, 8 native Generative UI cards, zero-key market/weather/local-calc tools, and desktop file search & controlled ops tools); supports download-free HTTP 206 native streaming and external handoff to **Infuse / VLC / nPlayer / SenPlayer** plus system sharing; offline JME memory store with `expo-secure-store` credentials and single-toggle LAN desktop pairing.
+- **Desktop Client (macOS & Windows native apps, `desktop/`)**: Tauri 2 (native window + system tray) + embedded Python FastAPI daemon + React console; includes a full built-in JME memory engine (supporting read-only import from legacy `jme.db`), **CC Switch** read-only cost governance (strictly blocking reads of secret fields), unified desktop model management and two-way sync, automatic discovery of local agent projects and session histories (`OpenCode` / `Claude Code` / `Codex` / `DSH`), **Mac File Search & HTTP 206 Streaming Engine** (path whitelist & traversal guard, 4-hour single-file tokens), **Controlled System Ops** (Trash-only cleanup, SSRF-guarded downloads, parameterized Homebrew install), and a **macOS Permissions Guide** with restart-resume.
 - **Standalone Open-Source Memory Ecosystem**: The standalone memory infrastructure for third-party AI applications has been extracted to the open-source repository [JarvisMind](https://github.com/marcuslong0618/JarvisMind) (MIT).
 
 > Everything on this page reflects the current repository code and verified test runs; unimplemented features are never presented as implemented.
@@ -57,6 +57,7 @@ This repository is the public main development repository. Feedback, suggestions
 | 2026-12-06 | **2.2.0**: Released `v2.2.0` (fixed audit A/B/C findings and unified versioning); added manual zero-cost unsigned iOS cloud build workflow (`.github/workflows/build-ios-unsigned.yml`, `macos-latest` producing `.ipa` without signing keys); added Afdian sponsorship link (`.github/FUNDING.yml`) and updated `JarvisAI v2.2` banner |
 | 2026-12-06 | **2.2.x (Mobile Monochrome Polish & Sandboxed Visual Engine)**: Full-app monochrome UI & spring motion refactor, built-in OTA & GitHub Releases update check, sticky `SubpageHeader`; added `jarvis-ui` sandboxed HTML/SVG visual card engine (auto-rendering Mermaid / SVG cards) |
 | 2026-12-06 | **3.0.0 (`feat/desktop-v3-command-center`, Jarvis Desktop v3.0 Monochrome Command Center)**: Upgraded desktop UI to pure black `#000000` / pure white `#FFFFFF` monochrome system with 5-item sidebar (`Chat` / `Workbench` / `Memory` / `Cost` / `Settings`); unified Workbench with project pin/hide, `⌘+Enter` one-step dispatch & read-only `git diff --stat`; shipped Desktop Chat & full JAI engine (intent routing, fast/primary routing, 3-state web search + 2-step deep read, `L0–L3` human approval, AST safe calculator, SSRF guard, 8 native `jarvis-viz` components + `sandbox=""` `jarvis-ui` cards, multimodal image/document support); added `asyncio` background scheduler (daily morning briefing + daily SQLite Online Backup retaining last 7 copies); upgraded Tauri 2 global shortcut (`⌥+Space` / `Alt+Space`), live tray summary, and `no-store` header to prevent stale WKWebView `index.html` caching |
+| 2026-12-08 | **3.1.0 (`feat/mac-media-ops-v1`, Mac File Search, Download-Free Streaming & Controlled System Ops)**: Desktop added authorized file search (`mdfind` + guarded walk), directory browsing (`/api/v1/files/browse`), `HTTP 206 Partial Content` chunked streaming (4-hour single-file tokens with filename-suffixed URLs), clear `403 file_permission_denied` handling for unreadable files, controlled system ops (Trash-only cleanup, SSRF-guarded async downloads, parameterized `brew` install), Settings → "Files & Ops" panel, and a **macOS Permissions Guide** with restart-resume; Mobile wired `file_search` / `cleanup_scan` / `cleanup_execute` / `download_file` / `install_software` into JAI with `L2/L3` approval, added in-chat streaming cards + `expo-video` fullscreen player, a dedicated **File Manager** screen (`app/files.tsx`), and **Infuse / VLC / nPlayer / SenPlayer** external playback handoff + `expo-sharing` system share |
 
 ---
 
@@ -114,11 +115,11 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 ### 4. Run Tests
 
 ```bash
-# Mobile TypeScript check & full Jest suite (151 suites / 1481 tests)
-npx tsc --noEmit
-npx jest --maxWorkers=2
+# Mobile TypeScript check & full Jest suite (158 suites / 1516 tests)
+npm run typecheck
+npx jest --maxWorkers=2 --testPathIgnorePatterns='/desktop/'
 
-# Desktop Python daemon tests
+# Desktop Python daemon tests (274 passed, 2 skipped)
 cd desktop/daemon && .venv/bin/python -m pytest -q   # On Windows use .venv\Scripts\python.exe
 
 # Desktop Web console build & viz sanitizer/parser tests
@@ -142,7 +143,7 @@ cd desktop/src-tauri && cargo test
 ## Directory Layout
 
 ```text
-app/                  Expo Router mobile screens (Chat / Memory / Cost Control / Settings / Knowledge Graph)
+app/                  Expo Router mobile screens (Chat / File Manager / Memory / Cost Control / Settings / Knowledge Graph)
 src/                  Mobile services (dual-mode JME, JAI intelligence hub, zero-key tools, LAN discovery & pairing, model sync, remote agent client), 8 native Generative UI components, stores & components
 desktop/daemon/       Desktop Python daemon (embedded JME, agent bridge engine, CC Switch dashboard, model registry & device pairing)
 desktop/web/          Desktop React + TypeScript web console
@@ -172,7 +173,7 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 | **Intelligence & Execution Layer** | JAI (intelligence hub), JAR (unified safe execution & approval runtime bridged with desktop agents), JCP, JPA, JMM, JVA |
 | **Memory Infrastructure Layer** | JME (dual-mode unified interface + two-way incremental sync), JMR (privacy/permissions/governance), JKG (derived knowledge graph), MCE (cross-session long-term context) |
 
-### Default Development Order & Current Progress (2026-12-06)
+### Default Development Order & Current Progress (2026-12-08)
 
 | # | Project | Role | Priority | Status |
 |---|---|---|---|---|
@@ -181,8 +182,8 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 | 3 | `JME-API-01 / OPEN-01` | Public API, SDK & standalone open-source memory infrastructure | P1 | ✅ Open-sourced as [JarvisMind](https://github.com/marcuslong0618/JarvisMind) |
 | 4 | `SEC-CLOSURE-01` | Legacy security debt (`PB-1`/`WT-1`/`WT-2`/`JB-1`/`PB-7`) & public repo privacy cleanup | P0 | ✅ Cleared in `v2.1.1` |
 | 5 | `JME-UNIFIED-01` | Dual-mode unified JME (desktop built-in + app offline fallback + two-way sync + legacy read-only import) | P0 | ✅ Shipped in `v2.1.0` |
-| 6 | `DESKTOP-NATIVE-01` | Lightweight Win/Mac native clients (Tauri 2 + built-in JME + CC Switch + native agent sessions) | P0 | ✅ Upgraded to **v3.0.0 Monochrome Command Center** (Desktop JAI chat, unified Workbench, scheduler & global hotkey) |
-| 7 | `MOBILE-CONNECT-01` | Expo Go single-toggle discovery & pairing + home-screen "Remote Projects" resume + two-way model sync | P0 | ✅ Shipped in `v2.1.0`; ongoing real-device polish |
+| 6 | `DESKTOP-NATIVE-01` | Lightweight Win/Mac native clients (Tauri 2 + built-in JME + CC Switch + native agent sessions) | P0 | ✅ Upgraded to **v3.1.0** (Monochrome Command Center, Desktop JAI chat, file search & HTTP 206 streaming, controlled ops, macOS permissions guide) |
+| 7 | `MOBILE-CONNECT-01` | Expo Go single-toggle discovery & pairing + home-screen "Remote Projects" resume + two-way model sync + File Manager | P0 | ✅ Shipped in `v2.1.0`; expanded in `v3.1.0` with File Manager, streaming playback & external player handoff |
 | 8 | `LINUX-HUB-01` | Linux remote memory server & multi-device relay (for cellular 5G / Tailscale cross-network roaming) | P1 | ⏳ Next phase planned |
 | 9 | `JAI-01` | Intelligence hub: fast/slow routing, 3-state autonomous web search, `web_search -> web_fetch` 2-step deep read, 8 declarative viz cards, zero-key tools (market/weather/calc) & `L0–L3` approval/verification | P1 | ✅ Landed on main |
 | 10 | `JAR-01` | Safe execution runtime: L0–L3 permission tiers, idempotency, auditing & high-risk confirmation | P1 | ⏳ Planned (`L0–L3` tiers & confirmation already landed via `JAI-01`; extends desktop bridge engine) |
@@ -195,7 +196,7 @@ Build JarvisAI into a user-centric, **local-first personal AI operating system**
 
 ### Phase Focus
 
-- **Completed Baseline (1–7 & 9, through `v3.0.0`)**: Unified mobile Expo App + Mac/Win Tauri 2 native desktop monorepo with two-way JME sync, single-toggle LAN discovery & pairing, unified desktop model management, CC Switch read-only cost dashboard, and unified Workbench. Both mobile and desktop now align on the `JAI-01` intelligence hub, dual-engine visualization (`jarvis-viz` 8 native components + `jarvis-ui` sandboxed cards), 3-state autonomous web search, and zero-key live tools; desktop `v3.0.0` further lands the pure black/white monochrome command center, daily morning briefing, SQLite Online Backup rotation, and `⌥+Space` / `Alt+Space` global shortcut.
+- **Completed Baseline (1–7 & 9, through `v3.1.0`)**: Unified mobile Expo App + Mac/Win Tauri 2 native desktop monorepo with two-way JME sync, single-toggle LAN discovery & pairing, unified desktop model management, CC Switch read-only cost dashboard, and unified Workbench. Both mobile and desktop now align on the `JAI-01` intelligence hub, dual-engine visualization (`jarvis-viz` 8 native components + `jarvis-ui` sandboxed cards), 3-state autonomous web search, and zero-key live tools; desktop further lands the pure black/white monochrome command center, daily morning briefing, SQLite Online Backup rotation, `⌥+Space` / `Alt+Space` global shortcut, Mac file search & HTTP 206 streaming, controlled system ops (Trash cleanup / SSRF-guarded downloads / parameterized brew), and macOS permissions guide, paired with the mobile File Manager and external player handoff.
 - **Next Phase (8: `LINUX-HUB-01`)**: Optional standalone Linux Docker deployment and reverse persistent relay so multi-device workflows (office Windows + home Mac) and cellular 5G roaming remain seamless even when a desktop sleeps.
 - **Long-Term Intelligence & Action Phases (10–14)**: Build on `JAI-01`'s `L0–L3` approval gating to evolve JAR's full idempotent/audited execution runtime, JCP derived cognitive profile, JPA authorized proactive assistance, JMM multimodal memory, and JVA real-time voice interaction.
 
@@ -215,4 +216,4 @@ Five-tier testing (unit, integration, API contract, security, end-to-end) paired
 
 ### Exit Criteria Between Phases
 
-Each phase must complete design, implementation, full test suites (0 failures), independent read-only auditing (including out-of-project probes), and public-repo privacy gates—never treating "code written" as done. With `v2.1.1` and `JAI-01` landed on `main` (`151 suites / 1481 tests` passing on mobile), the focus before `LINUX-HUB-01` is daily real-device stability and multi-device switching polish.
+Each phase must complete design, implementation, full test suites (0 failures), independent read-only auditing (including out-of-project probes), and public-repo privacy gates—never treating "code written" as done. With `v3.1.0` landed on `main` (`158 suites / 1516 tests` on mobile, `274 passed` on desktop daemon, `29 passed` on Tauri Rust), the focus before `LINUX-HUB-01` is daily real-device stability and multi-device switching polish.

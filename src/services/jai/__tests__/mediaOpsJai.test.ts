@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import { classifyIntentByRules } from '../intentRouter';
 import { JaiOrchestrator } from '../jaiOrchestrator';
+import { generatePlan } from '../planner';
 import { createDefaultJaiToolRegistry, TOOL_RISK_LEVELS } from '../toolRegistry';
 import type { JaiApprovalRequest, JaiCompletionRequest } from '../types';
 
@@ -27,6 +28,39 @@ describe('JARVIS-MEDIA-OPS-MAC-V1 JAI 路由与安全门禁', () => {
 
     const install = classifyIntentByRules('在 Mac 上安装 jq');
     expect(install.intent).toBe('plan_and_act');
+
+    const reverseList = classifyIntentByRules('我现在在测试手机端查找电脑端文件的功能，请你帮我列出来');
+    expect(reverseList.intent).toBe('plan_and_act');
+    expect(reverseList.autoWebSearch).toBeUndefined();
+  });
+
+  it('宽泛查找电脑文件回退规划为 file_search 空关键词列表，且通过白名单校验', async () => {
+    const registry = createDefaultJaiToolRegistry({
+      searchDesktopFiles: async (args) => ({
+        content: JSON.stringify({ count: 1, items: [{ fileId: 'f1', name: 'a.mp4', kind: 'video' }], query: args.query }),
+        summary: 'ok',
+      }),
+    });
+    const plan = await generatePlan({
+      userMessage: '我现在在测试手机端查找电脑端文件的功能，请你帮我列出来',
+      tools: registry.list(),
+      toolRegistry: registry,
+      signal: new AbortController().signal,
+      complete: async () => {
+        throw new Error('offline');
+      },
+    });
+    expect(plan.ok).toBe(true);
+    if (plan.ok) {
+      expect(plan.steps[0]?.toolName).toBe('file_search');
+      expect(plan.steps[0]?.args.query).toBe('');
+    }
+    const execRes = await registry.execute(
+      'file_search',
+      { query: '', kind: 'all' },
+      { signal: new AbortController().signal, timeoutMs: 5000 },
+    );
+    expect(execRes.summary).toBe('ok');
   });
 
   it('即使模型伪造 riskLevel=L0，cleanup_execute 与 install_software 仍强制挂起等待批准', async () => {

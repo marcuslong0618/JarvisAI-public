@@ -594,16 +594,17 @@ export function createDefaultJaiToolRegistry(
   registry.register({
     name: 'file_search',
     label: '检索电脑文件',
-    description: '在已配对电脑的授权目录中按关键词与类型（video/audio/image/doc/all）检索文件并返回流式播放地址。',
+    description:
+      '支持按关键词或留空 query: "" 列出已配对电脑授权目录中的最新文件并返回流式播放地址（kind 可选 video/audio/image/doc/all）。',
     riskLevel: 'L0',
     allowedArgKeys: ['query', 'kind', 'limit'],
-    requiredArgKeys: ['query'],
+    requiredArgKeys: [],
     timeoutMs: 12_000,
     async execute(args, context) {
       if (deps.searchDesktopFiles === undefined) {
         throw new ToolExecutionError('尚未配对电脑端，无法检索电脑文件。', 'not_configured');
       }
-      const query = String(args.query ?? '').trim();
+      const query = typeof args.query === 'string' ? args.query.trim() : '';
       const rawKind = String(args.kind ?? 'all').trim().toLowerCase();
       const kind =
         rawKind === 'video' || rawKind === 'audio' || rawKind === 'image' || rawKind === 'doc'

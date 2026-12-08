@@ -59,7 +59,7 @@ const WEATHER_FALLBACK_PATTERN = /(天气|气温|预报|下雨|降雪)/i;
 const CALC_FALLBACK_PATTERN =
   /(房贷|等额本息|月供|复利|定投|年化收益|换算|^\s*计算\s*[\d(])/i;
 const FILE_SEARCH_FALLBACK_PATTERN =
-  /((在|去|从)?(电脑|mac|桌面).*(找|搜|查|看|播放|打开).*(文件|视频|电影|音频|音乐|图片|照片|文档|pdf|资料))|(在线看|在线播放|流式播放)/i;
+  /((电脑|mac|桌面).*(找|搜|查|列|看|播放|打开|读).*(文件|视频|电影|音频|音乐|图片|照片|文档|pdf|资料|目录))|((找|搜|查|查找|列出|列出来|查看|看看|读取|播放|打开).*(电脑|mac|桌面).*(文件|视频|电影|音频|音乐|图片|照片|文档|pdf|资料|目录))|(在线看|在线播放|流式播放)|(找一下.*(视频|电影|文件))/i;
 const CLEANUP_SCAN_FALLBACK_PATTERN =
   /(扫描|清理|清一下).*(电脑|mac)?.*(垃圾|缓存|安装包|临时文件)/i;
 const DOWNLOAD_FALLBACK_PATTERN = /https?:\/\/[^\s]+/i;
@@ -188,10 +188,14 @@ function buildDeterministicFallbackPlan(
             ? 'doc'
             : 'all';
     const cleanedQuery = userMessage
-      .replace(/^(?:帮我在|在|帮我|请)?(?:电脑|mac|桌面)(?:上|里)?(?:找一下|找|搜一下|搜|查一下|查|在线看|播放|打开)\s*/i, '')
+      .replace(/^(?:帮我在|在|帮我|请)?(?:电脑|mac|桌面)(?:上|里|端)?(?:找一下|找|搜一下|搜|查一下|查找|查|列出|列出来|在线看|播放|打开)\s*/i, '')
       .replace(/(?:这个|那个)?(?:视频|电影|文件|音频|图片|文档)$/i, '')
       .trim();
-    const args = { query: cleanedQuery || userMessage.trim(), kind, limit: 10 };
+    const isBroadListRequest =
+      cleanedQuery.length === 0 ||
+      /(测试|列出|列出来|功能|全部|所有|大文件|MB|GB|有哪些|看看有什么)/i.test(cleanedQuery) ||
+      (cleanedQuery.length > 16 && !/[A-Za-z0-9._-]{2,}/.test(cleanedQuery));
+    const args = { query: isBroadListRequest ? '' : cleanedQuery, kind, limit: 10 };
     return [
       {
         id: 'step_1',

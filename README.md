@@ -8,7 +8,7 @@
 
 [![Stars](https://img.shields.io/github/stars/marcuslong0618/JarvisAI-public?style=flat-square&logo=github&label=Stars)](https://github.com/marcuslong0618/JarvisAI-public/stargazers)
 [![Models](https://img.shields.io/badge/Models-GPT--6.2_Astra_%7C_Claude_Haiku_5.5_%7C_Claude_Sonnet_5.5_%7C_Qwen4--Max_%7C_DeepSeek_V4.1_Flash-8A2BE2?style=flat-square)](#更新记录)
-[![Version](https://img.shields.io/badge/Version-2.2.0-blue?style=flat-square)](#更新记录)
+[![Version](https://img.shields.io/badge/Version-3.1.0-blue?style=flat-square)](#更新记录)
 
 [![iOS](https://img.shields.io/badge/iOS-Expo_Go-000000?style=flat-square&logo=apple&logoColor=white)](#快速开始)
 [![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&logo=react&logoColor=black)](#快速开始)
@@ -41,7 +41,7 @@
 - **报 Bug / 提功能建议**：[Issues](https://github.com/marcuslong0618/JarvisAI-public/issues)。
 - **开放讨论**：[Discussions](https://github.com/marcuslong0618/JarvisAI-public/discussions)。
 - **贡献代码**：Fork 后拉分支提 PR，流程与硬性约束见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- **许可**：代码与文档采用 [Apache-2.0](LICENSE)；个人记忆数据与 JarvisAI 品牌不在许可范围内、保留所有权利（见 [NOTICE](NOTICE)）。
+- **许可与隐私**：代码与文档采用 [Apache-2.0](LICENSE)；个人记忆数据与 JarvisAI 品牌不在许可范围内、保留所有权利（见 [NOTICE](NOTICE)）；隐私政策见 [PRIVACY.md](PRIVACY.md)。
 
 ---
 

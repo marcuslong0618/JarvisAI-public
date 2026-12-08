@@ -6,10 +6,11 @@
  */
 export const PROJECT_INFO = Object.freeze({
   appName: 'JarvisAI',
-  version: '2.2.0',
+  version: '3.1.0',
   buildType: '开源版',
   author: 'Marcuslong0618',
   repositoryUrl: 'https://github.com/marcuslong0618/JarvisAI-public',
   license: 'Apache-2.0',
   commercialContact: 'marcuslong@qq.com',
+  privacyContact: 'kailongmei@gmail.com',
 });

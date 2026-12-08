@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-desktop"
-version = "3.0.0"
+version = "3.1.0"
 description = "Jarvis Desktop — lightweight Tauri shell around the local Python core"
 authors = ["JarvisAI"]
 license = "Apache-2.0"

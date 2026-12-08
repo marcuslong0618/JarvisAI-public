@@ -8,7 +8,7 @@
 
 [![Stars](https://img.shields.io/github/stars/marcuslong0618/JarvisAI-public?style=flat-square&logo=github&label=Stars)](https://github.com/marcuslong0618/JarvisAI-public/stargazers)
 [![Models](https://img.shields.io/badge/Models-GPT--6.2_Astra_%7C_Claude_Haiku_5.5_%7C_Claude_Sonnet_5.5_%7C_Qwen4--Max_%7C_DeepSeek_V4.1_Flash-8A2BE2?style=flat-square)](#release-history)
-[![Version](https://img.shields.io/badge/Version-2.1.1-blue?style=flat-square)](#release-history)
+[![Version](https://img.shields.io/badge/Version-3.1.0-blue?style=flat-square)](#release-history)
 
 [![iOS](https://img.shields.io/badge/iOS-Expo_Go-000000?style=flat-square&logo=apple&logoColor=white)](#quick-start)
 [![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&logo=react&logoColor=black)](#quick-start)
@@ -40,7 +40,7 @@ This repository is the public main development repository. Feedback, suggestions
 - **Bug Reports / Feature Requests**: [Issues](https://github.com/marcuslong0618/JarvisAI-public/issues).
 - **Open Discussions**: [Discussions](https://github.com/marcuslong0618/JarvisAI-public/discussions).
 - **Contributing**: Fork and open a pull request from a feature branch; see [CONTRIBUTING.md](CONTRIBUTING.md) for workflow and hard constraints.
-- **License**: Code and documentation are licensed under [Apache-2.0](LICENSE); personal memory data and the JarvisAI brand are excluded from the license with all rights reserved (see [NOTICE](NOTICE)).
+- **License & Privacy**: Code and documentation are licensed under [Apache-2.0](LICENSE); personal memory data and the JarvisAI brand are excluded from the license with all rights reserved (see [NOTICE](NOTICE)); see [PRIVACY.md](PRIVACY.md) for the Privacy Policy.
 
 ---
 

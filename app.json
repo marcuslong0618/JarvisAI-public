@@ -3,7 +3,7 @@
     "name": "JarvisAI",
     "slug": "jarvisai",
     "scheme": "jarvisai",
-    "version": "2.2.0",
+    "version": "3.1.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },

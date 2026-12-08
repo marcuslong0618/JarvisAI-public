@@ -11,10 +11,14 @@ import { useApp } from "../context";
 import { shortTime } from "../hooks";
 import { Card, Field, MonochromeSelect, type SelectOption } from "../components/ui";
 import MarkdownContent from "../components/viz/MarkdownContent";
+import {
+  PRIVACY_POLICY_META,
+  PRIVACY_POLICY_SECTIONS,
+} from "../constants/privacyPolicy";
 import DevicesPage from "./DevicesPage";
 import ModelsPage from "./ModelsPage";
 
-type SettingsTab = "devices" | "jai" | "models" | "schedules" | "media_ops" | "system";
+type SettingsTab = "devices" | "jai" | "models" | "schedules" | "media_ops" | "system" | "about";
 export type ThemePreference = "dark" | "light" | "system";
 
 const TABS: { key: SettingsTab; label: string }[] = [
@@ -24,6 +28,7 @@ const TABS: { key: SettingsTab; label: string }[] = [
   { key: "schedules", label: "定时任务" },
   { key: "media_ops", label: "文件与管家" },
   { key: "system", label: "系统与局域网" },
+  { key: "about", label: "关于与隐私" },
 ];
 
 export default function SettingsPage(props: {
@@ -33,7 +38,7 @@ export default function SettingsPage(props: {
   onOpenQr: () => void;
   onOpenPermissionsGuide?: () => void;
 }) {
-  const { client, notify, refreshHealth } = useApp();
+  const { client, health, notify, refreshHealth } = useApp();
   const [tab, setTab] = useState<SettingsTab>("devices");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<ModelEntry[]>([]);
@@ -512,6 +517,65 @@ export default function SettingsPage(props: {
             </Field>
           </div>
         </Card>
+      )}
+
+      {tab === "about" && (
+        <div className="stack">
+          <Card
+            title={`Jarvis Desktop v${health?.version ?? "3.1.0"}`}
+            hint="本地优先跨端个人 AI 中枢 · Tauri 2 + FastAPI + React"
+          >
+            <div className="stack" style={{ gap: 10, fontSize: 13 }}>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="faint">桌面应用版本</span>
+                <strong>v{health?.version ?? "3.1.0"}</strong>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="faint">核心能力</span>
+                <span>JAI 智能中枢 · 双模 JME · CC Switch · HTTP 206 流媒体 · 受控管家</span>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="faint">开源仓库</span>
+                <a
+                  href="https://github.com/marcuslong0618/JarvisAI-public"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  github.com/marcuslong0618/JarvisAI-public
+                </a>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="faint">开源协议</span>
+                <span>Apache-2.0（个人数据与品牌保留权利见 NOTICE）</span>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="faint">隐私与安全联系</span>
+                <a href={`mailto:${PRIVACY_POLICY_META.contactEmail}`}>
+                  {PRIVACY_POLICY_META.contactEmail}
+                </a>
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            title={PRIVACY_POLICY_META.title}
+            hint={`生效日期：${PRIVACY_POLICY_META.effectiveDate} · ${PRIVACY_POLICY_META.scope}`}
+          >
+            <div className="stack" style={{ gap: 12, fontSize: 13, lineHeight: 1.6 }}>
+              <p style={{ margin: 0 }}>{PRIVACY_POLICY_META.summary}</p>
+              {PRIVACY_POLICY_SECTIONS.map((sec) => (
+                <div key={sec.title} className="stack" style={{ gap: 4 }}>
+                  <strong>{sec.title}</strong>
+                  {sec.items.map((line, idx) => (
+                    <div key={`${sec.title}-${idx}`} className="faint" style={{ fontSize: 12 }}>
+                      • {line}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );

@@ -1,14 +1,17 @@
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '@/constants/theme';
 import { FadeSlideIn } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatMessage } from '@/types/chat';
 import type { ToolCallTrace } from '@/types/tools';
-import type { JaiExecutionTrace } from '@/services/jai/types';
+import type { JaiExecutionTrace, JaiMediaFileItem } from '@/services/jai/types';
 import { formatBytes } from '@/services/multimodal/types';
 import { formatClock } from '@/utils/format';
 import { JaiPlanTraceCard } from '@/components/JaiPlanTraceCard';
 import { JaiVisualChartCard } from '@/components/JaiVisualChartCard';
+import { StreamMediaCard } from '@/components/media/StreamMediaCard';
+import { StreamPlayerModal } from '@/components/media/StreamPlayerModal';
 import {
   JaiVizPendingPlaceholder,
   JaiVizRenderer,
@@ -74,6 +77,7 @@ export function MessageBubble({
   onSaveMemory,
 }: MessageBubbleProps) {
   const theme = useColorTheme();
+  const [activeMediaItem, setActiveMediaItem] = useState<JaiMediaFileItem | null>(null);
   const isUser = message.role === 'user';
   const isStreaming = message.status === 'streaming';
   const showMemoryCount =
@@ -81,6 +85,45 @@ export function MessageBubble({
   const attachments = message.attachments ?? [];
   const imageAttachments = attachments.filter((a) => a.kind === 'image');
   const docAttachments = attachments.filter((a) => a.kind === 'document');
+
+  const handleRefreshStreamToken = useCallback(async (fileId: string): Promise<JaiMediaFileItem | null> => {
+    try {
+      const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+      const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+      const store = await getDesktopLinkStore();
+      const link = await store.readLink();
+      if (!link) return null;
+      const client = new MediaOpsClient({ link });
+      const tok = await client.issueStreamToken(fileId);
+      const baseItem = jaiTrace?.mediaFiles?.find((m) => m.fileId === fileId);
+      return {
+        fileId: tok.file_id,
+        name: tok.name,
+        kind: tok.kind,
+        mimeType: tok.mime_type,
+        sizeBytes: tok.size_bytes,
+        rootLabel: baseItem?.rootLabel ?? '电脑',
+        ...(baseItem?.deviceName ? { deviceName: baseItem.deviceName } : {}),
+        canDirectPlay: tok.can_direct_play,
+        needsTranscode: tok.needs_transcode,
+        streamUrl: tok.stream_url,
+        hlsUrl: tok.hls_url,
+        previewUrl: tok.preview_url,
+        expiresAt: tok.expires_at,
+      };
+    } catch {
+      return null;
+    }
+  }, [jaiTrace?.mediaFiles]);
+
+  const handleOpenMediaItem = useCallback(async (item: JaiMediaFileItem) => {
+    if (!item.streamUrl && !item.previewUrl) {
+      const refreshed = await handleRefreshStreamToken(item.fileId);
+      setActiveMediaItem(refreshed ?? item);
+      return;
+    }
+    setActiveMediaItem(item);
+  }, [handleRefreshStreamToken]);
 
   return (
     <FadeSlideIn
@@ -107,6 +150,20 @@ export function MessageBubble({
       {!isUser && toolTraces !== undefined && toolTraces.length > 0 ? (
         <ToolCallTraceBar traces={toolTraces} />
       ) : null}
+      {!isUser && jaiTrace?.mediaFiles !== undefined && jaiTrace.mediaFiles.length > 0 ? (
+        <StreamMediaCard
+          items={jaiTrace.mediaFiles}
+          onOpenItem={(item) => {
+            void handleOpenMediaItem(item);
+          }}
+        />
+      ) : null}
+      <StreamPlayerModal
+        item={activeMediaItem}
+        onClose={() => setActiveMediaItem(null)}
+        onRefreshToken={handleRefreshStreamToken}
+        visible={activeMediaItem !== null}
+      />
       {isUser ? (
         <Pressable
           accessibilityHint="长按打开复制、重新生成和删除菜单"

@@ -12,6 +12,8 @@ from .services.discovery import DiscoveryService
 from .services.embedded_jme import EmbeddedJme
 from .services.jai_chat import CHAT_SESSIONS_FILENAME, ChatSessionStore, JaiChatEngine
 from .services.jme_proxy import JmeProxy
+from .services.mac_ops import MacOpsService
+from .services.media_files import MediaFilesService
 from .services.memory_organizer import MemoryOrganizerService
 from .services.model_registry import ModelRegistry
 from .services.pairing import PairingService
@@ -55,6 +57,8 @@ class DesktopApp:
         self.jai_chat = JaiChatEngine(self)
         self.memory_organizer = MemoryOrganizerService(self)
         self.scheduler = SchedulerService(self)
+        self.media_files = MediaFilesService(self.store, audit=self.audit)
+        self.mac_ops = MacOpsService(self.store, audit=self.audit)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -176,6 +180,14 @@ class DesktopApp:
             return False
 
     def shutdown(self) -> None:
+        try:
+            self.media_files.shutdown()
+        except Exception:
+            pass
+        try:
+            self.mac_ops.shutdown()
+        except Exception:
+            pass
         try:
             self.engine.shutdown()
         except Exception:

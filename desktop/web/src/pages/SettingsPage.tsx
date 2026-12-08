@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type {
   BriefingReport,
   ModelEntry,
+  OpsStatus,
   ScheduleItem,
   ScheduleRunRecord,
   Settings,
@@ -13,7 +14,7 @@ import MarkdownContent from "../components/viz/MarkdownContent";
 import DevicesPage from "./DevicesPage";
 import ModelsPage from "./ModelsPage";
 
-type SettingsTab = "devices" | "jai" | "models" | "schedules" | "system";
+type SettingsTab = "devices" | "jai" | "models" | "schedules" | "media_ops" | "system";
 export type ThemePreference = "dark" | "light" | "system";
 
 const TABS: { key: SettingsTab; label: string }[] = [
@@ -21,6 +22,7 @@ const TABS: { key: SettingsTab; label: string }[] = [
   { key: "jai", label: "智能中枢 JAI" },
   { key: "models", label: "模型管理" },
   { key: "schedules", label: "定时任务" },
+  { key: "media_ops", label: "文件与管家" },
   { key: "system", label: "系统与局域网" },
 ];
 
@@ -52,6 +54,11 @@ export default function SettingsPage(props: {
   const [briefing, setBriefing] = useState<BriefingReport | null>(null);
   const [runningId, setRunningId] = useState<string | null>(null);
 
+  // 文件与管家状态
+  const [mediaRoots, setMediaRoots] = useState<string[]>([]);
+  const [newMediaRoot, setNewMediaRoot] = useState("");
+  const [opsStatus, setOpsStatus] = useState<OpsStatus | null>(null);
+
   const loadSettings = useCallback(async () => {
     try {
       const cfg = await client.settings();
@@ -63,6 +70,7 @@ export default function SettingsPage(props: {
       setDeviceName(cfg.device_name);
       setJmeUrl(cfg.jme_base_url);
       setCcPath(cfg.cc_switch_db_path);
+      setMediaRoots(cfg.allowed_media_roots ?? []);
     } catch (err) {
       notify("error", (err as Error).message);
     }
@@ -99,6 +107,16 @@ export default function SettingsPage(props: {
     }
   }, [client, notify]);
 
+  const loadOpsStatus = useCallback(async () => {
+    try {
+      const res = await client.opsStatus();
+      setOpsStatus(res);
+      setMediaRoots(res.allowed_media_roots ?? []);
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  }, [client, notify]);
+
   useEffect(() => {
     void loadSettings();
     void loadModels();
@@ -106,7 +124,35 @@ export default function SettingsPage(props: {
 
   useEffect(() => {
     if (tab === "schedules") void loadSchedules();
-  }, [loadSchedules, tab]);
+    if (tab === "media_ops") void loadOpsStatus();
+  }, [loadOpsStatus, loadSchedules, tab]);
+
+  const saveMediaRoots = async (nextRoots: string[]) => {
+    try {
+      const updated = await client.updateSettings({ allowed_media_roots: nextRoots });
+      setMediaRoots(updated.allowed_media_roots ?? nextRoots);
+      notify("ok", "授权媒体目录已更新");
+      void loadOpsStatus();
+    } catch (err) {
+      notify("error", (err as Error).message);
+    }
+  };
+
+  const addMediaRoot = () => {
+    const trimmed = newMediaRoot.trim();
+    if (!trimmed) return;
+    if (mediaRoots.includes(trimmed)) {
+      notify("error", "该目录已在授权列表中");
+      return;
+    }
+    const next = [...mediaRoots, trimmed];
+    setNewMediaRoot("");
+    void saveMediaRoots(next);
+  };
+
+  const removeMediaRoot = (target: string) => {
+    void saveMediaRoots(mediaRoots.filter((r) => r !== target));
+  };
 
   const saveJai = async () => {
     try {
@@ -317,6 +363,102 @@ export default function SettingsPage(props: {
                       <strong>{h.schedule_id}</strong> · {h.summary}
                     </span>
                     <span className="faint">{shortTime(h.ran_at)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {tab === "media_ops" && (
+        <div className="stack">
+          <Card
+            title="授权文件与流媒体目录"
+            hint="仅允许手机端检索与流式播放以下白名单目录内的文件（严禁系统与凭据目录）"
+          >
+            <div className="stack">
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  value={newMediaRoot}
+                  placeholder="输入绝对路径或 ~ 开头路径，如 ~/Movies"
+                  onChange={(e) => setNewMediaRoot(e.target.value)}
+                  style={{ flex: 1 }}
+                />
+                <button type="button" className="btn btn-primary btn-sm" onClick={addMediaRoot}>
+                  添加目录
+                </button>
+              </div>
+              {mediaRoots.length === 0 ? (
+                <div className="faint" style={{ fontSize: 13 }}>
+                  暂无授权目录，手机端无法检索电脑文件。
+                </div>
+              ) : (
+                <div className="stack">
+                  {mediaRoots.map((root) => (
+                    <div
+                      key={root}
+                      className="row"
+                      style={{
+                        justifyContent: "space-between",
+                        padding: "8px 10px",
+                        border: "1px solid var(--border)",
+                        borderRadius: 8,
+                      }}
+                    >
+                      <code style={{ fontSize: 12 }}>{root}</code>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => removeMediaRoot(root)}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card title="本机工具链就绪状态" hint="只读探测，缺省组件将自动优雅降级">
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              <span className="badge">
+                Spotlight (mdfind)：{opsStatus?.tools.mdfind ? "就绪" : "未安装（降级遍历）"}
+              </span>
+              <span className="badge">
+                转码 (ffmpeg)：{opsStatus?.tools.ffmpeg ? "就绪" : "未安装（仅直链播放）"}
+              </span>
+              <span className="badge">
+                包管理 (brew)：{opsStatus?.tools.brew ? "就绪" : "未安装（暂不可用）"}
+              </span>
+            </div>
+          </Card>
+
+          <Card title="近期受控管家审计记录">
+            {!opsStatus || opsStatus.recent_audit.length === 0 ? (
+              <div className="faint" style={{ fontSize: 13 }}>
+                暂无清理、下载或安装审计记录
+              </div>
+            ) : (
+              <div className="stack">
+                {opsStatus.recent_audit.map((row, idx) => (
+                  <div
+                    key={`${row.ts ?? idx}-${idx}`}
+                    className="row"
+                    style={{ justifyContent: "space-between", fontSize: 12 }}
+                  >
+                    <span>
+                      <strong>{String(row.action ?? "ops")}</strong>{" "}
+                      <span className="faint">
+                        {JSON.stringify(
+                          Object.fromEntries(
+                            Object.entries(row).filter(([k]) => k !== "ts" && k !== "action"),
+                          ),
+                        )}
+                      </span>
+                    </span>
+                    <span className="faint">{row.ts ? shortTime(String(row.ts)) : ""}</span>
                   </div>
                 ))}
               </div>

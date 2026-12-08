@@ -26,6 +26,7 @@ import type {
   ModelEntry,
   NativeSessionSummary,
   NetworkCandidates,
+  OpsStatus,
   PairedDeviceList,
   PairingChallenge,
   PairingQr,
@@ -193,6 +194,10 @@ export class ApiClient {
 
   updateSettings(patch: Partial<Settings> & { jme_token?: string }): Promise<Settings> {
     return this.request<Settings>("/settings", { method: "PUT", body: JSON.stringify(patch) });
+  }
+
+  opsStatus(): Promise<OpsStatus> {
+    return this.request<OpsStatus>("/ops/status");
   }
 
   // ------------------------------------------------------------------ embedded jme

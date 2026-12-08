@@ -45,3 +45,13 @@ class Conflict(ApiError):
 class BadRequest(ApiError):
     def __init__(self, code: str = "invalid_request", message: str = "请求参数非法") -> None:
         super().__init__(400, code, message)
+
+
+class Forbidden(ApiError):
+    def __init__(self, code: str = "forbidden", message: str = "无权访问该资源") -> None:
+        super().__init__(403, code, message)
+
+
+class Gone(ApiError):
+    def __init__(self, code: str = "gone", message: str = "资源或令牌已过期") -> None:
+        super().__init__(410, code, message)

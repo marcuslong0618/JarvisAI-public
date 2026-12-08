@@ -89,6 +89,38 @@ class WorkspaceEntry:
         return asdict(self)
 
 
+def _clean_media_roots(raw: Any, limit: int = 32) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    seen = set()
+    out: List[str] = []
+    for item in raw:
+        val = str(item or "").strip()
+        if not val:
+            continue
+        expanded = _expand(val)
+        if expanded not in seen:
+            seen.add(expanded)
+            out.append(expanded)
+            if len(out) >= limit:
+                break
+    return out
+
+
+def default_media_roots() -> List[str]:
+    """Return existing user media/document directories as default whitelist."""
+    candidates = ("~/Movies", "~/Documents", "~/Downloads", "~/Desktop")
+    out: List[str] = []
+    for raw in candidates:
+        p = Path(_expand(raw))
+        try:
+            if p.is_dir():
+                out.append(str(p))
+        except OSError:
+            continue
+    return out
+
+
 def _clean_id_list(raw: Any, limit: int = 256) -> List[str]:
     if not isinstance(raw, list):
         return []
@@ -123,6 +155,7 @@ class DesktopConfig:
     jme_token_enc: str = ""
     linux_hub_url: str = ""
     allowed_workspaces: List[WorkspaceEntry] = field(default_factory=list)
+    allowed_media_roots: List[str] = field(default_factory=list)
     budget_daily_usd: float = DEFAULT_BUDGET_DAILY_USD
     budget_monthly_usd: float = DEFAULT_BUDGET_MONTHLY_USD
     usd_to_cny_rate: float = DEFAULT_USD_TO_CNY
@@ -153,6 +186,7 @@ class DesktopConfig:
             "jme_token_masked": jme_token_masked,
             "linux_hub_url": self.linux_hub_url,
             "allowed_workspaces": [w.to_dict() for w in self.allowed_workspaces],
+            "allowed_media_roots": list(self.allowed_media_roots),
             "budget_daily_usd": self.budget_daily_usd,
             "budget_monthly_usd": self.budget_monthly_usd,
             "usd_to_cny_rate": self.usd_to_cny_rate,
@@ -201,6 +235,7 @@ class DesktopConfig:
             self.usd_to_cny_rate = DEFAULT_USD_TO_CNY
         self.pinned_project_ids = _clean_id_list(self.pinned_project_ids)
         self.hidden_project_ids = _clean_id_list(self.hidden_project_ids)
+        self.allowed_media_roots = _clean_media_roots(self.allowed_media_roots)
         self.jai_default_model_id = str(self.jai_default_model_id or "").strip()[:128]
         self.jai_fast_model_id = str(self.jai_fast_model_id or "").strip()[:128]
         if self.jai_web_search_mode not in ("auto", "force", "off"):
@@ -297,6 +332,9 @@ class ConfigStore:
                 raise ConfigError(f"{self.config_path} 必须是 JSON 对象")
         cfg = DesktopConfig.from_dict(raw)
         changed = False
+        if "allowed_media_roots" not in raw:
+            cfg.allowed_media_roots = default_media_roots()
+            changed = True
         if not cfg.node_id:
             cfg.node_id = uuid.uuid4().hex
             changed = True
@@ -359,6 +397,8 @@ class ConfigStore:
                     continue
                 if key == "allowed_workspaces":
                     data[key] = [WorkspaceEntry.from_any(w).to_dict() for w in (value or [])]
+                elif key == "allowed_media_roots":
+                    data[key] = _clean_media_roots(value)
                 elif key in data:
                     data[key] = value
             self._config = DesktopConfig.from_dict(data).sanitized()

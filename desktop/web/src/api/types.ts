@@ -50,6 +50,7 @@ export interface Settings {
   jme_token_masked: string;
   linux_hub_url: string;
   allowed_workspaces: WorkspaceSetting[];
+  allowed_media_roots?: string[];
   budget_daily_usd: number;
   budget_monthly_usd: number;
   usd_to_cny_rate: number;
@@ -683,4 +684,14 @@ export interface JmeBackupFile {
   path: string;
   size_bytes: number;
   created_at: string;
+}
+
+export interface OpsStatus {
+  tools: {
+    mdfind: boolean;
+    ffmpeg: boolean;
+    brew: boolean;
+  };
+  allowed_media_roots: string[];
+  recent_audit: Array<Record<string, unknown> & { ts?: string; action?: string }>;
 }

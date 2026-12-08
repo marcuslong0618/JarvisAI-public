@@ -33,12 +33,12 @@ from typing import Callable
 
 from fastapi import APIRouter, Depends
 
-from . import bridge, chat, cost, discovery, jme, memory, models, pairing, projects, schedules, system
+from . import bridge, chat, cost, discovery, files, jme, memory, models, ops, pairing, projects, schedules, system
 
 API_PREFIX = "/api/v1"
 
-#: Routers a paired phone may call (tier 2): memory + projects + agents + cost.
-DEVICE_REACHABLE = (jme, memory, cost, models, bridge, projects, schedules)
+#: Routers a paired phone may call (tier 2): memory + projects + agents + cost + files + ops.
+DEVICE_REACHABLE = (jme, memory, cost, models, bridge, projects, schedules, files, ops)
 
 #: Routers reserved for the desktop console (tier 3).
 CONSOLE_ONLY = (system, pairing, discovery, chat)
@@ -67,6 +67,7 @@ def build_api_router(
     api.include_router(system.health_router)
     api.include_router(pairing.public_router)
     api.include_router(discovery.public_router)
+    api.include_router(files.public_router)
 
     # Tier 2: a phone is a legitimate client here.
     for module in DEVICE_REACHABLE:

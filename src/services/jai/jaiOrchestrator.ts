@@ -22,6 +22,7 @@ import {
   type JaiCompletionFn,
   type JaiCostBreakdownVisualData,
   type JaiExecutionTrace,
+  type JaiMediaFileItem,
   type JaiPlanStep,
   type JaiVisualTrendPoint,
   type WebSearchMode,
@@ -91,6 +92,9 @@ function cloneTrace(trace: JaiExecutionTrace): JaiExecutionTrace {
     ...(trace.vizSpecs === undefined
       ? {}
       : { vizSpecs: trace.vizSpecs }),
+    ...(trace.mediaFiles === undefined
+      ? {}
+      : { mediaFiles: [...trace.mediaFiles] }),
   };
 }
 
@@ -775,6 +779,11 @@ export class JaiOrchestrator {
               trace.visualData = visual;
               trace.vizSpecs = buildCostVizSpecs(visual);
             }
+          } else if (step.toolName === 'file_search') {
+            const files = extractMediaFilesFromToolOutput(toolOutput);
+            if (files.length > 0) {
+              trace.mediaFiles = [...(trace.mediaFiles ?? []), ...files];
+            }
           } else {
             const extraSpecs = buildExtraToolVizSpecs(step.toolName, toolOutput);
             if (extraSpecs.length > 0) {
@@ -901,5 +910,49 @@ export class JaiOrchestrator {
       finishReason: lastFinishReason,
       trace: cloneTrace(trace),
     };
+  }
+}
+
+function extractMediaFilesFromToolOutput(toolOutput: string): JaiMediaFileItem[] {
+  const inner = toolOutput
+    .replace(/^<web-tool-result\b[^>]*>\n?/i, '')
+    .replace(/\n?<\/web-tool-result>$/i, '')
+    .trim();
+  try {
+    const parsed = JSON.parse(inner) as {
+      deviceName?: unknown;
+      items?: unknown;
+    };
+    if (!Array.isArray(parsed.items)) return [];
+    const deviceName = typeof parsed.deviceName === 'string' ? parsed.deviceName : undefined;
+    const out: JaiMediaFileItem[] = [];
+    for (const raw of parsed.items) {
+      if (typeof raw !== 'object' || raw === null) continue;
+      const item = raw as Record<string, unknown>;
+      const fileId = typeof item.fileId === 'string' ? item.fileId : typeof item.file_id === 'string' ? item.file_id : '';
+      const name = typeof item.name === 'string' ? item.name : '';
+      if (!fileId || !name) continue;
+      const rawKind = String(item.kind ?? 'doc');
+      const kind: JaiMediaFileItem['kind'] =
+        rawKind === 'video' || rawKind === 'audio' || rawKind === 'image' ? rawKind : 'doc';
+      out.push({
+        fileId,
+        name,
+        kind,
+        mimeType: typeof item.mimeType === 'string' ? item.mimeType : typeof item.mime_type === 'string' ? item.mime_type : 'application/octet-stream',
+        sizeBytes: Number(item.sizeBytes ?? item.size_bytes ?? 0) || 0,
+        rootLabel: typeof item.rootLabel === 'string' ? item.rootLabel : typeof item.root_label === 'string' ? item.root_label : '电脑',
+        ...(deviceName ? { deviceName } : {}),
+        canDirectPlay: Boolean(item.canDirectPlay ?? item.can_direct_play ?? false),
+        needsTranscode: Boolean(item.needsTranscode ?? item.needs_transcode ?? false),
+        streamUrl: typeof item.streamUrl === 'string' ? item.streamUrl : typeof item.stream_url === 'string' ? item.stream_url : null,
+        hlsUrl: typeof item.hlsUrl === 'string' ? item.hlsUrl : typeof item.hls_url === 'string' ? item.hls_url : null,
+        previewUrl: typeof item.previewUrl === 'string' ? item.previewUrl : typeof item.preview_url === 'string' ? item.preview_url : null,
+        expiresAt: typeof item.expiresAt === 'string' ? item.expiresAt : typeof item.expires_at === 'string' ? item.expires_at : null,
+      });
+    }
+    return out;
+  } catch {
+    return [];
   }
 }

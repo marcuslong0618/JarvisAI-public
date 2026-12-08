@@ -37,8 +37,13 @@ export const TOOL_RISK_LEVELS: Readonly<Record<string, RiskLevel>> = {
   market_quote: 'L0',
   weather_forecast: 'L0',
   smart_calc: 'L0',
+  file_search: 'L0',
+  cleanup_scan: 'L0',
   memory_write: 'L1',
   remote_agent_dispatch: 'L2',
+  download_file: 'L2',
+  cleanup_execute: 'L3',
+  install_software: 'L3',
 };
 
 const DESTRUCTIVE_TASK_PATTERN =
@@ -90,6 +95,11 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
   weather_forecast: '天气预报',
   smart_calc: '本地计算',
   remote_agent_dispatch: '远程派发任务',
+  file_search: '检索电脑文件',
+  cleanup_scan: '扫描电脑垃圾',
+  cleanup_execute: '清理电脑垃圾',
+  download_file: '电脑下载文件',
+  install_software: '安装电脑软件',
 };
 
 export function jaiToolLabelFor(name: string): string {
@@ -273,6 +283,26 @@ export interface DefaultJaiToolRegistryDeps {
   readPcBridgeStatus?: (context: ToolExecutionContext) => Promise<ToolExecutionResult>;
   dispatchRemoteAgent?: (
     args: { projectId: string; message: string; sessionId?: string },
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult>;
+  searchDesktopFiles?: (
+    args: { query: string; kind?: 'all' | 'video' | 'audio' | 'image' | 'doc'; limit?: number },
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult>;
+  scanDesktopCleanup?: (
+    args: { minAgeDays?: number },
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult>;
+  executeDesktopCleanup?: (
+    args: { confirmToken: string; itemIds: string[] },
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult>;
+  startDesktopDownload?: (
+    args: { url: string; filename?: string },
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult>;
+  installDesktopSoftware?: (
+    args: { package: string },
     context: ToolExecutionContext,
   ) => Promise<ToolExecutionResult>;
 }
@@ -558,6 +588,113 @@ export function createDefaultJaiToolRegistry(
     requiredArgKeys: ['mode'],
     timeoutMs: smartCalc.timeoutMs,
     execute: (args, context) => smartCalc.execute(args, context),
+  });
+
+  // 11. file_search (L0) — 电脑授权目录检索 + 前 3 个媒体自动签发流媒体令牌
+  registry.register({
+    name: 'file_search',
+    label: '检索电脑文件',
+    description: '在已配对电脑的授权目录中按关键词与类型（video/audio/image/doc/all）检索文件并返回流式播放地址。',
+    riskLevel: 'L0',
+    allowedArgKeys: ['query', 'kind', 'limit'],
+    requiredArgKeys: ['query'],
+    timeoutMs: 12_000,
+    async execute(args, context) {
+      if (deps.searchDesktopFiles === undefined) {
+        throw new ToolExecutionError('尚未配对电脑端，无法检索电脑文件。', 'not_configured');
+      }
+      const query = String(args.query ?? '').trim();
+      const rawKind = String(args.kind ?? 'all').trim().toLowerCase();
+      const kind =
+        rawKind === 'video' || rawKind === 'audio' || rawKind === 'image' || rawKind === 'doc'
+          ? rawKind
+          : 'all';
+      const rawLimit = typeof args.limit === 'number' ? args.limit : 10;
+      const limit = Math.min(Math.max(1, Math.floor(rawLimit)), 30);
+      return deps.searchDesktopFiles({ query, kind, limit }, context);
+    },
+  });
+
+  // 12. cleanup_scan (L0) — 只读扫描可清理垃圾文件
+  registry.register({
+    name: 'cleanup_scan',
+    label: '扫描电脑垃圾',
+    description: '只读扫描电脑授权目录中的过期安装包与临时文件，返回可释放空间与 confirmToken。',
+    riskLevel: 'L0',
+    allowedArgKeys: ['minAgeDays'],
+    requiredArgKeys: [],
+    timeoutMs: 12_000,
+    async execute(args, context) {
+      if (deps.scanDesktopCleanup === undefined) {
+        throw new ToolExecutionError('尚未配对电脑端，无法扫描电脑垃圾。', 'not_configured');
+      }
+      const minAgeDays = typeof args.minAgeDays === 'number' ? args.minAgeDays : 30;
+      return deps.scanDesktopCleanup({ minAgeDays }, context);
+    },
+  });
+
+  // 13. cleanup_execute (L3) — 高危强制审批，仅移入系统废纸篓
+  registry.register({
+    name: 'cleanup_execute',
+    label: '清理电脑垃圾',
+    description: '将扫描确认的文件移入电脑废纸篓（高危操作，必须经人工批准）。',
+    riskLevel: 'L3',
+    allowedArgKeys: ['confirmToken', 'itemIds'],
+    requiredArgKeys: ['confirmToken', 'itemIds'],
+    timeoutMs: 20_000,
+    async execute(args, context) {
+      if (deps.executeDesktopCleanup === undefined) {
+        throw new ToolExecutionError('尚未配对电脑端，无法清理电脑垃圾。', 'not_configured');
+      }
+      const confirmToken = String(args.confirmToken ?? '').trim();
+      const itemIds = Array.isArray(args.itemIds)
+        ? args.itemIds.map((x) => String(x)).filter((x) => x.length > 0)
+        : [];
+      return deps.executeDesktopCleanup({ confirmToken, itemIds }, context);
+    },
+  });
+
+  // 14. download_file (L2) — 受控强制审批，SSRF 守卫落盘授权下载目录
+  registry.register({
+    name: 'download_file',
+    label: '电脑下载文件',
+    description: '让电脑端从公网 URL 下载文件到授权下载目录（受控操作，必须经人工批准）。',
+    riskLevel: 'L2',
+    allowedArgKeys: ['url', 'filename'],
+    requiredArgKeys: ['url'],
+    timeoutMs: 15_000,
+    async execute(args, context) {
+      if (deps.startDesktopDownload === undefined) {
+        throw new ToolExecutionError('尚未配对电脑端，无法发起电脑下载。', 'not_configured');
+      }
+      const url = String(args.url ?? '').trim();
+      const filename =
+        typeof args.filename === 'string' && args.filename.trim().length > 0
+          ? args.filename.trim()
+          : undefined;
+      return deps.startDesktopDownload(
+        filename === undefined ? { url } : { url, filename },
+        context,
+      );
+    },
+  });
+
+  // 15. install_software (L3) — 高危强制审批，严格参数化 brew install
+  registry.register({
+    name: 'install_software',
+    label: '安装电脑软件',
+    description: '在已配对 Mac 上执行 brew install <pkg> 安装软件（高危操作，必须经人工批准）。',
+    riskLevel: 'L3',
+    allowedArgKeys: ['package'],
+    requiredArgKeys: ['package'],
+    timeoutMs: 120_000,
+    async execute(args, context) {
+      if (deps.installDesktopSoftware === undefined) {
+        throw new ToolExecutionError('尚未配对电脑端，无法安装软件。', 'not_configured');
+      }
+      const pkg = String(args.package ?? '').trim();
+      return deps.installDesktopSoftware({ package: pkg }, context);
+    },
   });
 
   return registry;

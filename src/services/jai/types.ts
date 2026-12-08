@@ -121,6 +121,22 @@ export interface JaiCostBreakdownVisualData {
 
 export type JaiVisualData = JaiCostBreakdownVisualData;
 
+export interface JaiMediaFileItem {
+  fileId: string;
+  name: string;
+  kind: 'video' | 'audio' | 'image' | 'doc';
+  mimeType: string;
+  sizeBytes: number;
+  rootLabel: string;
+  deviceName?: string;
+  canDirectPlay: boolean;
+  needsTranscode: boolean;
+  streamUrl: string | null;
+  hlsUrl: string | null;
+  previewUrl: string | null;
+  expiresAt?: string | null;
+}
+
 export interface JaiExecutionTrace {
   intent: IntentCategory;
   intentSource: 'rule' | 'fast_model' | 'fallback';
@@ -136,6 +152,7 @@ export interface JaiExecutionTrace {
   aborted?: boolean;
   visualData?: JaiVisualData | null;
   vizSpecs?: VizSpec[];
+  mediaFiles?: JaiMediaFileItem[];
 }
 
 export interface JaiTextMessage {

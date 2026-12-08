@@ -58,6 +58,13 @@ const MARKET_FALLBACK_PATTERN =
 const WEATHER_FALLBACK_PATTERN = /(天气|气温|预报|下雨|降雪)/i;
 const CALC_FALLBACK_PATTERN =
   /(房贷|等额本息|月供|复利|定投|年化收益|换算|^\s*计算\s*[\d(])/i;
+const FILE_SEARCH_FALLBACK_PATTERN =
+  /((在|去|从)?(电脑|mac|桌面).*(找|搜|查|看|播放|打开).*(文件|视频|电影|音频|音乐|图片|照片|文档|pdf|资料))|(在线看|在线播放|流式播放)/i;
+const CLEANUP_SCAN_FALLBACK_PATTERN =
+  /(扫描|清理|清一下).*(电脑|mac)?.*(垃圾|缓存|安装包|临时文件)/i;
+const DOWNLOAD_FALLBACK_PATTERN = /https?:\/\/[^\s]+/i;
+const INSTALL_FALLBACK_PATTERN =
+  /(在\s*(mac|电脑)\s*上?(?:安装|装一下|装)\s*([a-z0-9@._+-]{1,64}))|(brew\s+install\s+([a-z0-9@._+-]{1,64}))/i;
 
 function stripThinkingAndFences(raw: string): string {
   // 1. 剥离 <think>...</think> 思考块（含多个或大小写变体）
@@ -168,6 +175,86 @@ function buildDeterministicFallbackPlan(
         retries: 0,
       },
     ];
+  }
+
+  if (FILE_SEARCH_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('file_search')) {
+    const kind = /(视频|电影|片|mp4|mov)/i.test(userMessage)
+      ? 'video'
+      : /(音频|音乐|歌|mp3|m4a)/i.test(userMessage)
+        ? 'audio'
+        : /(图片|照片|截图|png|jpg)/i.test(userMessage)
+          ? 'image'
+          : /(文档|pdf|代码|markdown|txt)/i.test(userMessage)
+            ? 'doc'
+            : 'all';
+    const cleanedQuery = userMessage
+      .replace(/^(?:帮我在|在|帮我|请)?(?:电脑|mac|桌面)(?:上|里)?(?:找一下|找|搜一下|搜|查一下|查|在线看|播放|打开)\s*/i, '')
+      .replace(/(?:这个|那个)?(?:视频|电影|文件|音频|图片|文档)$/i, '')
+      .trim();
+    const args = { query: cleanedQuery || userMessage.trim(), kind, limit: 10 };
+    return [
+      {
+        id: 'step_1',
+        title: '检索电脑文件与流媒体',
+        toolName: 'file_search',
+        args,
+        riskLevel: toolRegistry.getRiskLevel('file_search', args),
+        status: 'pending',
+        retries: 0,
+      },
+    ];
+  }
+
+  if (CLEANUP_SCAN_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('cleanup_scan')) {
+    const args = { minAgeDays: 30 };
+    return [
+      {
+        id: 'step_1',
+        title: '扫描电脑可清理文件',
+        toolName: 'cleanup_scan',
+        args,
+        riskLevel: toolRegistry.getRiskLevel('cleanup_scan', args),
+        status: 'pending',
+        retries: 0,
+      },
+    ];
+  }
+
+  if (/下载/i.test(userMessage) && DOWNLOAD_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('download_file')) {
+    const urlMatch = DOWNLOAD_FALLBACK_PATTERN.exec(userMessage);
+    if (urlMatch?.[0]) {
+      const args = { url: urlMatch[0] };
+      return [
+        {
+          id: 'step_1',
+          title: '下载文件到电脑',
+          toolName: 'download_file',
+          args,
+          riskLevel: toolRegistry.getRiskLevel('download_file', args),
+          status: 'pending',
+          retries: 0,
+        },
+      ];
+    }
+  }
+
+  if (INSTALL_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('install_software')) {
+    const m = INSTALL_FALLBACK_PATTERN.exec(userMessage);
+    const pkg = (m?.[2] ?? m?.[4] ?? '').trim().toLowerCase();
+    if (pkg) {
+      const args = { package: pkg };
+      return [
+        {
+          id: 'step_1',
+          title: `安装软件 (brew install ${pkg})`,
+          toolName: 'install_software',
+          args,
+          riskLevel: toolRegistry.getRiskLevel('install_software', args),
+          status: 'pending',
+          retries: 0,
+        },
+      ];
+    }
   }
 
   if (MARKET_FALLBACK_PATTERN.test(userMessage) && toolRegistry.has('market_quote')) {

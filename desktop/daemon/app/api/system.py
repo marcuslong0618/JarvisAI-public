@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Request
 
 from ..config import ALLOW_LAN_ENV, LAN_HOST, LOOPBACK_HOSTS
 from ..container import DesktopApp
-from ..errors import BadRequest
+from ..errors import BadRequest, Forbidden
 from ..security import mask_secret
+from ..services.media_files import is_sensitive_path
 
 router = APIRouter(tags=["settings"])
 health_router = APIRouter(tags=["health"])
@@ -21,6 +22,7 @@ EDITABLE_FIELDS = {
     "jme_base_url",
     "linux_hub_url",
     "allowed_workspaces",
+    "allowed_media_roots",
     "budget_daily_usd",
     "budget_monthly_usd",
     "usd_to_cny_rate",
@@ -139,6 +141,20 @@ def _validate_patch(patch: Dict[str, Any]) -> None:
                 path = str(item or "").strip()
             if path and not _looks_absolute(path):
                 raise BadRequest("invalid_request", "工作区路径必须为绝对路径（/ 或 ~ 开头，Windows 为 C:\\ 或 \\\\host\\share）")
+    if "allowed_media_roots" in patch:
+        roots = patch["allowed_media_roots"]
+        if not isinstance(roots, list):
+            raise BadRequest("invalid_request", "allowed_media_roots 必须是数组")
+        if len(roots) > 32:
+            raise BadRequest("invalid_request", "allowed_media_roots 最多 32 项")
+        for item in roots:
+            raw = str(item or "").strip()
+            if not raw or not _looks_absolute(raw):
+                raise BadRequest("invalid_request", "授权媒体目录必须为绝对路径（/ 或 ~ 开头）")
+            from pathlib import Path
+
+            if is_sensitive_path(Path(os.path.expanduser(raw))):
+                raise Forbidden("path_forbidden", "禁止将系统或凭据敏感目录加入媒体白名单")
     for field in ("device_name", "linux_hub_url", "cc_switch_db_path"):
         if field in patch:
             patch[field] = str(patch[field] or "").strip()[:400]

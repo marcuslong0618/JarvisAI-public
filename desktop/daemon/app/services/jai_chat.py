@@ -61,6 +61,11 @@ TOOL_PERMISSIONS: Dict[str, str] = {
     "web_fetch": "L0",
     "memory_write": "L1",
     "bridge_dispatch": "L2",
+    "file_search": "L0",
+    "cleanup_scan": "L0",
+    "download_file": "L2",
+    "cleanup_execute": "L3",
+    "install_software": "L3",
 }
 
 TALK_NORMAL_SYSTEM = (
@@ -775,6 +780,46 @@ class JaiChatEngine:
                 "agent": run.get("agent"),
             }
 
+        if name == "file_search":
+            query = str(args.get("query") or "").strip()
+            kind = str(args.get("kind") or "all").strip().lower()
+            limit = max(1, min(int(args.get("limit") or 10), 30))
+            res = self.desktop.media_files.search_files(query=query, kind=kind, limit=limit)
+            items = res.get("items") or []
+            enriched: List[Dict[str, Any]] = []
+            for idx, item in enumerate(items):
+                row = dict(item)
+                if idx < 3 and item.get("file_id"):
+                    try:
+                        tok = self.desktop.media_files.issue_stream_token(file_id=str(item["file_id"]))
+                        row["stream_url"] = tok["stream_url"]
+                        row["hls_url"] = tok["hls_url"]
+                        row["preview_url"] = tok["preview_url"]
+                        row["expires_at"] = tok["expires_at"]
+                    except Exception:
+                        pass
+                enriched.append(row)
+            return {"query": query, "kind": kind, "count": len(enriched), "items": enriched}
+
+        if name == "cleanup_scan":
+            min_age_days = int(args.get("min_age_days") if args.get("min_age_days") is not None else 30)
+            return self.desktop.mac_ops.scan_cleanup(min_age_days=min_age_days)
+
+        if name == "cleanup_execute":
+            confirm_token = str(args.get("confirm_token") or "")
+            raw_ids = args.get("item_ids")
+            item_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else []
+            return self.desktop.mac_ops.execute_cleanup(confirm_token, item_ids)
+
+        if name == "download_file":
+            url = str(args.get("url") or "").strip()
+            filename = str(args["filename"]) if args.get("filename") else None
+            return await self.desktop.mac_ops.start_download(url, filename=filename)
+
+        if name == "install_software":
+            package = str(args.get("package") or "").strip()
+            return self.desktop.mac_ops.execute_install(package)
+
         raise BadRequest("unknown_tool", f"未实现工具: {name}")
 
     async def _fetch_weather(self, city: str) -> Dict[str, Any]:
@@ -1214,6 +1259,16 @@ class JaiChatEngine:
             projects = self.desktop.config.allowed_workspaces
             pid = projects[0].id if projects else "default"
             calls.append({"tool": "bridge_dispatch", "args": {"project_id": pid, "prompt": text[:1000]}})
+
+        if any(k in low for k in ("找文件", "搜文件", "找视频", "搜视频", "在线看", "播放电脑")):
+            kind = "video" if any(k in low for k in ("视频", "电影", "片", "mp4")) else "all"
+            calls.append({"tool": "file_search", "args": {"query": text[:80], "kind": kind, "limit": 10}})
+
+        if any(k in low for k in ("扫描垃圾", "扫描电脑垃圾", "清理电脑垃圾", "清理垃圾")):
+            calls.append({"tool": "cleanup_scan", "args": {"min_age_days": 30}})
+
+        if urls and any(k in low for k in ("下载", "保存文件")):
+            calls.append({"tool": "download_file", "args": {"url": urls[0]}})
 
         if not calls and should_auto_web_search(text, web_mode):
             calls.append({"tool": "web_search", "args": {"query": text[:160]}})

@@ -163,6 +163,120 @@ export async function initializeChatEngine(): Promise<ChatEngine> {
           summary: `已派发 · ${runRes.run.status}`,
         };
       },
+      searchDesktopFiles: async (args) => {
+        const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+        const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+        const store = await getDesktopLinkStore();
+        const link = await store.readLink();
+        if (link === null) {
+          throw new Error('尚未配对电脑端，无法检索电脑文件。');
+        }
+        const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
+        const searchRes = await client.searchFiles(args.query, args.kind ?? 'all', args.limit ?? 10);
+        const enriched = await Promise.all(
+          searchRes.items.map(async (item, idx) => {
+            let streamUrl: string | null = null;
+            let hlsUrl: string | null = null;
+            let previewUrl: string | null = null;
+            let expiresAt: string | null = null;
+            if (idx < 3) {
+              try {
+                const tok = await client.issueStreamToken(item.file_id);
+                streamUrl = tok.stream_url;
+                hlsUrl = tok.hls_url;
+                previewUrl = tok.preview_url;
+                expiresAt = tok.expires_at;
+              } catch {
+                /* token issue failure should not drop search item */
+              }
+            }
+            return {
+              fileId: item.file_id,
+              name: item.name,
+              kind: item.kind,
+              mimeType: item.mime_type,
+              sizeBytes: item.size_bytes,
+              rootLabel: item.root_label,
+              canDirectPlay: item.can_direct_play,
+              needsTranscode: item.needs_transcode,
+              streamUrl,
+              hlsUrl,
+              previewUrl,
+              expiresAt,
+            };
+          }),
+        );
+        return {
+          content: JSON.stringify({
+            deviceName: link.deviceName,
+            query: searchRes.query,
+            kind: searchRes.kind,
+            count: enriched.length,
+            items: enriched,
+          }),
+          summary: `命中 ${enriched.length} 个电脑文件`,
+        };
+      },
+      scanDesktopCleanup: async (args) => {
+        const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+        const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+        const store = await getDesktopLinkStore();
+        const link = await store.readLink();
+        if (link === null) {
+          throw new Error('尚未配对电脑端，无法扫描电脑垃圾。');
+        }
+        const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
+        const res = await client.scanCleanup(args.minAgeDays ?? 30);
+        return {
+          content: JSON.stringify(res),
+          summary: `发现 ${res.count} 项可清理（${Math.round(res.total_bytes / 1024)} KB）`,
+        };
+      },
+      executeDesktopCleanup: async (args) => {
+        const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+        const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+        const store = await getDesktopLinkStore();
+        const link = await store.readLink();
+        if (link === null) {
+          throw new Error('尚未配对电脑端，无法执行清理。');
+        }
+        const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
+        const res = await client.executeCleanup(args.confirmToken, args.itemIds);
+        return {
+          content: JSON.stringify(res),
+          summary: `已移入废纸篓 ${res.moved_count} 项`,
+        };
+      },
+      startDesktopDownload: async (args) => {
+        const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+        const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+        const store = await getDesktopLinkStore();
+        const link = await store.readLink();
+        if (link === null) {
+          throw new Error('尚未配对电脑端，无法启动电脑下载。');
+        }
+        const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
+        const res = await client.startDownload(args.url, args.filename);
+        return {
+          content: JSON.stringify(res),
+          summary: `已开始下载 ${res.filename}`,
+        };
+      },
+      installDesktopSoftware: async (args) => {
+        const { MediaOpsClient } = await import('@/services/bridge/mediaOpsClient');
+        const { getDesktopLinkStore } = await import('@/services/security/apiKeyStore');
+        const store = await getDesktopLinkStore();
+        const link = await store.readLink();
+        if (link === null) {
+          throw new Error('尚未配对电脑端，无法安装软件。');
+        }
+        const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
+        const res = await client.executeInstall(args.package);
+        return {
+          content: JSON.stringify(res),
+          summary: res.ok ? `已安装 ${res.package}` : `安装 ${res.package} 失败`,
+        };
+      },
     });
 
     engine = new RealChatEngine({

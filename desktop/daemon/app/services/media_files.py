@@ -1,0 +1,574 @@
+"""Mac file search, path whitelist guard, short-lived stream tokens, and optional HLS."""
+from __future__ import annotations
+
+import hashlib
+import mimetypes
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from ..audit import AuditLog
+from ..config import ConfigStore
+from ..errors import ApiError, BadRequest, Forbidden, Gone, NotFound
+
+VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"})
+AUDIO_EXTS = frozenset({".mp3", ".m4a", ".wav", ".flac"})
+IMAGE_EXTS = frozenset({".jpg", ".jpeg", ".png", ".webp", ".heic"})
+DOC_EXTS = frozenset({".pdf", ".md", ".txt", ".json", ".csv", ".py", ".ts", ".tsx", ".js"})
+
+DIRECT_PLAY_EXTS = frozenset({".mp4", ".mov", ".m4v", ".mp3", ".m4a"})
+TRANSCODE_EXTS = frozenset({".mkv", ".avi", ".webm"})
+TEXT_PREVIEW_EXTS = frozenset({".md", ".txt", ".json", ".csv", ".py", ".ts", ".tsx", ".js"})
+
+STREAM_TOKEN_TTL_SECONDS = 30 * 60
+HLS_IDLE_TIMEOUT_SECONDS = 120
+MAX_WALK_ENTRIES = 5000
+SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".Trash"})
+
+_FORBIDDEN_SYSTEM_PREFIXES = (
+    "/System",
+    "/etc",
+    "/usr",
+    "/var",
+    "/bin",
+    "/sbin",
+    "/private/etc",
+    "/private/var",
+    "/private/System",
+    "/Library/Keychains",
+)
+_SENSITIVE_DIR_NAMES = frozenset(
+    {".ssh", ".aws", ".gnupg", ".kube", ".jarvis-desktop", ".cc-switch"}
+)
+
+_ROOT_LABELS = {
+    "Movies": "影片",
+    "Documents": "文稿",
+    "Downloads": "下载",
+    "Desktop": "桌面",
+    "Pictures": "图片",
+    "Music": "音乐",
+}
+
+_MIME_OVERRIDES = {
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".m4v": "video/x-m4v",
+    ".mkv": "video/x-matroska",
+    ".avi": "video/x-msvideo",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav",
+    ".flac": "audio/flac",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".heic": "image/heic",
+    ".pdf": "application/pdf",
+    ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8",
+    ".py": "text/plain; charset=utf-8",
+    ".ts": "text/plain; charset=utf-8",
+    ".tsx": "text/plain; charset=utf-8",
+    ".js": "text/plain; charset=utf-8",
+}
+
+
+def _now_iso(ts: Optional[float] = None) -> str:
+    dt = datetime.fromtimestamp(ts if ts is not None else time.time(), tz=timezone.utc)
+    return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def is_sensitive_path(path: Path) -> bool:
+    """Return True if *path* points into a sensitive system or credential directory."""
+    try:
+        resolved = path.expanduser().resolve(strict=False)
+    except OSError:
+        return True
+    resolved_str = str(resolved)
+    if resolved_str == "/private":
+        return True
+
+    # Allow OS temporary directories (e.g. /tmp -> /private/tmp, macOS /private/var/folders)
+    # while still requiring explicit allowed_roots membership later.
+    temp_root = Path(tempfile.gettempdir()).resolve(strict=False)
+    in_temp_dir = (
+        resolved == temp_root
+        or resolved.is_relative_to(temp_root)
+        or resolved_str == "/private/tmp"
+        or resolved_str.startswith("/private/tmp/")
+    )
+
+    if not in_temp_dir:
+        for prefix in _FORBIDDEN_SYSTEM_PREFIXES:
+            if resolved_str == prefix or resolved_str.startswith(prefix + "/"):
+                return True
+    for part in resolved.parts:
+        if part in _SENSITIVE_DIR_NAMES:
+            return True
+    home = Path(os.path.expanduser("~")).resolve(strict=False)
+    for name in _SENSITIVE_DIR_NAMES:
+        sens = home / name
+        if resolved == sens or resolved.is_relative_to(sens):
+            return True
+    return False
+
+
+def resolve_authorized_file(
+    raw_path: str | Path,
+    allowed_roots: Sequence[str | Path],
+) -> Path:
+    """Resolve *raw_path*, reject traversal / symlink escape / sensitive dirs."""
+    raw_str = str(raw_path or "").strip()
+    if not raw_str or "\x00" in raw_str:
+        raise Forbidden("path_forbidden", "路径为空或包含非法字符")
+    candidate = Path(os.path.expanduser(raw_str))
+    if ".." in candidate.parts:
+        raise Forbidden("path_forbidden", "禁止路径穿越访问")
+    try:
+        resolved = candidate.resolve(strict=False)
+    except OSError as exc:
+        raise Forbidden("path_forbidden", f"无法解析路径: {exc}") from exc
+
+    if is_sensitive_path(resolved):
+        raise Forbidden("path_forbidden", "禁止访问系统或凭据敏感目录")
+
+    for root in allowed_roots:
+        root_str = str(root or "").strip()
+        if not root_str:
+            continue
+        try:
+            root_resolved = Path(os.path.expanduser(root_str)).resolve(strict=False)
+        except OSError:
+            continue
+        if is_sensitive_path(root_resolved):
+            continue
+        if resolved == root_resolved or resolved.is_relative_to(root_resolved):
+            return resolved
+
+    raise Forbidden("path_forbidden", "目标路径不在授权媒体目录白名单内")
+
+
+def classify_extension(ext: str) -> Optional[str]:
+    lower = ext.lower()
+    if lower in VIDEO_EXTS:
+        return "video"
+    if lower in AUDIO_EXTS:
+        return "audio"
+    if lower in IMAGE_EXTS:
+        return "image"
+    if lower in DOC_EXTS:
+        return "doc"
+    return None
+
+
+def guess_mime_type(path: Path) -> str:
+    ext = path.suffix.lower()
+    if ext in _MIME_OVERRIDES:
+        return _MIME_OVERRIDES[ext]
+    guessed, _ = mimetypes.guess_type(str(path))
+    return guessed or "application/octet-stream"
+
+
+def _root_label_for(root_resolved: Path) -> str:
+    return _ROOT_LABELS.get(root_resolved.name, root_resolved.name or "目录")
+
+
+@dataclass
+class IndexedFile:
+    file_id: str
+    path: Path
+    name: str
+    kind: str
+    mime_type: str
+    size_bytes: int
+    modified_at: str
+    root_label: str
+    can_direct_play: bool
+    needs_transcode: bool
+
+    def to_public_dict(self) -> Dict[str, Any]:
+        return {
+            "file_id": self.file_id,
+            "name": self.name,
+            "kind": self.kind,
+            "mime_type": self.mime_type,
+            "size_bytes": self.size_bytes,
+            "modified_at": self.modified_at,
+            "root_label": self.root_label,
+            "can_direct_play": self.can_direct_play,
+            "needs_transcode": self.needs_transcode,
+        }
+
+
+@dataclass
+class StreamTokenRecord:
+    token: str
+    file_id: str
+    path: Path
+    name: str
+    kind: str
+    mime_type: str
+    size_bytes: int
+    can_direct_play: bool
+    needs_transcode: bool
+    expires_at: float
+
+
+class HlsTranscodeManager:
+    """Optional on-demand ffmpeg HLS transcoder with idle cleanup."""
+
+    def __init__(self, base_dir: Optional[Path] = None) -> None:
+        self.base_dir = Path(base_dir or "/tmp/jarvis_hls")
+        self._lock = threading.Lock()
+        self._procs: Dict[str, Tuple[subprocess.Popen[bytes], float]] = {}
+
+    @property
+    def ffmpeg_available(self) -> bool:
+        return shutil.which("ffmpeg") is not None
+
+    def ensure_hls_segment(self, record: StreamTokenRecord, segment: str) -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", segment):
+            raise BadRequest("invalid_segment", "非法切片文件名")
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            raise ApiError(
+                501,
+                "ffmpeg_unavailable",
+                "本机未安装 ffmpeg，暂不支持实时转码播放",
+            )
+        out_dir = self.base_dir / record.token
+        out_dir.mkdir(parents=True, exist_ok=True)
+        playlist = out_dir / "index.m3u8"
+        with self._lock:
+            self._cleanup_idle_locked()
+            if record.token not in self._procs and not playlist.exists():
+                cmd = [
+                    ffmpeg_bin,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-i",
+                    str(record.path),
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-c:a",
+                    "aac",
+                    "-f",
+                    "hls",
+                    "-hls_time",
+                    "4",
+                    "-hls_list_size",
+                    "0",
+                    "-hls_segment_filename",
+                    str(out_dir / "seg_%04d.ts"),
+                    str(playlist),
+                ]
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    shell=False,
+                )
+                self._procs[record.token] = (proc, time.time())
+            elif record.token in self._procs:
+                proc, _ = self._procs[record.token]
+                self._procs[record.token] = (proc, time.time())
+
+        target = (out_dir / segment).resolve(strict=False)
+        if not target.is_relative_to(out_dir.resolve(strict=False)):
+            raise Forbidden("path_forbidden", "禁止路径穿越")
+        deadline = time.time() + 8.0
+        while not target.exists() and time.time() < deadline:
+            time.sleep(0.15)
+        if not target.is_file():
+            raise NotFound("segment_not_ready", "转码切片尚未就绪，请稍后重试")
+        return target
+
+    def _cleanup_idle_locked(self) -> None:
+        now = time.time()
+        expired: List[str] = []
+        for token, (proc, last_seen) in self._procs.items():
+            if now - last_seen > HLS_IDLE_TIMEOUT_SECONDS or proc.poll() is not None:
+                if proc.poll() is None:
+                    proc.terminate()
+                expired.append(token)
+        for token in expired:
+            self._procs.pop(token, None)
+            if now - (0 if not (self.base_dir / token).exists() else 0) > 0:
+                shutil.rmtree(self.base_dir / token, ignore_errors=True)
+
+    def shutdown(self) -> None:
+        with self._lock:
+            for token, (proc, _) in list(self._procs.items()):
+                try:
+                    if proc.poll() is None:
+                        proc.terminate()
+                except OSError:
+                    pass
+                shutil.rmtree(self.base_dir / token, ignore_errors=True)
+            self._procs.clear()
+
+
+class MediaFilesService:
+    """Authorized media/document search + 30-minute single-file stream tokens."""
+
+    def __init__(self, store: ConfigStore, *, audit: Optional[AuditLog] = None) -> None:
+        self.store = store
+        self.audit = audit
+        self._lock = threading.RLock()
+        self._index: Dict[str, IndexedFile] = {}
+        self._tokens: Dict[str, StreamTokenRecord] = {}
+        self.hls = HlsTranscodeManager()
+
+    def allowed_roots(self) -> List[Path]:
+        out: List[Path] = []
+        for raw in self.store.config.allowed_media_roots:
+            p = Path(os.path.expanduser(str(raw)))
+            try:
+                resolved = p.resolve(strict=False)
+            except OSError:
+                continue
+            if not is_sensitive_path(resolved) and resolved.is_dir():
+                out.append(resolved)
+        return out
+
+    def _make_file_id(self, resolved: Path) -> str:
+        node_id = self.store.config.node_id or "local"
+        digest = hashlib.sha256(f"{node_id}:{resolved}".encode("utf-8")).hexdigest()
+        return digest[:24]
+
+    def _build_entry(self, resolved: Path, root_resolved: Path) -> Optional[IndexedFile]:
+        try:
+            st = resolved.stat()
+        except OSError:
+            return None
+        if not resolved.is_file():
+            return None
+        ext = resolved.suffix.lower()
+        kind = classify_extension(ext)
+        if kind is None:
+            return None
+        file_id = self._make_file_id(resolved)
+        entry = IndexedFile(
+            file_id=file_id,
+            path=resolved,
+            name=resolved.name,
+            kind=kind,
+            mime_type=guess_mime_type(resolved),
+            size_bytes=int(st.st_size),
+            modified_at=_now_iso(st.st_mtime),
+            root_label=_root_label_for(root_resolved),
+            can_direct_play=ext in DIRECT_PLAY_EXTS,
+            needs_transcode=ext in TRANSCODE_EXTS,
+        )
+        with self._lock:
+            self._index[file_id] = entry
+        return entry
+
+    def _mdfind_candidates(self, root: Path, query: str, limit: int) -> List[Path]:
+        if sys.platform != "darwin" or not shutil.which("mdfind") or not query:
+            return []
+        safe_q = re.sub(r"[\"\\'\n\r]", " ", query).strip()
+        if not safe_q:
+            return []
+        expr = f'kMDItemFSName == "*{safe_q}*"cd'
+        try:
+            proc = subprocess.run(
+                ["mdfind", "-onlyin", str(root), expr],
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if proc.returncode != 0:
+            return []
+        out: List[Path] = []
+        for line in proc.stdout.splitlines():
+            p = line.strip()
+            if p:
+                out.append(Path(p))
+                if len(out) >= limit * 3:
+                    break
+        return out
+
+    def _walk_candidates(self, root: Path, query_lower: str, limit: int) -> List[Path]:
+        out: List[Path] = []
+        scanned = 0
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = [
+                d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
+            ]
+            for fname in filenames:
+                scanned += 1
+                if scanned > MAX_WALK_ENTRIES:
+                    return out
+                if fname.startswith("."):
+                    continue
+                if query_lower and query_lower not in fname.lower():
+                    continue
+                out.append(Path(dirpath) / fname)
+                if len(out) >= limit * 3:
+                    return out
+        return out
+
+    def search_files(
+        self,
+        query: str = "",
+        *,
+        kind: str = "all",
+        limit: int = 30,
+    ) -> Dict[str, Any]:
+        clean_kind = str(kind or "all").strip().lower()
+        if clean_kind not in ("all", "video", "audio", "image", "doc"):
+            raise BadRequest("invalid_kind", "kind 必须是 all / video / audio / image / doc")
+        clean_limit = max(1, min(int(limit or 30), 60))
+        clean_query = str(query or "").strip()[:120]
+        query_lower = clean_query.lower()
+
+        roots = self.allowed_roots()
+        results: List[IndexedFile] = []
+        seen_ids = set()
+
+        for root in roots:
+            candidates = self._mdfind_candidates(root, clean_query, clean_limit)
+            if not candidates:
+                candidates = self._walk_candidates(root, query_lower, clean_limit)
+            for cand in candidates:
+                try:
+                    resolved = resolve_authorized_file(cand, [root])
+                except Forbidden:
+                    continue
+                entry = self._build_entry(resolved, root)
+                if entry is None:
+                    continue
+                if clean_kind != "all" and entry.kind != clean_kind:
+                    continue
+                if query_lower and query_lower not in entry.name.lower():
+                    continue
+                if entry.file_id in seen_ids:
+                    continue
+                seen_ids.add(entry.file_id)
+                results.append(entry)
+                if len(results) >= clean_limit:
+                    break
+            if len(results) >= clean_limit:
+                break
+
+        results.sort(key=lambda item: item.modified_at, reverse=True)
+        return {
+            "query": clean_query,
+            "kind": clean_kind,
+            "count": len(results),
+            "items": [item.to_public_dict() for item in results[:clean_limit]],
+        }
+
+    def issue_stream_token(
+        self,
+        *,
+        file_id: Optional[str] = None,
+        path: Optional[str] = None,
+        ttl_seconds: int = STREAM_TOKEN_TTL_SECONDS,
+    ) -> Dict[str, Any]:
+        roots = [str(r) for r in self.allowed_roots()]
+        entry: Optional[IndexedFile] = None
+        if file_id:
+            with self._lock:
+                entry = self._index.get(str(file_id).strip())
+            if entry is None:
+                raise NotFound("file_not_found", "未找到该文件句柄，请先重新搜索文件")
+            resolved = resolve_authorized_file(entry.path, roots)
+        elif path:
+            resolved = resolve_authorized_file(path, roots)
+            matched_root = next(
+                (r for r in self.allowed_roots() if resolved == r or resolved.is_relative_to(r)),
+                resolved.parent,
+            )
+            entry = self._build_entry(resolved, matched_root)
+            if entry is None:
+                raise NotFound("file_not_found", "目标文件不存在或类型不受支持")
+        else:
+            raise BadRequest("invalid_request", "必须提供 file_id 或 path")
+
+        if not resolved.is_file():
+            raise NotFound("file_not_found", "目标文件不存在")
+
+        token = secrets.token_urlsafe(24)
+        expires_at = time.time() + max(1, int(ttl_seconds))
+        record = StreamTokenRecord(
+            token=token,
+            file_id=entry.file_id,
+            path=resolved,
+            name=entry.name,
+            kind=entry.kind,
+            mime_type=entry.mime_type,
+            size_bytes=resolved.stat().st_size,
+            can_direct_play=entry.can_direct_play,
+            needs_transcode=entry.needs_transcode,
+            expires_at=expires_at,
+        )
+        with self._lock:
+            self._prune_expired_tokens_locked()
+            self._tokens[token] = record
+
+        hls_url = (
+            f"/api/v1/files/hls/{token}/index.m3u8"
+            if (record.needs_transcode and self.hls.ffmpeg_available)
+            else None
+        )
+        return {
+            "stream_token": token,
+            "file_id": record.file_id,
+            "name": record.name,
+            "kind": record.kind,
+            "mime_type": record.mime_type,
+            "size_bytes": record.size_bytes,
+            "can_direct_play": record.can_direct_play,
+            "needs_transcode": record.needs_transcode,
+            "stream_url": f"/api/v1/files/stream/{token}",
+            "hls_url": hls_url,
+            "preview_url": f"/api/v1/files/preview/{token}",
+            "expires_at": _now_iso(expires_at),
+        }
+
+    def resolve_token(self, token: str) -> StreamTokenRecord:
+        clean = str(token or "").strip()
+        with self._lock:
+            rec = self._tokens.get(clean)
+        if rec is None:
+            raise NotFound("stream_token_not_found", "流媒体令牌无效或不存在")
+        if time.time() > rec.expires_at:
+            with self._lock:
+                self._tokens.pop(clean, None)
+            raise Gone("stream_token_expired", "流媒体令牌已过期，请重新申请")
+        if not rec.path.is_file():
+            raise NotFound("file_not_found", "文件已被移除或不存在")
+        return rec
+
+    def _prune_expired_tokens_locked(self) -> None:
+        now = time.time()
+        expired = [k for k, v in self._tokens.items() if now > v.expires_at]
+        for k in expired:
+            self._tokens.pop(k, None)
+
+    def shutdown(self) -> None:
+        self.hls.shutdown()

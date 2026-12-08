@@ -22,9 +22,22 @@ const MARKET_PATTERN =
   /(股价|股票|市值|汇率|金价|黄金|比特币|btc|以太坊|eth|solana|纳斯达克|标普500|恒生指数|上证指数|苹果|英伟达|特斯拉|腾讯|茅台)/i;
 const WEATHER_PATTERN = /(天气|气温|预报|下雨|降雪|穿衣)/i;
 
+const FILE_MEDIA_PATTERN =
+  /((在|去|从)?(电脑|mac|桌面).*(找|搜|查|看|播放|打开).*(文件|视频|电影|音频|音乐|图片|照片|文档|pdf|资料))|(在线看|在线播放|流式播放)|(找一下.*(视频|电影|文件))/i;
+const CLEANUP_PATTERN =
+  /(扫描|清理|清一下|删掉).*(电脑|mac)?.*(垃圾|缓存|安装包|临时文件)/i;
+const DOWNLOAD_TO_MAC_PATTERN =
+  /((让|帮我用)?(电脑|mac)?.*下载\s*https?:\/\/)|(下载这个(文件|链接|包)\s*https?:\/\/)/i;
+const INSTALL_MAC_PATTERN =
+  /(在\s*(mac|电脑)\s*上?(安装|装一下|装)|(用|通过)\s*brew\s*(安装|装))/i;
+
 const NON_WEB_PLAN_PATTERNS: readonly RegExp[] = [
   COST_PATTERN,
   CALC_PATTERN,
+  FILE_MEDIA_PATTERN,
+  CLEANUP_PATTERN,
+  DOWNLOAD_TO_MAC_PATTERN,
+  INSTALL_MAC_PATTERN,
   /(电脑|桌面|工作台).*(状态|进度|运行|项目|分支)/i,
   /pc\s*bridge/i,
   /(远程|派发|让电脑).*(执行|运行|处理|跑)/i,
@@ -106,11 +119,26 @@ export function needsAutoWebSearch(userMessage: string): boolean {
 
 export function suggestDeterministicTool(
   userMessage: string,
-): 'market_quote' | 'weather_forecast' | 'smart_calc' | 'cost_summary' | 'pc_bridge_status' | 'web_search' | null {
+):
+  | 'market_quote'
+  | 'weather_forecast'
+  | 'smart_calc'
+  | 'cost_summary'
+  | 'pc_bridge_status'
+  | 'file_search'
+  | 'cleanup_scan'
+  | 'download_file'
+  | 'install_software'
+  | 'web_search'
+  | null {
   const text = userMessage.trim();
   if (text.length === 0) return null;
   if (COST_PATTERN.test(text)) return 'cost_summary';
   if (CALC_PATTERN.test(text)) return 'smart_calc';
+  if (FILE_MEDIA_PATTERN.test(text)) return 'file_search';
+  if (CLEANUP_PATTERN.test(text)) return 'cleanup_scan';
+  if (DOWNLOAD_TO_MAC_PATTERN.test(text)) return 'download_file';
+  if (INSTALL_MAC_PATTERN.test(text)) return 'install_software';
   if (MARKET_PATTERN.test(text)) return 'market_quote';
   if (WEATHER_PATTERN.test(text)) return 'weather_forecast';
   if (/(电脑|桌面|工作台).*(状态|进度|运行|项目|分支)|pc\s*bridge/i.test(text)) {

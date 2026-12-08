@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient, getToken, setToken } from "./api/client";
-import type { Health } from "./api/types";
+import type { Health, PermissionsStatus } from "./api/types";
 import PairingPanel from "./components/PairingPanel";
+import PermissionsGuideModal from "./components/PermissionsGuideModal";
 import { Badge, Modal } from "./components/ui";
 import { AppContext, type ToastKind } from "./context";
 import { formatCny } from "./hooks";
@@ -80,6 +81,9 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pairingOpen, setPairingOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [permissionsInitial, setPermissionsInitial] = useState<PermissionsStatus | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => {
     try {
       const saved = window.localStorage.getItem(THEME_KEY);
@@ -121,6 +125,24 @@ export default function App() {
     return () => window.removeEventListener("jarvis:focus-chat", onFocusChat);
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key === "\\") {
+        event.preventDefault();
+        setSidebarCollapsed((prev) => !prev);
+        return;
+      }
+      const idx = Number(event.key) - 1;
+      if (idx >= 0 && idx < PAGES.length && !event.shiftKey) {
+        event.preventDefault();
+        setPage(PAGES[idx].key);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const notify = useCallback((kind: ToastKind, message: string) => {
     const id = ++toastSeq.current;
     setToasts((current) => [...current, { id, kind, message }]);
@@ -159,6 +181,25 @@ export default function App() {
     const timer = window.setInterval(refreshHealth, 15000);
     return () => window.clearInterval(timer);
   }, [tokenReady, refreshHealth]);
+
+  useEffect(() => {
+    if (!tokenReady) return;
+    let cancelled = false;
+    client
+      .permissionsStatus()
+      .then((res) => {
+        if (!cancelled && res.should_show_guide) {
+          setPermissionsInitial(res);
+          setPermissionsOpen(true);
+        }
+      })
+      .catch(() => {
+        /* ignore permission check failures on startup */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, tokenReady]);
 
   const submitToken = useCallback(
     (event: React.FormEvent) => {
@@ -227,59 +268,95 @@ export default function App() {
 
   return (
     <AppContext.Provider value={contextValue}>
-      <div className="shell">
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-mark">J</div>
-            <div className="brand-text">
-              <strong>Jarvis Desktop</strong>
-              <span>v{health?.version ?? "3.0.0"} · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
-            </div>
-          </div>
-
-          <nav className="nav-list">
-            {PAGES.map((item) => (
+      <div className={`shell ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+        {!sidebarCollapsed && (
+          <aside className="sidebar" aria-label="主侧边栏">
+            <div className="brand">
+              <div className="brand-mark">J</div>
+              <div className="brand-text">
+                <strong>Jarvis Desktop</strong>
+                <span>v{health?.version ?? "3.0.0"} · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
+              </div>
               <button
-                key={item.key}
-                className="nav-item"
-                aria-current={item.key === page ? "page" : undefined}
-                onClick={() => setPage(item.key)}
+                type="button"
+                className="sidebar-toggle-btn"
+                aria-label="收起侧边栏"
+                title="收起侧边栏 (⌘\)"
+                onClick={() => setSidebarCollapsed(true)}
               >
-                <span className="nav-icon" aria-hidden="true">
-                  {item.icon}
-                </span>
-                {item.label}
+                ‹
               </button>
-            ))}
-          </nav>
+            </div>
 
-          <div className="sidebar-footer">
-            <div className="status-strip">
-              <span className={`status-dot ${pairedCount > 0 ? "is-connected" : ""}`} />
-              <span>{pairedCount > 0 ? `手机已连接 (${pairedCount})` : "等待连接"}</span>
+            <nav className="nav-list" aria-label="主导航">
+              {PAGES.map((item, idx) => (
+                <button
+                  key={item.key}
+                  className="nav-item"
+                  aria-current={item.key === page ? "page" : undefined}
+                  title={`${item.label} (⌘${idx + 1})`}
+                  onClick={() => setPage(item.key)}
+                >
+                  <span className="nav-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+
+            <div className="sidebar-footer">
+              <div className="status-strip">
+                <span className={`status-dot ${pairedCount > 0 ? "is-connected" : ""}`} />
+                <span>{pairedCount > 0 ? `手机已连接 (${pairedCount})` : "等待连接"}</span>
+              </div>
+              <div className="status-cost">今日花费 {formatCny(todayCny)}</div>
+              <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  style={{ padding: 0 }}
+                  onClick={() => handleChangeTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                >
+                  {resolvedTheme === "dark" ? "切换纯白" : "切换纯黑"}
+                </button>
+                <button className="btn btn-ghost btn-sm" style={{ padding: 0 }} onClick={signOut}>
+                  退出
+                </button>
+              </div>
             </div>
-            <div className="status-cost">今日花费 {formatCny(todayCny)}</div>
-            <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
-              <button
-                className="btn btn-ghost btn-sm"
-                style={{ padding: 0 }}
-                onClick={() => handleChangeTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              >
-                {resolvedTheme === "dark" ? "切换纯白" : "切换纯黑"}
-              </button>
-              <button className="btn btn-ghost btn-sm" style={{ padding: 0 }} onClick={signOut}>
-                退出
-              </button>
-            </div>
-          </div>
-        </aside>
+          </aside>
+        )}
 
         <main className={`main ${page === "chat" ? "main-chat" : ""}`}>
+          {sidebarCollapsed && page === "chat" && (
+            <button
+              type="button"
+              className="sidebar-toggle-btn chat-floating-expand"
+              aria-label="展开侧边栏"
+              title="展开侧边栏 (⌘\)"
+              onClick={() => setSidebarCollapsed(false)}
+            >
+              ›
+            </button>
+          )}
           {page !== "chat" && (
             <div className="topbar">
-              <div>
-                <h1>{active.title}</h1>
-                <p>{active.subtitle}</p>
+              <div className="row" style={{ gap: 10 }}>
+                {sidebarCollapsed && (
+                  <button
+                    type="button"
+                    className="sidebar-toggle-btn"
+                    aria-label="展开侧边栏"
+                    title="展开侧边栏 (⌘\)"
+                    onClick={() => setSidebarCollapsed(false)}
+                  >
+                    ›
+                  </button>
+                )}
+                <div>
+                  <h1>{active.title}</h1>
+                  <p>{active.subtitle}</p>
+                </div>
               </div>
               <div className="topbar-right">
                 <Badge kind={health ? "ok" : "danger"} dot>
@@ -305,6 +382,10 @@ export default function App() {
               onChangeTheme={handleChangeTheme}
               resolvedTheme={resolvedTheme}
               onOpenQr={() => setPairingOpen(true)}
+              onOpenPermissionsGuide={() => {
+                setPermissionsInitial(null);
+                setPermissionsOpen(true);
+              }}
             />
           )}
         </main>
@@ -322,6 +403,16 @@ export default function App() {
         <Modal title="手机扫码配对" onClose={() => setPairingOpen(false)}>
           <PairingPanel onClose={() => setPairingOpen(false)} />
         </Modal>
+      )}
+
+      {permissionsOpen && (
+        <PermissionsGuideModal
+          initialStatus={permissionsInitial}
+          onClose={() => {
+            setPermissionsOpen(false);
+            setPermissionsInitial(null);
+          }}
+        />
       )}
     </AppContext.Provider>
   );

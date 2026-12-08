@@ -695,3 +695,20 @@ export interface OpsStatus {
   allowed_media_roots: string[];
   recent_audit: Array<Record<string, unknown> & { ts?: string; action?: string }>;
 }
+
+export interface PermissionItem {
+  id: string;
+  title: string;
+  description: string;
+  optional: boolean;
+  status: "granted" | "missing" | "manual";
+  pane_uri: string;
+}
+
+export interface PermissionsStatus {
+  is_macos: boolean;
+  build_id: string;
+  should_show_guide: boolean;
+  resumed_after_restart: boolean;
+  items: PermissionItem[];
+}

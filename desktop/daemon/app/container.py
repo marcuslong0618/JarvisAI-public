@@ -13,6 +13,7 @@ from .services.embedded_jme import EmbeddedJme
 from .services.jai_chat import CHAT_SESSIONS_FILENAME, ChatSessionStore, JaiChatEngine
 from .services.jme_proxy import JmeProxy
 from .services.mac_ops import MacOpsService
+from .services.mac_permissions import MacPermissionsService
 from .services.media_files import MediaFilesService
 from .services.memory_organizer import MemoryOrganizerService
 from .services.model_registry import ModelRegistry
@@ -59,6 +60,7 @@ class DesktopApp:
         self.scheduler = SchedulerService(self)
         self.media_files = MediaFilesService(self.store, audit=self.audit)
         self.mac_ops = MacOpsService(self.store, audit=self.audit)
+        self.mac_permissions = MacPermissionsService(self.store)
 
     # ------------------------------------------------------------------ helpers
     @property

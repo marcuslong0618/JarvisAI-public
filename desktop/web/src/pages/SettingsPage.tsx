@@ -31,6 +31,7 @@ export default function SettingsPage(props: {
   onChangeTheme: (pref: ThemePreference) => void;
   resolvedTheme: "dark" | "light";
   onOpenQr: () => void;
+  onOpenPermissionsGuide?: () => void;
 }) {
   const { client, notify, refreshHealth } = useApp();
   const [tab, setTab] = useState<SettingsTab>("devices");
@@ -472,9 +473,20 @@ export default function SettingsPage(props: {
           title="系统外观与本地路径"
           hint={settings ? `配置目录：${settings.desktop_home} · 监听 ${settings.listen_host}:${settings.listen_port}` : ""}
           actions={
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveSystem()}>
-              保存系统设置
-            </button>
+            <div className="row" style={{ gap: 8 }}>
+              {props.onOpenPermissionsGuide && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={props.onOpenPermissionsGuide}
+                >
+                  系统权限检查
+                </button>
+              )}
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveSystem()}>
+                保存系统设置
+              </button>
+            </div>
           }
         >
           <div className="grid grid-2">

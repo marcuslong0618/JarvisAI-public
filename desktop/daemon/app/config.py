@@ -121,6 +121,15 @@ def default_media_roots() -> List[str]:
     return out
 
 
+def _clean_permissions_guide(raw: Any) -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {"in_progress": False, "completed_build_id": None}
+    in_progress = bool(raw.get("in_progress", False))
+    build_id = raw.get("completed_build_id")
+    clean_build_id = str(build_id).strip()[:128] if build_id else None
+    return {"in_progress": in_progress, "completed_build_id": clean_build_id}
+
+
 def _clean_id_list(raw: Any, limit: int = 256) -> List[str]:
     if not isinstance(raw, list):
         return []
@@ -167,6 +176,9 @@ class DesktopConfig:
     jai_fast_model_id: str = ""
     jai_web_search_mode: str = "auto"
     jai_reasoning_effort: str = "medium"
+    permissions_guide: Dict[str, Any] = field(
+        default_factory=lambda: {"in_progress": False, "completed_build_id": None}
+    )
 
     # ---------------------------------------------------------------- helpers
     def workspace(self, workspace_id: str) -> Optional[WorkspaceEntry]:
@@ -198,6 +210,7 @@ class DesktopConfig:
             "jai_fast_model_id": self.jai_fast_model_id,
             "jai_web_search_mode": self.jai_web_search_mode,
             "jai_reasoning_effort": self.jai_reasoning_effort,
+            "permissions_guide": dict(self.permissions_guide),
         }
 
     def to_dict(self) -> Dict[str, Any]:
@@ -242,6 +255,7 @@ class DesktopConfig:
             self.jai_web_search_mode = "auto"
         if self.jai_reasoning_effort not in ("minimal", "low", "medium", "high", "xhigh"):
             self.jai_reasoning_effort = "medium"
+        self.permissions_guide = _clean_permissions_guide(self.permissions_guide)
         return self
 
 
@@ -399,6 +413,8 @@ class ConfigStore:
                     data[key] = [WorkspaceEntry.from_any(w).to_dict() for w in (value or [])]
                 elif key == "allowed_media_roots":
                     data[key] = _clean_media_roots(value)
+                elif key == "permissions_guide":
+                    data[key] = _clean_permissions_guide(value)
                 elif key in data:
                     data[key] = value
             self._config = DesktopConfig.from_dict(data).sanitized()

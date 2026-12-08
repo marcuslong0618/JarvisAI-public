@@ -31,6 +31,7 @@ import type {
   PairingChallenge,
   PairingQr,
   PairingStatus,
+  PermissionsStatus,
   ProjectGitDiff,
   Provider,
   ProviderList,
@@ -198,6 +199,23 @@ export class ApiClient {
 
   opsStatus(): Promise<OpsStatus> {
     return this.request<OpsStatus>("/ops/status");
+  }
+
+  permissionsStatus(): Promise<PermissionsStatus> {
+    return this.request<PermissionsStatus>("/permissions/status");
+  }
+
+  openPermissionPane(permissionId: string): Promise<{ opened: boolean; uri: string; in_progress: boolean }> {
+    return this.request("/permissions/open-pane", {
+      method: "POST",
+      body: JSON.stringify({ permission_id: permissionId }),
+    });
+  }
+
+  completePermissionsGuide(): Promise<PermissionsStatus> {
+    return this.request<PermissionsStatus>("/permissions/complete", {
+      method: "POST",
+    });
   }
 
   // ------------------------------------------------------------------ embedded jme

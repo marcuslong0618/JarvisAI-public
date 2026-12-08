@@ -174,21 +174,19 @@ export async function initializeChatEngine(): Promise<ChatEngine> {
         const client = new MediaOpsClient({ link, fetchImpl: streamFetch });
         const searchRes = await client.searchFiles(args.query, args.kind ?? 'all', args.limit ?? 10);
         const enriched = await Promise.all(
-          searchRes.items.map(async (item, idx) => {
+          searchRes.items.map(async (item) => {
             let streamUrl: string | null = null;
             let hlsUrl: string | null = null;
             let previewUrl: string | null = null;
             let expiresAt: string | null = null;
-            if (idx < 3) {
-              try {
-                const tok = await client.issueStreamToken(item.file_id);
-                streamUrl = tok.stream_url;
-                hlsUrl = tok.hls_url;
-                previewUrl = tok.preview_url;
-                expiresAt = tok.expires_at;
-              } catch {
-                /* token issue failure should not drop search item */
-              }
+            try {
+              const tok = await client.issueStreamToken(item.file_id);
+              streamUrl = tok.stream_url;
+              hlsUrl = tok.hls_url;
+              previewUrl = tok.preview_url;
+              expiresAt = tok.expires_at;
+            } catch {
+              /* token issue failure should not drop search item */
             }
             return {
               fileId: item.file_id,

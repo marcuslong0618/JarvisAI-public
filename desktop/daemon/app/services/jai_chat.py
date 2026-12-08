@@ -787,9 +787,9 @@ class JaiChatEngine:
             res = self.desktop.media_files.search_files(query=query, kind=kind, limit=limit)
             items = res.get("items") or []
             enriched: List[Dict[str, Any]] = []
-            for idx, item in enumerate(items):
+            for item in items:
                 row = dict(item)
-                if idx < 3 and item.get("file_id"):
+                if item.get("file_id"):
                     try:
                         tok = self.desktop.media_files.issue_stream_token(file_id=str(item["file_id"]))
                         row["stream_url"] = tok["stream_url"]

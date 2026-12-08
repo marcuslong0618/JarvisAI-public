@@ -492,8 +492,14 @@ class MediaFilesService:
         roots = [str(r) for r in self.allowed_roots()]
         entry: Optional[IndexedFile] = None
         if file_id:
+            clean_fid = str(file_id).strip()
             with self._lock:
-                entry = self._index.get(str(file_id).strip())
+                entry = self._index.get(clean_fid)
+            if entry is None:
+                # Rebuild index once in case the daemon restarted since the file was listed
+                self.search_files(query="", kind="all", limit=60)
+                with self._lock:
+                    entry = self._index.get(clean_fid)
             if entry is None:
                 raise NotFound("file_not_found", "未找到该文件句柄，请先重新搜索文件")
             resolved = resolve_authorized_file(entry.path, roots)

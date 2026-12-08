@@ -28,8 +28,8 @@
 
 **JarvisAI** 是本地优先的跨端个人 AI 中枢，现已演进为**「手机端 Expo App + 轻量化 Win/Mac 原生桌面端」统一单仓架构**：
 
-- **手机端（iOS / Android，100% 兼容 Expo Go）**：React Native 0.88 + Expo SDK 58 + TypeScript；全屏沉浸聊天 + 左侧滑出抽屉（头像直达设置）；内置 **JAI 智能中枢**（快慢模型省钱路由、`L0-L3` 审批分级、自主三态联网、`web_search → web_fetch` 两步深读、8 种原生 Generative UI 可视化卡片、免 Key 行情/天气/本地计算工具）；内置离线轻量 JME 记忆库，API Key 与设备令牌统一存入 `expo-secure-store`；设置页单开关自动发现局域网电脑并弹窗配对。
-- **桌面端（macOS & Windows 原生客户端，`desktop/`）**：Tauri 2（原生窗口 + 系统托盘）+ 内嵌 Python FastAPI 守护进程 + React 控制台；内置完整 JME 记忆库（支持只读导入旧 `jme.db`）、**CC Switch** 只读成本管控（严禁读密钥字段）、电脑端模型统一管理与双向同步，以及本机 Agent（OpenCode / Claude Code / Codex / DSH）项目与历史会话自动探测。
+- **手机端（iOS / Android，100% 兼容 Expo Go）**：React Native 0.88 + Expo SDK 58 + TypeScript；全屏沉浸聊天 + 左侧滑出抽屉（含独立 **「文件管理」** 页与头像直达设置）；内置 **JAI 智能中枢**（快慢模型省钱路由、`L0-L3` 审批分级、自主三态联网、`web_search → web_fetch` 两步深读、8 种原生 Generative UI 可视化卡片、免 Key 行情/天气/本地计算、电脑文件检索与受控运维工具）；支持免下载 HTTP 206 原生流式播放与 **Infuse / VLC / nPlayer / SenPlayer** 第三方拉起及系统分享；内置离线轻量 JME 记忆库，API Key 与设备令牌统一存入 `expo-secure-store`；设置页单开关自动发现局域网电脑并弹窗配对。
+- **桌面端（macOS & Windows 原生客户端，`desktop/`）**：Tauri 2（原生窗口 + 系统托盘）+ 内嵌 Python FastAPI 守护进程 + React 控制台；内置完整 JME 记忆库（支持只读导入旧 `jme.db`）、**CC Switch** 只读成本管控（严禁读密钥字段）、电脑端模型统一管理与双向同步、本机 Agent（OpenCode / Claude Code / Codex / DSH）项目与历史会话自动探测；新增 **Mac 文件检索与 HTTP 206 流媒体引擎**（目录白名单与防穿越、4 小时短时效流令牌）、**受控系统管家**（废纸篓清理零硬删、SSRF 守卫下载、参数化 Homebrew 安装）及 **macOS 权限检测与重启续接引导页**。
 - **独立开源记忆生态**：面向第三方 AI 应用的独立记忆基础设施已拆分至开源仓库 [JarvisMind](https://github.com/marcuslong0618/JarvisMind)（MIT）。
 
 > 本页信息以仓库当前代码与实跑测试为准，未实现的功能不写成已实现。
@@ -58,6 +58,7 @@
 | 2026-12-06 | **2.2.0**：正式发布 `v2.2.0`（修复审计 A/B/C 发现项并统一版本号）；新增手动触发的 0 元 iOS 未签名云打包工作流（`.github/workflows/build-ios-unsigned.yml`，`macos-latest` 零密钥产出 `.ipa`）；新增爱发电赞助入口（`.github/FUNDING.yml`）并更新 `JarvisAI v2.2` 宣传封面 |
 | 2026-12-06 | **2.2.x（移动端极简重构与沙盒视觉引擎）**：全 App 单色极简视觉与弹簧动效重构、内置 OTA 与 GitHub Releases 更新检查、`SubpageHeader` 吸顶优化；新增 `jarvis-ui` 隔离 HTML/SVG 沙盒渲染引擎（自动渲染 Mermaid / SVG 卡片） |
 | 2026-12-06 | **3.0.0（`feat/desktop-v3-command-center`，Jarvis Desktop v3.0 纯黑极简指挥中心）**：桌面端全面升级为纯黑 `#000000` / 纯白 `#FFFFFF` 单色极简体系与 5 项侧栏（`对话` / `工作台` / `记忆` / `成本` / `设置`）；统一「工作台」支持项目置顶/隐藏、`⌘+Enter` 一步直发与只读 `git diff --stat`；新增桌面「对话」页与完整 JAI 智能中枢引擎（意图分流、快慢模型路由、三态联网 + 两步深读、`L0–L3` 审批、AST 安全计算、SSRF 防护、8 大 `jarvis-viz` 原生组件 + `sandbox=""` 隔离 `jarvis-ui` 卡片、文档/图片多模态）；上线后台 `asyncio` 调度器（每日定时晨报 + SQLite Online Backup 每日热备保留最近 7 份）；升级 Tauri 2 全局快捷键（`⌥+Space` / `Alt+Space`）与托盘实时状态摘要，并修复 WKWebView `index.html` 缓存问题 |
+| 2026-12-08 | **3.1.0（`feat/mac-media-ops-v1`，Mac 文件检索、免下载流媒体与受控系统管家）**：桌面端新增授权目录检索（`mdfind` + 受控遍历）、目录浏览（`/api/v1/files/browse`）、`HTTP 206 Partial Content` 分块流媒体（4 小时单文件绑定令牌 + 后缀友好流 URL）、不可读文件 `403 file_permission_denied` 精准识别、受控系统管家（废纸篓移动零硬删、SSRF 守卫异步下载、参数化 `brew` 安装）、「设置 → 文件与管家」面板，以及 **macOS 系统权限检测与重启续接引导页**；手机端贯通 `file_search` / `cleanup_scan` / `cleanup_execute` / `download_file` / `install_software` 双端 JAI 工具与 `L2/L3` 审批，上线聊天内嵌流媒体卡片 + `expo-video` 全屏播放器、抽屉独立 **「文件管理」** 页（`app/files.tsx`）及 **Infuse / VLC / nPlayer / SenPlayer** 第三方拉起与 `expo-sharing` 系统分享 |
 
 ---
 
@@ -115,11 +116,11 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 ### 4. 运行测试
 
 ```bash
-# 手机端类型检查与全量 Jest（151 suites / 1481 tests）
-npx tsc --noEmit
-npx jest --maxWorkers=2
+# 手机端类型检查与全量 Jest（158 suites / 1516 tests）
+npm run typecheck
+npx jest --maxWorkers=2 --testPathIgnorePatterns='/desktop/'
 
-# 桌面端 Python 守护进程测试
+# 桌面端 Python 守护进程测试（274 passed, 2 skipped）
 cd desktop/daemon && .venv/bin/python -m pytest -q   # Windows 用 .venv\Scripts\python.exe
 
 # 桌面端 Web 控制台构建与 viz 清洗/解析单测
@@ -143,7 +144,7 @@ cd desktop/src-tauri && cargo test
 ## 目录
 
 ```text
-app/                  Expo Router 手机端页面（聊天 / 记忆 / 成本控制 / 设置 / 知识图谱）
+app/                  Expo Router 手机端页面（聊天 / 文件管理 / 记忆 / 成本控制 / 设置 / 知识图谱）
 src/                  手机端服务（双模 JME、JAI 智能中枢、免 Key 工具套件、局域网发现配对、模型同步、远程 Agent 客户端）、8 种原生 Generative UI 可视化组件、状态与组件
 desktop/daemon/       桌面端 Python 守护进程（内置 JME、Agent 桥接引擎、CC Switch 看板、模型与设备配对）
 desktop/web/          桌面端 React + TypeScript 控制台
@@ -173,7 +174,7 @@ deliverables/         阶段交付与独立审计报告
 | **智能能力与执行层** | JAI（智能中枢）、JAR（统一安全执行与审批运行时，衔接桌面 Agent 桥接）、JCP、JPA、JMM、JVA |
 | **记忆基础设施层** | JME（双模统一接口 + 双向增量同步）、JMR（隐私/权限/治理）、JKG（派生知识图谱）、MCE（跨会话长期上下文） |
 
-### 默认开发顺序与当前进度（2026-12-06）
+### 默认开发顺序与当前进度（2026-12-08）
 
 | # | 项目 | 定位 | 优先级 | 当前状态 |
 |---|---|---|---|---|
@@ -182,8 +183,8 @@ deliverables/         阶段交付与独立审计报告
 | 3 | `JME-API-01 / OPEN-01` | 对外公开 API、SDK 与独立开源记忆基础设施 | P1 | ✅ 已独立开源为 [JarvisMind](https://github.com/marcuslong0618/JarvisMind) |
 | 4 | `SEC-CLOSURE-01` | 遗留安全债（`PB-1`/`WT-1`/`WT-2`/`JB-1`/`PB-7`）与公开仓隐私清理 | P0 | ✅ 已于 `v2.1.1` 清零 |
 | 5 | `JME-UNIFIED-01` | JME 双模统一记忆系统（桌面内置 + App 离线兜底 + 双向同步 + 旧库只读导入） | P0 | ✅ 已于 `v2.1.0` 落地 |
-| 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ 已升级至 **v3.0.0 纯黑极简指挥中心**（含桌面 JAI 对话引擎、统一工作台、定时任务与全局快捷键） |
-| 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 | P0 | ✅ 已于 `v2.1.0` 落地，持续真机打磨 |
+| 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ 已升级至 **v3.1.0**（纯黑极简指挥中心、JAI 对话引擎、文件检索与 HTTP 206 流媒体、受控管家、macOS 权限引导页） |
+| 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 + 独立文件管理 | P0 | ✅ 已于 `v2.1.0` 落地，并在 `v3.1.0` 接入文件管理页、流媒体播放与第三方播放器拉起 |
 | 8 | `LINUX-HUB-01` | Linux 远程记忆服务端与多设备中继（支持外出 5G / Tailscale 跨网漫游） | P1 | ⏳ 下一阶段规划 |
 | 9 | `JAI-01` | 智能中枢：快慢模型路由、自主三态联网、`web_search -> web_fetch` 两步深读、8 种声明式可视化、免 Key 工具套件（行情/天气/计算）与 `L0–L3` 审批验证 | P1 | ✅ 已于主线落地 |
 | 10 | `JAR-01` | 安全执行运行时：L0–L3 权限分级、幂等、审计、高风险人工确认 | P1 | ⏳ 规划中（`L0–L3` 分级与人工确认已在 `JAI-01` 率先落地，后续承接桌面桥接引擎） |
@@ -196,7 +197,7 @@ deliverables/         阶段交付与独立审计报告
 
 ### 阶段重点
 
-- **已完成基线（1–7 & 9，至 `v3.0.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与统一「工作台」全部跑通；手机端与桌面端均已对齐 `JAI-01` 智能中枢、双引擎可视化渲染（`jarvis-viz` 8 类原生组件 + `jarvis-ui` 沙盒卡片）、三态自主联网与免 Key 实时工具套件，桌面端 `v3.0.0` 并已落地纯黑/纯白单色指挥中心、每日定时晨报、SQLite Online Backup 热备与 `⌥+Space` / `Alt+Space` 全局快捷键。
+- **已完成基线（1–7 & 9，至 `v3.1.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与统一「工作台」全部跑通；手机端与桌面端均已对齐 `JAI-01` 智能中枢、双引擎可视化渲染（`jarvis-viz` 8 类原生组件 + `jarvis-ui` 沙盒卡片）、三态自主联网与免 Key 实时工具套件，桌面端已落地纯黑/纯白单色指挥中心、每日定时晨报、SQLite Online Backup 热备、`⌥+Space` / `Alt+Space` 全局快捷键、Mac 文件检索与 HTTP 206 免下载流媒体、受控系统管家（废纸篓清理/SSRF 守卫下载/参数化安装）及 macOS 权限引导页，手机端同步上线独立「文件管理」页与第三方播放器拉起。
 - **下一阶段（8：`LINUX-HUB-01`）**：提供可选的 Linux Docker 独立部署与反向长连接中继，解决电脑关机或外出切 5G 时的跨网漫游与多设备（公司 Windows + 家里 Mac）统一调度。
 - **远期智能与行动阶段（10–14）**：承接 `JAI-01` 已落地的 `L0–L3` 分级闸门，演进 JAR 统一安全执行运行时（幂等与审计）、JCP 派生认知画像、JPA 授权主动智能、JMM 多模态记忆与 JVA 实时语音交互。
 
@@ -216,7 +217,7 @@ deliverables/         阶段交付与独立审计报告
 
 ### 进入下一阶段前的退出条件
 
-每个阶段须完整经过设计、实现、全量测试（0 failed）、独立只读审计（含项目外临时探针）与公开仓隐私门禁，绝不以「代码写完」替代交付标准。当前主线已完成 `v2.1.1` 全栈基线与 `JAI-01` 落地（手机端 `151 suites / 1481 tests` 全绿），后续进入 `LINUX-HUB-01` 前重点补齐日常真机长期稳定性与多设备切换体验。
+每个阶段须完整经过设计、实现、全量测试（0 failed）、独立只读审计（含项目外临时探针）与公开仓隐私门禁，绝不以「代码写完」替代交付标准。当前主线已完成 `v3.1.0` 全栈基线（手机端 `158 suites / 1516 tests`、桌面 Python `274 passed`、Tauri Rust `29 passed` 全绿），后续进入 `LINUX-HUB-01` 前重点补齐日常真机长期稳定性与多设备切换体验。
 
 ---
 

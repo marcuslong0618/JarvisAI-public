@@ -71,7 +71,11 @@ export function StreamPlayerModal({
   useEffect(() => {
     setActiveItem(item);
     setDocText(null);
-    setErrorText(null);
+    setErrorText(
+      item?.readable === false
+        ? '该文件在电脑端无读取权限（可能是外接磁盘权限位为 0000 或 macOS 隐私权限未开启）。'
+        : null,
+    );
     setRetriedRefresh(false);
   }, [item]);
 
@@ -167,11 +171,25 @@ export function StreamPlayerModal({
             playUri ? (
               <VideoStreamBody
                 onExpiredOrError={() => {
-                  void tryRefreshOnce().then((next) => {
+                  void (async () => {
+                    try {
+                      const probe = await fetch(playUri, { headers: { Range: 'bytes=0-0' } });
+                      if (probe.status === 403) {
+                        const body = (await probe.json()) as { error?: { message?: string } };
+                        setErrorText(
+                          body?.error?.message ??
+                            '电脑端无权读取该文件，请检查系统隐私权限或文件读权限。',
+                        );
+                        return;
+                      }
+                    } catch {
+                      /* fall through to token refresh */
+                    }
+                    const next = await tryRefreshOnce();
                     if (!next) {
                       setErrorText('流媒体加载失败或令牌已过期，请重新搜索。');
                     }
-                  });
+                  })();
                 }}
                 uri={playUri}
               />

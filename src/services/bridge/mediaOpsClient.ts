@@ -14,6 +14,7 @@ export interface RemoteMediaFileEntry {
   root_label: string;
   can_direct_play: boolean;
   needs_transcode: boolean;
+  readable?: boolean;
 }
 
 export interface StreamTokenResponse {

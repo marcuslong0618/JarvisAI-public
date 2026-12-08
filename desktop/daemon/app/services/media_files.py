@@ -200,6 +200,7 @@ class IndexedFile:
     root_label: str
     can_direct_play: bool
     needs_transcode: bool
+    readable: bool = True
 
     def to_public_dict(self) -> Dict[str, Any]:
         return {
@@ -212,6 +213,7 @@ class IndexedFile:
             "root_label": self.root_label,
             "can_direct_play": self.can_direct_play,
             "needs_transcode": self.needs_transcode,
+            "readable": self.readable,
         }
 
 
@@ -378,6 +380,7 @@ class MediaFilesService:
             root_label=_root_label_for(root_resolved),
             can_direct_play=ext in DIRECT_PLAY_EXTS,
             needs_transcode=ext in TRANSCODE_EXTS,
+            readable=os.access(resolved, os.R_OK),
         )
         with self._lock:
             self._index[file_id] = entry

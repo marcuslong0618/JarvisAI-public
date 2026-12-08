@@ -197,6 +197,7 @@ export async function initializeChatEngine(): Promise<ChatEngine> {
               rootLabel: item.root_label,
               canDirectPlay: item.can_direct_play,
               needsTranscode: item.needs_transcode,
+              ...(typeof item.readable === 'boolean' ? { readable: item.readable } : {}),
               streamUrl,
               hlsUrl,
               previewUrl,

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from ..container import DesktopApp
-from ..errors import ApiError, BadRequest
+from ..errors import ApiError, BadRequest, Forbidden
 from ..services.media_files import TEXT_PREVIEW_EXTS, guess_mime_type
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -66,6 +66,18 @@ def _iter_file_range(path: Path, start: int, length: int) -> Iterator[bytes]:
             yield chunk
 
 
+def _ensure_file_readable(path: Path) -> None:
+    """Verify the file can actually be opened before streaming so PermissionError becomes 403."""
+    try:
+        with open(path, "rb"):
+            pass
+    except PermissionError as exc:
+        raise Forbidden(
+            "file_permission_denied",
+            "该文件无读取权限（可能是外接磁盘权限位为 0000 或 macOS 隐私权限未开启）",
+        ) from exc
+
+
 @router.get("/search")
 def search_files(
     request: Request,
@@ -95,6 +107,7 @@ def create_stream_token(
 @public_router.get("/stream/{stream_token}")
 def stream_file(request: Request, stream_token: str) -> Response:
     rec = _desktop(request).media_files.resolve_token(stream_token)
+    _ensure_file_readable(rec.path)
     file_size = rec.path.stat().st_size
     range_header = request.headers.get("range")
     parsed_range = _parse_range_header(range_header, file_size) if range_header else None
@@ -146,6 +159,7 @@ def stream_hls_segment(request: Request, stream_token: str, segment: str) -> Fil
 @public_router.get("/preview/{stream_token}")
 def preview_file(request: Request, stream_token: str) -> Any:
     rec = _desktop(request).media_files.resolve_token(stream_token)
+    _ensure_file_readable(rec.path)
     ext = rec.path.suffix.lower()
     if rec.kind == "image":
         file_size = rec.path.stat().st_size

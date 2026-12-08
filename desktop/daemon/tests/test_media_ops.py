@@ -210,3 +210,27 @@ def test_desktop_jai_tool_permissions_hardcoded() -> None:
     assert TOOL_PERMISSIONS["download_file"] == "L2"
     assert TOOL_PERMISSIONS["cleanup_execute"] == "L3"
     assert TOOL_PERMISSIONS["install_software"] == "L3"
+
+
+def test_unreadable_file_returns_clear_403_and_readable_false(media_env: Dict) -> None:
+    client: TestClient = media_env["client"]
+    auth = media_env["auth"]
+    locked = media_env["media_root"] / "locked_ntfs.mp4"
+    locked.write_bytes(b"0123456789")
+    locked.chmod(0o000)
+    try:
+        sr = client.get("/api/v1/files/search", headers=auth, params={"q": "locked_ntfs", "kind": "video"})
+        assert sr.status_code == 200
+        item = sr.json()["items"][0]
+        assert item["readable"] is False
+
+        tok = client.post(
+            "/api/v1/files/stream-token",
+            headers=auth,
+            json={"file_id": item["file_id"]},
+        ).json()
+        r_stream = client.get(tok["stream_url"], headers={"Range": "bytes=0-3"})
+        assert r_stream.status_code == 403
+        assert r_stream.json()["error"]["code"] == "file_permission_denied"
+    finally:
+        locked.chmod(0o644)

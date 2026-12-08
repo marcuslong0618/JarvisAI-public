@@ -70,6 +70,7 @@ export function StreamMediaCard({ items, onOpenItem }: StreamMediaCardProps) {
                   style={[styles.subText, { color: theme.colors.textSecondary }]}
                 >
                   {formatBytes(item.sizeBytes)} · {location}
+                  {item.readable === false ? ' · 无读权限' : ''}
                   {item.needsTranscode && !item.hlsUrl ? ' · 需转码' : ''}
                 </Text>
               </View>

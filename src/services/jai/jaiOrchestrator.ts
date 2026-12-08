@@ -945,6 +945,7 @@ function extractMediaFilesFromToolOutput(toolOutput: string): JaiMediaFileItem[]
         ...(deviceName ? { deviceName } : {}),
         canDirectPlay: Boolean(item.canDirectPlay ?? item.can_direct_play ?? false),
         needsTranscode: Boolean(item.needsTranscode ?? item.needs_transcode ?? false),
+        ...(typeof item.readable === 'boolean' ? { readable: item.readable } : {}),
         streamUrl: typeof item.streamUrl === 'string' ? item.streamUrl : typeof item.stream_url === 'string' ? item.stream_url : null,
         hlsUrl: typeof item.hlsUrl === 'string' ? item.hlsUrl : typeof item.hls_url === 'string' ? item.hls_url : null,
         previewUrl: typeof item.previewUrl === 'string' ? item.previewUrl : typeof item.preview_url === 'string' ? item.preview_url : null,

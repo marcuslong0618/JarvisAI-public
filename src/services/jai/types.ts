@@ -131,6 +131,7 @@ export interface JaiMediaFileItem {
   deviceName?: string;
   canDirectPlay: boolean;
   needsTranscode: boolean;
+  readable?: boolean;
   streamUrl: string | null;
   hlsUrl: string | null;
   previewUrl: string | null;

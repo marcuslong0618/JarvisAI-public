@@ -335,6 +335,7 @@ export default function FilesScreen() {
             contentContainerStyle={styles.filterBar}
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={styles.horizontalScroll}
           >
             {KIND_FILTERS.map((item) => {
               const selected = kind === item.key;
@@ -363,9 +364,10 @@ export default function FilesScreen() {
           </ScrollView>
 
           <ScrollView
-            contentContainerStyle={[styles.breadcrumbBar, { borderBottomColor: border }]}
+            contentContainerStyle={styles.breadcrumbBar}
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={[styles.horizontalScroll, styles.breadcrumbScroll, { borderBottomColor: border }]}
           >
             <Pressable onPress={() => handleBreadcrumb('', '')}>
               <Text style={[styles.crumbText, { color: theme.colors.text }]}>
@@ -417,6 +419,7 @@ export default function FilesScreen() {
             <FlatList
               data={rows}
               keyExtractor={(item) => item.key}
+              style={styles.listFlex}
               ListEmptyComponent={
                 <View style={styles.centerBox}>
                   <Text style={[styles.hintText, { color: theme.colors.textSecondary }]}>
@@ -567,16 +570,29 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  filterChip: {
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+  horizontalScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
-  filterText: { fontSize: 12, fontWeight: '600' },
+  listFlex: {
+    flex: 1,
+  },
+  filterChip: {
+    borderRadius: 15,
+    minHeight: 30,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  filterText: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  breadcrumbScroll: {
+    width: '100%',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   breadcrumbBar: {
     paddingHorizontal: 14,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 8,
     alignItems: 'center',
     flexDirection: 'row',
   },

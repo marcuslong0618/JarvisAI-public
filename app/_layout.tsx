@@ -48,6 +48,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="files" options={{ headerShown: false }} />
         <Stack.Screen
           name="conversations"
           options={{ presentation: 'modal', title: '会话' }}

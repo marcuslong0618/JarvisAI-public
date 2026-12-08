@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import quote
 
 from ..audit import AuditLog
 from ..config import ConfigStore
@@ -30,7 +31,7 @@ DIRECT_PLAY_EXTS = frozenset({".mp4", ".mov", ".m4v", ".mp3", ".m4a"})
 TRANSCODE_EXTS = frozenset({".mkv", ".avi", ".webm"})
 TEXT_PREVIEW_EXTS = frozenset({".md", ".txt", ".json", ".csv", ".py", ".ts", ".tsx", ".js"})
 
-STREAM_TOKEN_TTL_SECONDS = 30 * 60
+STREAM_TOKEN_TTL_SECONDS = 4 * 60 * 60
 HLS_IDLE_TIMEOUT_SECONDS = 120
 MAX_WALK_ENTRIES = 5000
 SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".Trash"})
@@ -485,6 +486,117 @@ class MediaFilesService:
             "items": [item.to_public_dict() for item in results[:clean_limit]],
         }
 
+    def _make_root_id(self, root_resolved: Path) -> str:
+        node_id = self.store.config.node_id or "local"
+        return hashlib.sha256(f"{node_id}:root:{root_resolved}".encode("utf-8")).hexdigest()[:16]
+
+    def browse_directory(
+        self,
+        *,
+        root_id: Optional[str] = None,
+        rel_path: str = "",
+        kind: str = "all",
+        sort: str = "time",
+    ) -> Dict[str, Any]:
+        clean_kind = str(kind or "all").strip().lower()
+        if clean_kind not in ("all", "video", "audio", "image", "doc"):
+            raise BadRequest("invalid_kind", "kind 必须是 all / video / audio / image / doc")
+        clean_sort = str(sort or "time").strip().lower()
+        if clean_sort not in ("time", "name", "size"):
+            raise BadRequest("invalid_sort", "sort 必须是 time / name / size")
+
+        roots = self.allowed_roots()
+        root_map = {self._make_root_id(r): r for r in roots}
+
+        clean_root_id = str(root_id or "").strip()
+        if not clean_root_id:
+            root_entries: List[Dict[str, Any]] = []
+            for rid, rpath in root_map.items():
+                root_entries.append(
+                    {
+                        "root_id": rid,
+                        "label": _root_label_for(rpath),
+                        "readable": os.access(rpath, os.R_OK),
+                    }
+                )
+            return {
+                "mode": "roots",
+                "roots": root_entries,
+                "folders": [],
+                "files": [],
+            }
+
+        target_root = root_map.get(clean_root_id)
+        if target_root is None:
+            raise NotFound("root_not_found", "未找到对应的授权根目录")
+
+        clean_rel = str(rel_path or "").strip().lstrip("/\\")
+        if "\x00" in clean_rel:
+            raise Forbidden("path_forbidden", "路径包含非法字符")
+        if clean_rel:
+            rel_parts = Path(clean_rel).parts
+            if any(p in ("..", "") for p in rel_parts) or Path(clean_rel).is_absolute():
+                raise Forbidden("path_forbidden", "禁止路径穿越访问")
+            target_dir = resolve_authorized_file(target_root / clean_rel, [target_root])
+        else:
+            target_dir = resolve_authorized_file(target_root, [target_root])
+
+        if not target_dir.is_dir():
+            raise NotFound("dir_not_found", "目标文件夹不存在")
+
+        folders: List[Dict[str, Any]] = []
+        files: List[IndexedFile] = []
+        try:
+            with os.scandir(target_dir) as it:
+                for entry in it:
+                    name = entry.name
+                    if name.startswith(".") or name in SKIP_DIRS:
+                        continue
+                    cand_path = Path(entry.path)
+                    try:
+                        resolved = resolve_authorized_file(cand_path, [target_root])
+                    except Forbidden:
+                        continue
+                    try:
+                        if resolved.is_dir():
+                            st = resolved.stat()
+                            child_rel = f"{clean_rel}/{name}" if clean_rel else name
+                            folders.append(
+                                {
+                                    "name": name,
+                                    "path": child_rel,
+                                    "modified_at": _now_iso(st.st_mtime),
+                                }
+                            )
+                        elif resolved.is_file():
+                            idx_file = self._build_entry(resolved, target_root)
+                            if idx_file is None:
+                                continue
+                            if clean_kind != "all" and idx_file.kind != clean_kind:
+                                continue
+                            files.append(idx_file)
+                    except OSError:
+                        continue
+        except PermissionError as exc:
+            raise Forbidden("dir_permission_denied", "无权读取该目录") from exc
+
+        folders.sort(key=lambda item: item["name"].lower())
+        if clean_sort == "name":
+            files.sort(key=lambda item: item.name.lower())
+        elif clean_sort == "size":
+            files.sort(key=lambda item: item.size_bytes, reverse=True)
+        else:
+            files.sort(key=lambda item: item.modified_at, reverse=True)
+
+        return {
+            "mode": "directory",
+            "root_id": clean_root_id,
+            "root_label": _root_label_for(target_root),
+            "path": clean_rel,
+            "folders": folders,
+            "files": [f.to_public_dict() for f in files],
+        }
+
     def issue_stream_token(
         self,
         *,
@@ -553,7 +665,7 @@ class MediaFilesService:
             "size_bytes": record.size_bytes,
             "can_direct_play": record.can_direct_play,
             "needs_transcode": record.needs_transcode,
-            "stream_url": f"/api/v1/files/stream/{token}",
+            "stream_url": f"/api/v1/files/stream/{token}/{quote(record.name)}",
             "hls_url": hls_url,
             "preview_url": f"/api/v1/files/preview/{token}",
             "expires_at": _now_iso(expires_at),

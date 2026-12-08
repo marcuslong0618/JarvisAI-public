@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Alert,
   Animated,
   FlatList,
@@ -166,35 +167,63 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const [remotePickerOpen, setRemotePickerOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const drawerProgress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+      setReduceMotion(enabled);
+    });
+    return () => {
+      mounted = false;
+      sub?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      Animated.timing(drawerProgress, {
+        toValue: drawerOpen ? 1 : 0,
+        duration: 0,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
     Animated.spring(drawerProgress, {
       toValue: drawerOpen ? 1 : 0,
       tension: 68,
       friction: 12,
       useNativeDriver: true,
     }).start();
-  }, [drawerOpen, drawerProgress]);
+  }, [drawerOpen, drawerProgress, reduceMotion]);
 
   const mainContentShiftStyle = useMemo(
-    () => ({
-      transform: [
-        {
-          translateX: drawerProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, 28],
-          }),
-        },
-        {
-          scale: drawerProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [1, 0.96],
-          }),
-        },
-      ],
-    }),
-    [drawerProgress],
+    () =>
+      reduceMotion
+        ? {}
+        : {
+            transform: [
+              {
+                translateX: drawerProgress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 28],
+                }),
+              },
+              {
+                scale: drawerProgress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [1, 0.96],
+                }),
+              },
+            ],
+          },
+    [drawerProgress, reduceMotion],
   );
 
   const speakingMessageId = useVoiceStore((state) => state.speakingMessageId);
@@ -232,6 +261,9 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     switch (target) {
       case 'remote':
         setRemotePickerOpen(true);
+        return;
+      case 'files':
+        router.push('/files');
         return;
       case 'memory':
         router.navigate('/(tabs)/memory');
@@ -864,15 +896,24 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         presentationStyle="pageSheet"
         visible={conversationPickerOpen}
       >
-        <View style={[styles.sheet, { backgroundColor: theme.colors.bgElevated }]}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.colors.bgElevated,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
+          ]}
+        >
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: theme.colors.text }]}>切换会话</Text>
             <Pressable
               accessibilityLabel="关闭会话切换"
+              accessibilityRole="button"
               onPress={() => setConversationPickerOpen(false)}
               style={styles.sheetClose}
             >
-              <Text style={{ color: theme.colors.accent }}>完成</Text>
+              <Text style={[styles.sheetCloseText, { color: theme.colors.text }]}>完成</Text>
             </Pressable>
           </View>
           <TextInput
@@ -894,7 +935,8 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
                   ? '本会话未使用长期记忆，点击开启'
                   : '本会话使用长期记忆，点击关闭'
               }
-              accessibilityRole="button"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: currentConversation.memoryMode !== 'off' }}
               onPress={() =>
                 setConversationMemoryMode(
                   currentConversation.id,
@@ -926,9 +968,9 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
               setConversationPickerOpen(false);
               setDraft('');
             }}
-            style={[styles.primaryAction, { backgroundColor: theme.colors.accent }]}
+            style={[styles.primaryAction, { backgroundColor: theme.colors.primaryFill }]}
           >
-            <Text style={[styles.primaryActionText, { color: theme.colors.userBubbleText }]}>＋ 新建会话</Text>
+            <Text style={[styles.primaryActionText, { color: theme.colors.primaryFillText }]}>＋ 新建会话</Text>
           </Pressable>
           <FlatList
             data={matchedConversations}
@@ -942,6 +984,8 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
               const selected = item.id === currentConversationId;
               return (
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   onPress={() => selectConversation(item.id)}
                   style={[styles.pickerRow, { borderBottomColor: theme.colors.separator }]}
                 >
@@ -955,7 +999,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
                   </View>
                   <Text
                     numberOfLines={1}
-                    style={[styles.pickerRowDetail, { color: theme.colors.textTertiary }]}
+                    style={[styles.pickerRowDetail, { color: theme.colors.textSecondary }]}
                   >
                     {item.modelId !== null ? '指定模型' : '默认模型'}
                   </Text>
@@ -964,8 +1008,12 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             }}
             style={styles.sheetList}
           />
-          <Pressable onPress={() => { setConversationPickerOpen(false); router.push('/settings'); }} style={styles.secondaryAction}>
-            <Text style={{ color: theme.colors.textSecondary }}>设置</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => { setConversationPickerOpen(false); router.push('/settings'); }}
+            style={[styles.secondaryAction, { borderTopColor: theme.colors.separator }]}
+          >
+            <Text style={[styles.secondaryActionText, { color: theme.colors.textSecondary }]}>设置</Text>
           </Pressable>
         </View>
       </Modal>
@@ -987,7 +1035,14 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
           onPress={() => setModelMenuOpen(false)}
           style={[styles.modelMenuBackdrop, { backgroundColor: theme.colors.overlay }]}
         >
-          <FadeSlideIn duration={180} offset={16} style={styles.modelMenuSheetWrap}>
+          <FadeSlideIn
+            duration={reduceMotion ? 0 : 180}
+            offset={reduceMotion ? 0 : 16}
+            style={[
+              styles.modelMenuSheetWrap,
+              { paddingBottom: Math.max(insets.bottom + spacing.sm, spacing.xl) },
+            ]}
+          >
             <Pressable
               onPress={() => {}}
               style={[
@@ -999,6 +1054,24 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
               ]}
               testID="model-menu-sheet"
             >
+              <View style={styles.modelMenuTopRow}>
+                <View
+                  style={[
+                    styles.modelMenuGrabber,
+                    { backgroundColor: theme.colors.separator },
+                  ]}
+                />
+                <Pressable
+                  accessibilityLabel="关闭模型设置"
+                  accessibilityRole="button"
+                  onPress={() => setModelMenuOpen(false)}
+                  style={styles.modelMenuCloseButton}
+                >
+                  <Text style={[styles.modelMenuCloseText, { color: theme.colors.textSecondary }]}>
+                    ✕
+                  </Text>
+                </Pressable>
+              </View>
               <Text style={[styles.modelMenuSectionLabel, { color: theme.colors.textSecondary }]}>
                 当前模型
               </Text>
@@ -1112,17 +1185,12 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  scopeRow: {
-    alignItems: 'flex-start',
-    paddingHorizontal: spacing.page,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.xs,
-  },
   memoryToggleRow: {
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    minHeight: 48,
     paddingHorizontal: spacing.page,
     paddingVertical: spacing.sm,
   },
@@ -1155,9 +1223,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sheetClose: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: spacing.xs,
     position: 'absolute',
     right: spacing.page,
-    padding: spacing.xs,
+  },
+  sheetCloseText: {
+    ...typography.body,
+    fontWeight: '600',
   },
   searchInput: {
     ...typography.body,
@@ -1182,9 +1258,14 @@ const styles = StyleSheet.create({
   secondaryAction: {
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'transparent',
+    justifyContent: 'center',
+    minHeight: 44,
     paddingHorizontal: spacing.page,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  secondaryActionText: {
+    ...typography.subheadline,
+    fontWeight: '500',
   },
   sheetList: {
     flex: 1,
@@ -1222,12 +1303,35 @@ const styles = StyleSheet.create({
   },
   modelMenuSheetWrap: {
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xl,
   },
   modelMenuSheet: {
     borderRadius: radii.large,
     borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  modelMenuTopRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+    minHeight: 32,
+  },
+  modelMenuGrabber: {
+    borderRadius: 2,
+    height: 4,
+    width: 36,
+  },
+  modelMenuCloseButton: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: -spacing.sm,
+    width: 44,
+  },
+  modelMenuCloseText: {
+    ...typography.subheadline,
+    fontWeight: '600',
   },
   modelMenuSectionLabel: {
     ...typography.caption,
@@ -1258,12 +1362,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   effortPill: {
-    borderRadius: 16,
+    alignItems: 'center',
+    borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    minWidth: 52,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 56,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
-    alignItems: 'center',
   },
   effortPillText: {
     ...typography.footnote,

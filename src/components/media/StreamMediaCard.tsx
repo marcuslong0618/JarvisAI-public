@@ -14,9 +14,10 @@ const KIND_LABELS: Record<JaiMediaFileItem['kind'], string> = {
 export interface StreamMediaCardProps {
   items: readonly JaiMediaFileItem[];
   onOpenItem: (item: JaiMediaFileItem) => void;
+  onExternalOpen?: (item: JaiMediaFileItem) => void;
 }
 
-export function StreamMediaCard({ items, onOpenItem }: StreamMediaCardProps) {
+export function StreamMediaCard({ items, onOpenItem, onExternalOpen }: StreamMediaCardProps) {
   const theme = useColorTheme();
   if (items.length === 0) return null;
 
@@ -75,19 +76,36 @@ export function StreamMediaCard({ items, onOpenItem }: StreamMediaCardProps) {
                 </Text>
               </View>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${actionLabel} ${item.name}`}
-                onPress={() => onOpenItem(item)}
-                style={({ pressed }) => [
-                  styles.actionBtn,
-                  { backgroundColor: btnBg, opacity: pressed ? 0.78 : 1 },
-                ]}
-              >
-                <Text style={[styles.actionBtnText, { color: btnText }]}>
-                  {actionLabel}
-                </Text>
-              </Pressable>
+              <View style={styles.actionsRow}>
+                {onExternalOpen ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`第三方打开 ${item.name}`}
+                    onPress={() => onExternalOpen(item)}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { borderColor: cardBorder, opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: theme.colors.text }]}>
+                      第三方打开
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${actionLabel} ${item.name}`}
+                  onPress={() => onOpenItem(item)}
+                  style={({ pressed }) => [
+                    styles.actionBtn,
+                    { backgroundColor: btnBg, opacity: pressed ? 0.78 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.actionBtnText, { color: btnText }]}>
+                    {actionLabel}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           );
         })}
@@ -166,5 +184,20 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  secondaryBtn: {
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  secondaryBtnText: {
+    fontSize: 11,
+    fontWeight: '500',
   },
 });

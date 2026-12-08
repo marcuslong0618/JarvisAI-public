@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { JaiMediaFileItem } from '@/services/jai/types';
+import { ExternalOpenSheet } from './ExternalOpenSheet';
 
 export interface StreamPlayerModalProps {
   visible: boolean;
@@ -67,6 +68,7 @@ export function StreamPlayerModal({
   const [docLoading, setDocLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [retriedRefresh, setRetriedRefresh] = useState(false);
+  const [externalSheetOpen, setExternalSheetOpen] = useState(false);
 
   useEffect(() => {
     setActiveItem(item);
@@ -154,6 +156,14 @@ export function StreamPlayerModal({
           </Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="第三方打开"
+            onPress={() => setExternalSheetOpen(true)}
+            style={styles.extBtn}
+          >
+            <Text style={styles.extText}>第三方打开</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="关闭播放器"
             onPress={onClose}
             style={styles.closeBtn}
@@ -226,6 +236,14 @@ export function StreamPlayerModal({
           )}
         </View>
       </View>
+      <ExternalOpenSheet
+        item={activeItem}
+        onClose={() => setExternalSheetOpen(false)}
+        onEnsureToken={
+          onRefreshToken ? async (target) => onRefreshToken(target.fileId) : undefined
+        }
+        visible={externalSheetOpen}
+      />
     </Modal>
   );
 }
@@ -262,6 +280,18 @@ const styles = StyleSheet.create({
     color: '#000000',
     fontSize: 13,
     fontWeight: '600',
+  },
+  extBtn: {
+    borderColor: 'rgba(255,255,255,0.45)',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  extText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '500',
   },
   body: {
     flex: 1,

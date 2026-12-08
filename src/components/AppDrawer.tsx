@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
-  Dimensions,
   PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,10 +26,10 @@ import type { Id } from '@/types/jarvis-contracts';
  * - 顶部：粗体 JarvisAI + 圆形搜索按钮（点击原地展开搜索框实时过滤会话）
  * - 功能入口区（线框图标 + 中文标签）：远程项目、记忆、知识图谱、成本控制
  * - 会话列表区：置顶（支持长按置顶/取消置顶）+ 最近（当前会话浅灰圆角高亮）
- * - 底部悬浮双按钮：左下蓝色胶囊「✎ 聊天」 + 右下圆形头像按钮（直达设置页）
+ * - 底部悬浮双按钮：左下高对比单色胶囊「✎ 聊天」 + 右下圆形头像按钮（直达设置页）
  */
 
-export type DrawerNavTarget = 'remote' | 'memory' | 'jkg' | 'budget' | 'settings';
+export type DrawerNavTarget = 'remote' | 'files' | 'memory' | 'jkg' | 'budget' | 'settings';
 
 export interface AppDrawerProps {
   visible: boolean;
@@ -44,15 +45,19 @@ export interface AppDrawerProps {
   progress?: Animated.Value;
 }
 
-const DRAWER_WIDTH = Math.min(310, Math.round(Dimensions.get('window').width * 0.82));
-
 const NAV_ITEMS: readonly {
   key: Exclude<DrawerNavTarget, 'settings'>;
   label: string;
-  symbol: 'folder' | 'brain' | 'point.3.connected.trianglepath.dotted' | 'yensign.circle';
+  symbol:
+    | 'folder'
+    | 'externaldrive'
+    | 'brain'
+    | 'point.3.connected.trianglepath.dotted'
+    | 'yensign.circle';
   fallback: string;
 }[] = [
   { key: 'remote', label: '远程项目', symbol: 'folder', fallback: '⌘' },
+  { key: 'files', label: '文件管理', symbol: 'externaldrive', fallback: '▤' },
   { key: 'memory', label: '记忆', symbol: 'brain', fallback: '◎' },
   {
     key: 'jkg',
@@ -78,37 +83,71 @@ export function AppDrawer({
 }: AppDrawerProps) {
   const theme = useColorTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(310, Math.round(windowWidth * 0.82));
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const internalTranslateX = useRef(new Animated.Value(visible ? 0 : -DRAWER_WIDTH)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const internalTranslateX = useRef(new Animated.Value(visible ? 0 : -drawerWidth)).current;
   const internalBackdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
 
   useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+      setReduceMotion(enabled);
+    });
+    return () => {
+      mounted = false;
+      sub?.remove?.();
+    };
+  }, []);
+
+  useEffect(() => {
     if (progress === undefined) {
-      Animated.parallel([
-        Animated.spring(internalTranslateX, {
-          toValue: visible ? 0 : -DRAWER_WIDTH,
-          tension: 68,
-          friction: 12,
-          useNativeDriver: true,
-        }),
-        Animated.timing(internalBackdropOpacity, {
-          toValue: visible ? 1 : 0,
-          duration: 210,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      if (reduceMotion) {
+        Animated.parallel([
+          Animated.timing(internalTranslateX, {
+            toValue: visible ? 0 : -drawerWidth,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+          Animated.timing(internalBackdropOpacity, {
+            toValue: visible ? 1 : 0,
+            duration: 120,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      } else {
+        Animated.parallel([
+          Animated.spring(internalTranslateX, {
+            toValue: visible ? 0 : -drawerWidth,
+            tension: 68,
+            friction: 12,
+            useNativeDriver: true,
+          }),
+          Animated.timing(internalBackdropOpacity, {
+            toValue: visible ? 1 : 0,
+            duration: 210,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }
     }
     if (!visible) {
       setSearchOpen(false);
       setQuery('');
     }
-  }, [visible, progress, internalTranslateX, internalBackdropOpacity]);
+  }, [visible, progress, drawerWidth, reduceMotion, internalTranslateX, internalBackdropOpacity]);
 
   const translateX = progress
     ? progress.interpolate({
         inputRange: [0, 1],
-        outputRange: [-DRAWER_WIDTH, 0],
+        outputRange: [-drawerWidth, 0],
       })
     : internalTranslateX;
 
@@ -127,15 +166,15 @@ export function AppDrawer({
         onPanResponderMove: (_, gesture) => {
           if (gesture.dx < 0) {
             if (progress) {
-              const ratio = Math.max(0, 1 + gesture.dx / DRAWER_WIDTH);
+              const ratio = Math.max(0, 1 + gesture.dx / drawerWidth);
               progress.setValue(ratio);
             } else {
-              internalTranslateX.setValue(Math.max(-DRAWER_WIDTH, gesture.dx));
+              internalTranslateX.setValue(Math.max(-drawerWidth, gesture.dx));
             }
           }
         },
         onPanResponderRelease: (_, gesture) => {
-          if (gesture.dx < -DRAWER_WIDTH * 0.28 || gesture.vx < -0.45) {
+          if (gesture.dx < -drawerWidth * 0.28 || gesture.vx < -0.45) {
             onClose();
           } else if (progress) {
             Animated.spring(progress, {
@@ -152,7 +191,7 @@ export function AppDrawer({
           }
         },
       }),
-    [onClose, progress, internalTranslateX],
+    [onClose, progress, drawerWidth, internalTranslateX],
   );
 
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
@@ -180,9 +219,15 @@ export function AppDrawer({
 
   return (
     <View style={styles.overlay} testID="app-drawer">
-      <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
+      <Animated.View
+        style={[
+          styles.backdrop,
+          { backgroundColor: theme.colors.overlay, opacity: backdropOpacity },
+        ]}
+      >
         <Pressable
           accessibilityLabel="关闭抽屉"
+          accessibilityRole="button"
           onPress={onClose}
           style={styles.backdropPress}
           testID="drawer-backdrop"
@@ -196,9 +241,10 @@ export function AppDrawer({
           {
             backgroundColor: theme.colors.bgElevated,
             borderRightColor: theme.colors.separator,
-            paddingTop: Math.max(insets.top, spacing.md),
             paddingBottom: Math.max(insets.bottom, spacing.md),
+            paddingTop: Math.max(insets.top, spacing.md),
             transform: [{ translateX }],
+            width: drawerWidth,
           },
         ]}
       >
@@ -207,16 +253,18 @@ export function AppDrawer({
           <Pressable
             accessibilityLabel="搜索会话"
             accessibilityRole="button"
+            accessibilityState={{ expanded: searchOpen }}
+            hitSlop={4}
             onPress={() => {
               setSearchOpen((prev) => {
                 if (prev) setQuery('');
                 return !prev;
               });
             }}
-            style={[
+            style={({ pressed }) => [
               styles.searchCircle,
               {
-                backgroundColor: theme.colors.bgSecondary,
+                backgroundColor: pressed ? theme.colors.controlSelectedBg : theme.colors.bgSecondary,
                 borderColor: theme.colors.separator,
               },
             ]}
@@ -262,6 +310,7 @@ export function AppDrawer({
           <View style={styles.navSection}>
             {NAV_ITEMS.map((item) => (
               <Pressable
+                accessibilityLabel={item.label}
                 accessibilityRole="button"
                 key={item.key}
                 onPress={() => {
@@ -297,7 +346,7 @@ export function AppDrawer({
 
           {pinnedConversations.length > 0 ? (
             <View style={styles.listSection} testID="drawer-pinned-section">
-              <Text style={[styles.sectionTitle, { color: theme.colors.textTertiary }]}>
+              <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>
                 置顶
               </Text>
               {pinnedConversations.map((conv) => {
@@ -306,15 +355,17 @@ export function AppDrawer({
                   <Pressable
                     accessibilityHint="长按可取消置顶"
                     accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                     key={conv.id}
                     onLongPress={() => onTogglePin(conv.id)}
                     onPress={() => {
                       onSelectConversation(conv.id);
                       onClose();
                     }}
-                    style={[
+                    style={({ pressed }) => [
                       styles.convRow,
                       active && { backgroundColor: theme.colors.bgSecondary },
+                      pressed && { opacity: 0.75 },
                     ]}
                     testID={`drawer-conv-${conv.id}`}
                   >
@@ -328,6 +379,11 @@ export function AppDrawer({
                     >
                       {conv.title}
                     </Text>
+                    {active ? (
+                      <View
+                        style={[styles.convActiveDot, { backgroundColor: theme.colors.text }]}
+                      />
+                    ) : null}
                   </Pressable>
                 );
               })}
@@ -335,11 +391,11 @@ export function AppDrawer({
           ) : null}
 
           <View style={styles.listSection} testID="drawer-recent-section">
-            <Text style={[styles.sectionTitle, { color: theme.colors.textTertiary }]}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>
               最近
             </Text>
             {recentConversations.length === 0 ? (
-              <Text style={[styles.emptyHint, { color: theme.colors.textTertiary }]}>
+              <Text style={[styles.emptyHint, { color: theme.colors.textSecondary }]}>
                 {query.trim().length > 0 ? '没有匹配的会话' : '暂无历史会话'}
               </Text>
             ) : (
@@ -349,15 +405,17 @@ export function AppDrawer({
                   <Pressable
                     accessibilityHint="长按可置顶"
                     accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
                     key={conv.id}
                     onLongPress={() => onTogglePin(conv.id)}
                     onPress={() => {
                       onSelectConversation(conv.id);
                       onClose();
                     }}
-                    style={[
+                    style={({ pressed }) => [
                       styles.convRow,
                       active && { backgroundColor: theme.colors.bgSecondary },
+                      pressed && { opacity: 0.75 },
                     ]}
                     testID={`drawer-conv-${conv.id}`}
                   >
@@ -371,6 +429,11 @@ export function AppDrawer({
                     >
                       {conv.title}
                     </Text>
+                    {active ? (
+                      <View
+                        style={[styles.convActiveDot, { backgroundColor: theme.colors.text }]}
+                      />
+                    ) : null}
                   </Pressable>
                 );
               })
@@ -378,7 +441,7 @@ export function AppDrawer({
           </View>
         </ScrollView>
 
-        <View style={styles.footer}>
+        <View style={[styles.footer, { borderTopColor: theme.colors.separator }]}>
           <ScalePressable
             accessibilityLabel="新建聊天"
             accessibilityRole="button"
@@ -392,8 +455,18 @@ export function AppDrawer({
             ]}
             testID="drawer-new-chat"
           >
+            <SymbolView
+              fallback={
+                <Text style={[styles.newChatPillText, { color: theme.colors.primaryFillText }]}>
+                  ✎
+                </Text>
+              }
+              name="square.and.pencil"
+              size={15}
+              tintColor={theme.colors.primaryFillText}
+            />
             <Text style={[styles.newChatPillText, { color: theme.colors.primaryFillText }]}>
-              ✎ 聊天
+              聊天
             </Text>
           </ScalePressable>
 
@@ -433,7 +506,6 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   backdrop: {
-    backgroundColor: 'rgba(0, 0, 0, 0.36)',
     bottom: 0,
     left: 0,
     position: 'absolute',
@@ -450,7 +522,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     position: 'absolute',
     top: 0,
-    width: DRAWER_WIDTH,
   },
   header: {
     alignItems: 'center',
@@ -466,11 +537,11 @@ const styles = StyleSheet.create({
   },
   searchCircle: {
     alignItems: 'center',
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
+    height: 40,
     justifyContent: 'center',
-    width: 36,
+    width: 40,
   },
   iconFallback: {
     fontSize: 16,
@@ -483,9 +554,9 @@ const styles = StyleSheet.create({
     ...typography.subheadline,
     borderRadius: radii.medium,
     borderWidth: StyleSheet.hairlineWidth,
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   scroll: {
     flex: 1,
@@ -499,7 +570,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.medium,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: spacing.sm,
   },
   navIconFallback: {
@@ -521,32 +592,40 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   sectionTitle: {
-    fontSize: 12.5,
+    ...typography.footnote,
     fontWeight: '600',
-    lineHeight: 17,
     marginBottom: 4,
     paddingHorizontal: spacing.sm,
   },
   convRow: {
+    alignItems: 'center',
     borderRadius: radii.medium,
-    justifyContent: 'center',
-    minHeight: 40,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+    minHeight: 44,
     paddingHorizontal: spacing.sm,
   },
   convTitle: {
     ...typography.subheadline,
+    flex: 1,
   },
   convTitleActive: {
     fontWeight: '600',
   },
+  convActiveDot: {
+    borderRadius: 3,
+    height: 6,
+    width: 6,
+  },
   emptyHint: {
-    fontSize: 12.5,
-    lineHeight: 17,
+    ...typography.footnote,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
   footer: {
     alignItems: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingTop: spacing.sm,
@@ -554,22 +633,23 @@ const styles = StyleSheet.create({
   newChatPill: {
     alignItems: 'center',
     borderRadius: 22,
+    flexDirection: 'row',
+    gap: spacing.xs,
     justifyContent: 'center',
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: spacing.lg,
   },
   newChatPillText: {
     ...typography.subheadline,
-    color: '#FFFFFF',
     fontWeight: '600',
   },
   avatarButton: {
     alignItems: 'center',
-    borderRadius: 21,
+    borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    height: 42,
+    height: 44,
     justifyContent: 'center',
-    width: 42,
+    width: 44,
   },
   avatarInitial: {
     ...typography.subheadline,

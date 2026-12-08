@@ -10,6 +10,7 @@ import { formatBytes } from '@/services/multimodal/types';
 import { formatClock } from '@/utils/format';
 import { JaiPlanTraceCard } from '@/components/JaiPlanTraceCard';
 import { JaiVisualChartCard } from '@/components/JaiVisualChartCard';
+import { ExternalOpenSheet } from '@/components/media/ExternalOpenSheet';
 import { StreamMediaCard } from '@/components/media/StreamMediaCard';
 import { StreamPlayerModal } from '@/components/media/StreamPlayerModal';
 import {
@@ -78,6 +79,7 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const theme = useColorTheme();
   const [activeMediaItem, setActiveMediaItem] = useState<JaiMediaFileItem | null>(null);
+  const [externalMediaItem, setExternalMediaItem] = useState<JaiMediaFileItem | null>(null);
   const isUser = message.role === 'user';
   const isStreaming = message.status === 'streaming';
   const showMemoryCount =
@@ -153,6 +155,9 @@ export function MessageBubble({
       {!isUser && jaiTrace?.mediaFiles !== undefined && jaiTrace.mediaFiles.length > 0 ? (
         <StreamMediaCard
           items={jaiTrace.mediaFiles}
+          onExternalOpen={(item) => {
+            setExternalMediaItem(item);
+          }}
           onOpenItem={(item) => {
             void handleOpenMediaItem(item);
           }}
@@ -163,6 +168,12 @@ export function MessageBubble({
         onClose={() => setActiveMediaItem(null)}
         onRefreshToken={handleRefreshStreamToken}
         visible={activeMediaItem !== null}
+      />
+      <ExternalOpenSheet
+        item={externalMediaItem}
+        onClose={() => setExternalMediaItem(null)}
+        onEnsureToken={async (target) => handleRefreshStreamToken(target.fileId)}
+        visible={externalMediaItem !== null}
       />
       {isUser ? (
         <Pressable

@@ -18,6 +18,16 @@
       "bundleIdentifier": "com.example.jarvisai",
       "buildNumber": "1",
       "icon": "./assets/icon.png",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "infuse",
+          "vlc",
+          "vlc-x-callback",
+          "nplayer-http",
+          "nplayer-https",
+          "senplayer"
+        ]
+      },
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -64,7 +74,9 @@
           "backgroundColor": "#0a0a0f"
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-video",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

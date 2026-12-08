@@ -234,3 +234,67 @@ def test_unreadable_file_returns_clear_403_and_readable_false(media_env: Dict) -
         assert r_stream.json()["error"]["code"] == "file_permission_denied"
     finally:
         locked.chmod(0o644)
+
+
+def test_browse_directory_and_filename_stream_url_and_4h_ttl(media_env: Dict) -> None:
+    client: TestClient = media_env["client"]
+    auth = media_env["auth"]
+    media_root: Path = media_env["media_root"]
+
+    sub_dir = media_root / "movies"
+    sub_dir.mkdir()
+    sub_vid = sub_dir / "ep01.mp4"
+    sub_vid.write_bytes(b"ABCD" * 512)
+
+    # Symlink dir escape inside media_root
+    dir_escape = media_root / "bad_link_dir"
+    dir_escape.symlink_to(media_env["outside_dir"])
+
+    # 1. Roots list
+    r_roots = client.get("/api/v1/files/browse", headers=auth)
+    assert r_roots.status_code == 200
+    assert r_roots.json()["mode"] == "roots"
+    root_id = r_roots.json()["roots"][0]["root_id"]
+
+    # 2. Browse root & subdirectory
+    r_dir = client.get(
+        "/api/v1/files/browse",
+        headers=auth,
+        params={"root_id": root_id, "path": "movies", "kind": "video", "sort": "name"},
+    )
+    assert r_dir.status_code == 200
+    body = r_dir.json()
+    assert body["mode"] == "directory"
+    assert len(body["files"]) == 1
+    assert body["files"][0]["name"] == "ep01.mp4"
+
+    # 3. Path traversal in browse rejected with 403
+    r_trav = client.get(
+        "/api/v1/files/browse",
+        headers=auth,
+        params={"root_id": root_id, "path": "../outside"},
+    )
+    assert r_trav.status_code == 403
+
+    # 4. Symlink escape directory rejected with 403
+    r_sym_dir = client.get(
+        "/api/v1/files/browse",
+        headers=auth,
+        params={"root_id": root_id, "path": "bad_link_dir"},
+    )
+    assert r_sym_dir.status_code == 403
+
+    # 5. Stream token includes filename suffix and 206 works with /stream/{token}/{filename}
+    tok = client.post(
+        "/api/v1/files/stream-token",
+        headers=auth,
+        json={"file_id": body["files"][0]["file_id"]},
+    ).json()
+    assert tok["stream_url"].endswith("/ep01.mp4")
+    r_206 = client.get(tok["stream_url"], headers={"Range": "bytes=0-127"})
+    assert r_206.status_code == 206
+    assert r_206.headers.get("content-length") == "128"
+
+    # 6. TTL is ~4 hours
+    rec = media_env["app"].state.desktop.media_files._tokens[tok["stream_token"]]
+    assert rec.expires_at - time.time() > 3.5 * 3600

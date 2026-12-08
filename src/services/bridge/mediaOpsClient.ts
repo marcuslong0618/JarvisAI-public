@@ -17,6 +17,28 @@ export interface RemoteMediaFileEntry {
   readable?: boolean;
 }
 
+export interface BrowseRootEntry {
+  root_id: string;
+  label: string;
+  readable: boolean;
+}
+
+export interface BrowseFolderEntry {
+  name: string;
+  path: string;
+  modified_at: string;
+}
+
+export interface BrowseFilesResponse {
+  mode: 'roots' | 'directory';
+  root_id?: string;
+  root_label?: string;
+  path?: string;
+  roots?: BrowseRootEntry[];
+  folders: BrowseFolderEntry[];
+  files: RemoteMediaFileEntry[];
+}
+
 export interface StreamTokenResponse {
   stream_token: string;
   file_id: string;
@@ -153,6 +175,21 @@ export class MediaOpsClient {
       limit: String(limit),
     });
     return this.request(`/api/v1/files/search?${params.toString()}`, { method: 'GET' });
+  }
+
+  async browseFiles(options?: {
+    rootId?: string;
+    path?: string;
+    kind?: 'all' | 'video' | 'audio' | 'image' | 'doc';
+    sort?: 'time' | 'name' | 'size';
+  }): Promise<BrowseFilesResponse> {
+    const params = new URLSearchParams({
+      root_id: options?.rootId ?? '',
+      path: options?.path ?? '',
+      kind: options?.kind ?? 'all',
+      sort: options?.sort ?? 'time',
+    });
+    return this.request(`/api/v1/files/browse?${params.toString()}`, { method: 'GET' });
   }
 
   async issueStreamToken(fileId: string): Promise<StreamTokenResponse> {

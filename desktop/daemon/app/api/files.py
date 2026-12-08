@@ -88,6 +88,22 @@ def search_files(
     return _desktop(request).media_files.search_files(query=q, kind=kind, limit=limit)
 
 
+@router.get("/browse")
+def browse_files(
+    request: Request,
+    root_id: str = "",
+    path: str = "",
+    kind: str = "all",
+    sort: str = "time",
+) -> Dict[str, Any]:
+    return _desktop(request).media_files.browse_directory(
+        root_id=root_id or None,
+        rel_path=path,
+        kind=kind,
+        sort=sort,
+    )
+
+
 @router.post("/stream-token")
 def create_stream_token(
     request: Request,
@@ -105,7 +121,8 @@ def create_stream_token(
 
 
 @public_router.get("/stream/{stream_token}")
-def stream_file(request: Request, stream_token: str) -> Response:
+@public_router.get("/stream/{stream_token}/{filename}")
+def stream_file(request: Request, stream_token: str, filename: str = "") -> Response:
     rec = _desktop(request).media_files.resolve_token(stream_token)
     _ensure_file_readable(rec.path)
     file_size = rec.path.stat().st_size

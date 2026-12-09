@@ -116,3 +116,5 @@ cloud/.venv/
 cloud/**/__pycache__/
 cloud/**/*.py[cod]
 cloud/**/.pytest_cache/
+cloud/admin-web/node_modules/
+cloud/admin-web/dist/

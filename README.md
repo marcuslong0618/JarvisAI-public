@@ -9,6 +9,7 @@
 [![Stars](https://img.shields.io/github/stars/marcuslong0618/JarvisAI-public?style=flat-square&logo=github&label=Stars)](https://github.com/marcuslong0618/JarvisAI-public/stargazers)
 [![Models](https://img.shields.io/badge/Models-GPT--6.2_Astra_%7C_Claude_Haiku_5.5_%7C_Claude_Sonnet_5.5_%7C_Qwen4--Max_%7C_DeepSeek_V4.1_Flash-8A2BE2?style=flat-square)](#更新记录)
 [![Version](https://img.shields.io/badge/Version-3.1.0-blue?style=flat-square)](#更新记录)
+[![Cloud](https://img.shields.io/badge/Cloud-V1.0.0-2ea44f?style=flat-square)](#云端商业化服务cloud)
 
 [![iOS](https://img.shields.io/badge/iOS-Expo_Go-000000?style=flat-square&logo=apple&logoColor=white)](#快速开始)
 [![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=flat-square&logo=react&logoColor=black)](#快速开始)
@@ -24,12 +25,13 @@
 
 </div>
 
-> 预览图为概念设计，部分展示功能（账户体系、主动提醒等）仍在规划或开发中。
+> 预览图为概念设计；云端账户体系已于 `cloud/` V1 落地，部分展示能力（如主动提醒、实时语音）仍在规划或开发中。
 
-**JarvisAI** 是本地优先的跨端个人 AI 中枢，现已演进为**「手机端 Expo App + 轻量化 Win/Mac 原生桌面端」统一单仓架构**：
+**JarvisAI** 是本地优先的跨端个人 AI 中枢，现已演进为**「手机端 Expo App + 轻量化 Win/Mac 原生桌面端 + 云端账户与网关服务」统一单仓架构**：
 
 - **手机端（iOS / Android，100% 兼容 Expo Go）**：React Native 0.88 + Expo SDK 58 + TypeScript；全屏沉浸聊天 + 左侧滑出抽屉（含独立 **「文件管理」** 页与头像直达设置）；内置 **JAI 智能中枢**（快慢模型省钱路由、`L0-L3` 审批分级、自主三态联网、`web_search → web_fetch` 两步深读、8 种原生 Generative UI 可视化卡片、免 Key 行情/天气/本地计算、电脑文件检索与受控运维工具）；支持免下载 HTTP 206 原生流式播放与 **Infuse / VLC / nPlayer / SenPlayer** 第三方拉起及系统分享；内置离线轻量 JME 记忆库，API Key 与设备令牌统一存入 `expo-secure-store`；设置页单开关自动发现局域网电脑并弹窗配对。
 - **桌面端（macOS & Windows 原生客户端，`desktop/`）**：Tauri 2（原生窗口 + 系统托盘）+ 内嵌 Python FastAPI 守护进程 + React 控制台；内置完整 JME 记忆库（支持只读导入旧 `jme.db`）、**CC Switch** 只读成本管控（严禁读密钥字段）、电脑端模型统一管理与双向同步、本机 Agent（OpenCode / Claude Code / Codex / DSH）项目与历史会话自动探测；新增 **跨平台（macOS / Windows）文件检索与 HTTP 206 流媒体引擎**（目录白名单与防穿越、4 小时短时效流令牌）、**受控系统管家**（macOS 废纸篓 / Windows 回收站清理零硬删、SSRF 守卫下载、参数化 `brew` / `winget` 安装）及 **macOS 权限检测与重启续接引导页**。
+- **云端商业化服务（`cloud/`，V1.0.0）**：独立 FastAPI 云服务 + Vite 管理台；邮箱验证码注册/登录（JWT 双令牌、刷新轮换、会话吊销即时失效）、积分额度与流水账本、兼容 OpenAI 协议的 `/v1/models` 与 `/v1/chat/completions` 网关（多上游渠道按优先级/权重调度、单 Key 美元预算池自动熔断、SSE 流式、缓存命中 token 计价、虚拟子密钥按模型授权）、CDK 兑换码批量发卡、5 级会员身份与合伙人 RBAC 管理台；桌面端「设置 → 账号与额度」可登录注册、查流水、兑换与注销，登录后自动接入云端模型并在 JAI 对话中按积分计费。
 - **独立开源记忆生态**：面向第三方 AI 应用的独立记忆基础设施已拆分至开源仓库 [JarvisMind](https://github.com/marcuslong0618/JarvisMind)（MIT）。
 
 > 本页信息以仓库当前代码与实跑测试为准，未实现的功能不写成已实现。
@@ -59,6 +61,7 @@
 | 2026-12-06 | **2.2.x（移动端极简重构与沙盒视觉引擎）**：全 App 单色极简视觉与弹簧动效重构、内置 OTA 与 GitHub Releases 更新检查、`SubpageHeader` 吸顶优化；新增 `jarvis-ui` 隔离 HTML/SVG 沙盒渲染引擎（自动渲染 Mermaid / SVG 卡片） |
 | 2026-12-06 | **3.0.0（`feat/desktop-v3-command-center`，Jarvis Desktop v3.0 纯黑极简指挥中心）**：桌面端全面升级为纯黑 `#000000` / 纯白 `#FFFFFF` 单色极简体系与 5 项侧栏（`对话` / `工作台` / `记忆` / `成本` / `设置`）；统一「工作台」支持项目置顶/隐藏、`⌘+Enter` 一步直发与只读 `git diff --stat`；新增桌面「对话」页与完整 JAI 智能中枢引擎（意图分流、快慢模型路由、三态联网 + 两步深读、`L0–L3` 审批、AST 安全计算、SSRF 防护、8 大 `jarvis-viz` 原生组件 + `sandbox=""` 隔离 `jarvis-ui` 卡片、文档/图片多模态）；上线后台 `asyncio` 调度器（每日定时晨报 + SQLite Online Backup 每日热备保留最近 7 份）；升级 Tauri 2 全局快捷键（`⌥+Space` / `Alt+Space`）与托盘实时状态摘要，并修复 WKWebView `index.html` 缓存问题 |
 | 2026-12-08 | **3.1.0（`feat/mac-media-ops-v1`，Mac 文件检索、免下载流媒体与受控系统管家）**：桌面端新增授权目录检索（`mdfind` + 受控遍历）、目录浏览（`/api/v1/files/browse`）、`HTTP 206 Partial Content` 分块流媒体（4 小时单文件绑定令牌 + 后缀友好流 URL）、不可读文件 `403 file_permission_denied` 精准识别、受控系统管家（废纸篓移动零硬删、SSRF 守卫异步下载、参数化 `brew` 安装）、「设置 → 文件与管家」面板，以及 **macOS 系统权限检测与重启续接引导页**；手机端贯通 `file_search` / `cleanup_scan` / `cleanup_execute` / `download_file` / `install_software` 双端 JAI 工具与 `L2/L3` 审批，上线聊天内嵌流媒体卡片 + `expo-video` 全屏播放器、抽屉独立 **「文件管理」** 页（`app/files.tsx`）及 **Infuse / VLC / nPlayer / SenPlayer** 第三方拉起与 `expo-sharing` 系统分享 |
+| 2026-12-09 | **云端商业化 V1（`cloud/`，服务版本 1.0.0）**：新增独立 FastAPI 云服务（邮箱验证码注册登录 + JWT 双令牌/刷新轮换/会话吊销即时失效、积分额度与流水账本、CDK 兑换码、多设备记忆同步 `pull`/`push`）与 OpenAI 兼容 LLM 网关（`/v1/models`、`/v1/chat/completions` 含 SSE 流式；多上游渠道按优先级/权重加权调度、失败转移与冷却、单 Key 美元预算池自动熔断、缓存命中 token 单独计价、虚拟子密钥按模型授权）；上线 Vite 管理台「经营概览 / 渠道与预算池 / 虚拟子 Key / 用户与风控 / 兑换码 CDK / 模型定价与审计」6 大页与超管登录、合伙人 `RBAC`（`none` / `partner` / `super_admin`）、5 级会员身份（普通会员 / 内测专属 / 爱发电付费用户 / 核心股东 / 合作商）；桌面端新增「设置 → 账号与额度」与登录注册弹窗，登录后自动接入云端模型并在 JAI 对话中按积分计费，支持流水查询、CDK 兑换与账号注销（云端测试 20 passed） |
 | 2026-12-09 | **3.1.0（Windows 端功能对齐与四端全量发布）**：Windows 桌面端完整对齐 `v3.1.0`（`Videos / Pictures / Music` 默认目录探测、盘符根标签、`$RECYCLE.BIN` / `AppData` / `NTUSER.DAT` 过滤拦截、Win32 `SHFileOperationW` 回收站清理、`winget` 参数化安装、「设置 → 文件与管家 / 系统」平台动态适配、修复 `is_safe_project_path` Windows 临时目录判定）；构建内嵌 Python 运行时的 NSIS 安装包并通过 17899 烟测，正式集齐 **macOS（`.zip`）/ Windows（`.exe`）/ Android（`.apk` 即装即用）/ iOS（`.ipa` 自签即用）** 四端至 GitHub `v3.1.0` Release（附 `SHA256SUMS.txt`） |
 
 ---
@@ -114,7 +117,21 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 
 > 局域网模式仅建议在可信家庭或办公内网使用；控制台令牌保存在 `~/.jarvis-desktop/token`（启动脚本不打印明文令牌）。
 
-### 4. 运行测试
+### 4. 启动云端服务（可选，`cloud/`）
+
+```powershell
+# 一键本地启动：自动创建 .venv、安装依赖、从 .env.example 生成 .env（默认 mock 上游）
+.\cloud\start-local.ps1
+
+# 或使用 Docker Compose（PostgreSQL + 云服务，需先配置 .env 内的 JWT_SECRET / POSTGRES_PASSWORD）
+cd cloud && docker compose up -d
+```
+
+启动后访问 `http://127.0.0.1:8787/healthz` 检查健康状态、`http://127.0.0.1:8787/docs` 查看接口文档、`http://127.0.0.1:8787/admin` 进入管理台。开发模式下注册验证码直接打印在控制台（`DEV_RETURN_OTP=true`，生产必须置为 `false`）。
+
+桌面端登录入口：**设置 → 账号与额度** → 登录 / 注册，填写云端地址（默认 `http://127.0.0.1:8787`）即可领取新用户积分并接入云端模型。
+
+### 5. 运行测试
 
 ```bash
 # 手机端类型检查与全量 Jest（158 suites / 1516 tests）
@@ -129,6 +146,9 @@ cd desktop/web && npx tsc --noEmit && npm run build && npm run test:viz
 
 # 桌面端 Tauri Rust 单元测试（29 tests，需已安装 Rust 工具链）
 cd desktop/src-tauri && cargo test
+
+# 云端服务测试（20 passed）
+cd cloud && .venv/Scripts/python.exe -m pytest -q   # macOS / Linux 用 .venv/bin/python
 ```
 
 ---
@@ -141,6 +161,7 @@ cd desktop/src-tauri && cargo test
 - **Expo Go 零破坏**：移动端保持纯托管模块兼容，不引入破坏 Expo Go 的自定义原生依赖。
 - **记忆权威性**：JME 是唯一权威记忆存储（在线走桌面内置 JME、离线走 App 本地 SQLite 兜底并双向增量同步），JKG/MCE/JCP 均为派生层，不建第二套权威库。
 - **公开仓库红线**：推送公开仓前强制扫描密钥、个人隐私与本机绝对路径，历史旧库只读导入、严禁入库。
+- **云端凭据隔离**：上游 API Key 在云端库内仅存 Fernet 加密密文，管理台与接口一律回显打码；生产环境强制显式配置 `JWT_SECRET` / `ADMIN_API_KEY` / `POSTGRES_PASSWORD`，开发态自动生成的密钥只落在已忽略的 `cloud/data/`。
 
 ## 目录
 
@@ -152,6 +173,8 @@ desktop/web/          桌面端 React + TypeScript 控制台
 desktop/src-tauri/    Tauri 2 跨平台原生外壳与系统托盘（macOS / Windows）
 desktop/mac/          macOS 启动、停止、LaunchAgent 与 .app 一键构建脚本
 desktop/win/          Windows 启动、停止、E2E 与原生安装包构建脚本
+cloud/                云端服务（FastAPI 账户 / 积分额度 / [OI] 兼容 LLM 网关 / CDK / 管理 API）
+cloud/admin-web/      云端 Vite + React 商业化管理台（经营概览 / 渠道预算池 / 虚拟子 Key / 用户风控 / CDK / 定价审计）
 tests/                手机端单元与数据库测试
 docs/                 项目文档与路线图（含 08-路线图/）
 deliverables/         阶段交付与独立审计报告
@@ -172,6 +195,7 @@ deliverables/         阶段交付与独立审计报告
 | 层次 | 职责与代表模块 |
 |---|---|
 | **用户交互与终端层** | 手机端（iOS / Android Expo Go）、轻量化桌面端（macOS / Windows Tauri 2 原生客户端）、可选 Linux 远程中枢 |
+| **云端与商业化层** | `cloud/`（FastAPI 账户与积分额度、[OI] 兼容 LLM 网关与多上游预算池、CDK、管理台 RBAC）、可选 Linux 远程中枢中继 |
 | **智能能力与执行层** | JAI（智能中枢）、JAR（统一安全执行与审批运行时，衔接桌面 Agent 桥接）、JCP、JPA、JMM、JVA |
 | **记忆基础设施层** | JME（双模统一接口 + 双向增量同步）、JMR（隐私/权限/治理）、JKG（派生知识图谱）、MCE（跨会话长期上下文） |
 
@@ -186,19 +210,21 @@ deliverables/         阶段交付与独立审计报告
 | 5 | `JME-UNIFIED-01` | JME 双模统一记忆系统（桌面内置 + App 离线兜底 + 双向同步 + 旧库只读导入） | P0 | ✅ 已于 `v2.1.0` 落地 |
 | 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ 已升级至 **v3.1.0**（纯黑极简指挥中心、JAI 对话引擎、文件检索与 HTTP 206 流媒体、受控管家、macOS 权限引导页） |
 | 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 + 独立文件管理 | P0 | ✅ 已于 `v2.1.0` 落地，并在 `v3.1.0` 接入文件管理页、流媒体播放与第三方播放器拉起 |
-| 8 | `LINUX-HUB-01` | Linux 远程记忆服务端与多设备中继（支持外出 5G / Tailscale 跨网漫游） | P1 | ⏳ 下一阶段规划 |
+| 8 | `LINUX-HUB-01` | Linux 远程记忆服务端与多设备中继（支持外出 5G / Tailscale 跨网漫游） | P1 | ⏳ 下一阶段规划（`cloud/` 已提供多设备记忆同步与网关 V1 作为前置） |
 | 9 | `JAI-01` | 智能中枢：快慢模型路由、自主三态联网、`web_search -> web_fetch` 两步深读、8 种声明式可视化、免 Key 工具套件（行情/天气/计算）与 `L0–L3` 审批验证 | P1 | ✅ 已于主线落地 |
 | 10 | `JAR-01` | 安全执行运行时：L0–L3 权限分级、幂等、审计、高风险人工确认 | P1 | ⏳ 规划中（`L0–L3` 分级与人工确认已在 `JAI-01` 率先落地，后续承接桌面桥接引擎） |
 | 11 | `JCP-01` | 认知画像：从 JME/JKG 派生，严格区分事实与系统推断 | P2 | ⏳ 规划中 |
 | 12 | `JPA-01` | 主动智能：五级渐进权限（观察 → 建议 → 授权后执行） | P2 | 🚧 桌面端已落地定时晨报与 JME 每日热备调度器雏形（`v3.0.0`） |
 | 13 | `JMM-01` | 多模态记忆：图片、语音、视频、文档（原始文件与结构化记忆分离） | P2 | ⏳ 规划中 |
 | 14 | `JVA-01` | 实时语音：低延迟可打断连续对话，未来支持唤醒词 | P2 | ⏳ 规划中 |
+| 15 | `CLOUD-V1` | 云端账户、积分额度与 [OI] 兼容 LLM 网关、CDK 与商业化管理台 | P1 | ✅ 已于 `cloud/` V1.0.0 落地（桌面端已接入「账号与额度」） |
 
 > 优先级表示路线顺序，不代表风险高低，也不代表工期。
 
 ### 阶段重点
 
 - **已完成基线（1–7 & 9，至 `v3.1.0`）**：形成「手机端 Expo App + Mac/Win Tauri 2 原生桌面端」统一单仓，双模 JME 双向同步、单开关局域网自动发现配对、电脑端模型统一管理、CC Switch 只读成本看板与统一「工作台」全部跑通；手机端与桌面端均已对齐 `JAI-01` 智能中枢、双引擎可视化渲染（`jarvis-viz` 8 类原生组件 + `jarvis-ui` 沙盒卡片）、三态自主联网与免 Key 实时工具套件，桌面端已落地纯黑/纯白单色指挥中心、每日定时晨报、SQLite Online Backup 热备、`⌥+Space` / `Alt+Space` 全局快捷键、跨平台（Mac/Win）文件检索与 HTTP 206 免下载流媒体、受控系统管家（废纸篓/回收站清理、SSRF 守卫下载、参数化 `brew`/`winget` 安装）及 macOS 权限引导页，手机端同步上线独立「文件管理」页与第三方播放器拉起，并已完成 macOS / Windows / Android / iOS 四端 Release 发布。
+- **云端商业化基线（`CLOUD-V1`）**：`cloud/` 已跑通邮箱验证码注册登录、积分额度与流水、CDK 兑换、[OI] 兼容网关（多渠道加权调度 + 单 Key 美元预算熔断 + 缓存命中计价 + 虚拟子 Key）、管理台 6 大页与合伙人 RBAC，桌面端「设置 → 账号与额度」可完成登录、查流水、兑换与注销，云端测试 20 passed。
 - **下一阶段（8：`LINUX-HUB-01`）**：提供可选的 Linux Docker 独立部署与反向长连接中继，解决电脑关机或外出切 5G 时的跨网漫游与多设备（公司 Windows + 家里 Mac）统一调度。
 - **远期智能与行动阶段（10–14）**：承接 `JAI-01` 已落地的 `L0–L3` 分级闸门，演进 JAR 统一安全执行运行时（幂等与审计）、JCP 派生认知画像、JPA 授权主动智能、JMM 多模态记忆与 JVA 实时语音交互。
 
@@ -218,7 +244,7 @@ deliverables/         阶段交付与独立审计报告
 
 ### 进入下一阶段前的退出条件
 
-每个阶段须完整经过设计、实现、全量测试（0 failed）、独立只读审计（含项目外临时探针）与公开仓隐私门禁，绝不以「代码写完」替代交付标准。当前主线已完成 `v3.1.0` 全栈基线（手机端 `158 suites / 1516 tests`、桌面 Python `280 passed`、Tauri Rust `29 passed` 全绿），后续进入 `LINUX-HUB-01` 前重点补齐日常真机长期稳定性与多设备切换体验。
+每个阶段须完整经过设计、实现、全量测试（0 failed）、独立只读审计（含项目外临时探针）与公开仓隐私门禁，绝不以「代码写完」替代交付标准。当前主线已完成 `v3.1.0` 全栈基线（手机端 `158 suites / 1516 tests`、桌面 Python `280 passed`、Tauri Rust `29 passed`、云端 `20 passed` 全绿），后续进入 `LINUX-HUB-01` 前重点补齐日常真机长期稳定性与多设备切换体验。
 
 ---
 

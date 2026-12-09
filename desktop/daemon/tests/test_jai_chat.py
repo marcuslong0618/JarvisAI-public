@@ -16,6 +16,8 @@ from app.main import create_app
 from app.services.jai_chat import (
     TOOL_PERMISSIONS,
     classify_intent_heuristic,
+    detect_weather_followup_city,
+    extract_weather_city,
     is_safe_public_url,
     neutralize_untrusted_text,
     safe_smart_calc,
@@ -184,3 +186,27 @@ def test_l2_bridge_dispatch_requires_approval_and_device_token_forbidden(tmp_pat
         ev_names = asyncio.run(run_and_reject())
         assert "approval_required" in ev_names
         assert "done" in ev_names
+
+
+def test_weather_city_extraction_and_followup(tmp_path: Path) -> None:
+    assert extract_weather_city("看看今天天气") == ""
+    assert extract_weather_city("帮我查一下今天天气怎么样") == ""
+    assert extract_weather_city("查一下今天杭州天气") == "杭州"
+    assert extract_weather_city("我在金华市") == "金华市"
+
+    prior = [
+        {"role": "user", "content": "看看今天天气"},
+        {"role": "assistant", "content": "告诉我具体城市，我再查一次。"},
+    ]
+    assert detect_weather_followup_city(prior, "我在金华市") == "金华市"
+    assert detect_weather_followup_city(prior, "你不能看记忆啊") == ""
+    assert detect_weather_followup_city([], "我在金华市") == ""
+
+    store = ConfigStore(tmp_path / "home")
+    desktop = DesktopApp(store)
+    assert desktop.jai_chat._plan_tool_calls("看看今天天气", "auto") == [
+        {"tool": "memory_search", "args": {"query": "城市 位置 常驻 所在地", "limit": 4}}
+    ]
+    assert desktop.jai_chat._plan_tool_calls("我在金华市", "auto", followup_city="金华市") == [
+        {"tool": "weather_forecast", "args": {"city": "金华市"}}
+    ]

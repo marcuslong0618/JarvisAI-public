@@ -292,7 +292,10 @@ export default function App() {
 
   return (
     <AppContext.Provider value={contextValue}>
-      <div className={`shell ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+      <div
+        className={`shell ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}
+        style={sidebarCollapsed ? { gridTemplateColumns: "1fr" } : undefined}
+      >
         {!sidebarCollapsed && (
           <aside className="sidebar" aria-label="主侧边栏">
             <div className="brand">

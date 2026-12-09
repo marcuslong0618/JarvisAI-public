@@ -108,6 +108,12 @@ class CloudAccountService:
                 "user_id": str(user.get("user_id") or prev.get("user_id") or ""),
                 "email": str(user.get("email") or prev.get("email") or ""),
                 "nickname": str(user.get("nickname") or prev.get("nickname") or ""),
+                "membership_tier": str(user.get("membership_tier") or prev.get("membership_tier") or "member"),
+                "membership_tier_label": str(
+                    user.get("membership_tier_label") or prev.get("membership_tier_label") or "普通会员"
+                ),
+                "can_access_admin": bool(user.get("can_access_admin", prev.get("can_access_admin", False))),
+                "admin_role": str(user.get("admin_role") or prev.get("admin_role") or "none"),
                 "balance_credits": float(user.get("balance_credits") or 0.0),
                 "total_used_credits": float(user.get("total_used_credits") or 0.0),
                 "signup_bonus_claimed": bool(user.get("signup_bonus_claimed", False)),
@@ -235,6 +241,12 @@ class CloudAccountService:
                 "user_id": self._session.get("user_id") if logged_in else None,
                 "email": self._session.get("email") if logged_in else None,
                 "nickname": self._session.get("nickname") if logged_in else None,
+                "membership_tier": self._session.get("membership_tier", "member") if logged_in else "member",
+                "membership_tier_label": (
+                    self._session.get("membership_tier_label", "普通会员") if logged_in else "普通会员"
+                ),
+                "can_access_admin": bool(self._session.get("can_access_admin", False)) if logged_in else False,
+                "admin_role": self._session.get("admin_role", "none") if logged_in else "none",
                 "balance_credits": float(self._session.get("balance_credits") or 0.0) if logged_in else 0.0,
                 "total_used_credits": float(self._session.get("total_used_credits") or 0.0) if logged_in else 0.0,
                 "signup_bonus_claimed": bool(self._session.get("signup_bonus_claimed", False)) if logged_in else False,
@@ -352,6 +364,14 @@ class CloudAccountService:
                 updated["balance_credits"] = float(data.get("balance_credits") or 0.0)
                 updated["total_used_credits"] = float(data.get("total_used_credits") or 0.0)
                 updated["nickname"] = str(data.get("nickname") or updated.get("nickname") or "")
+                updated["membership_tier"] = str(
+                    data.get("membership_tier") or updated.get("membership_tier") or "member"
+                )
+                updated["membership_tier_label"] = str(
+                    data.get("membership_tier_label") or updated.get("membership_tier_label") or "普通会员"
+                )
+                updated["can_access_admin"] = bool(data.get("can_access_admin", False))
+                updated["admin_role"] = str(data.get("admin_role") or "none")
                 updated["signup_bonus_claimed"] = bool(data.get("signup_bonus_claimed", False))
                 self._save_session(updated)
         return data

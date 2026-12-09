@@ -725,6 +725,10 @@ export interface CloudStatus {
   user_id: string | null;
   email: string | null;
   nickname: string | null;
+  membership_tier?: string;
+  membership_tier_label?: string;
+  can_access_admin?: boolean;
+  admin_role?: string;
   balance_credits: number;
   total_used_credits: number;
   signup_bonus_claimed: boolean;
@@ -753,6 +757,10 @@ export interface CloudQuota {
   email: string;
   nickname: string;
   status: string;
+  membership_tier?: string;
+  membership_tier_label?: string;
+  can_access_admin?: boolean;
+  admin_role?: string;
   balance_credits: number;
   total_used_credits: number;
   signup_bonus_claimed: boolean;

@@ -361,7 +361,43 @@ export default function SettingsPage(props: {
                 title="额度总览"
                 hint={`${props.cloudStatus.email ?? ""} · ${props.cloudStatus.cloud_base_url}`}
                 actions={
-                  <div className="row" style={{ gap: 8 }}>
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <span
+                      style={
+                        props.cloudStatus.membership_tier && props.cloudStatus.membership_tier !== "member"
+                          ? {
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              background: props.resolvedTheme === "dark" ? "#ffffff" : "#000000",
+                              color: props.resolvedTheme === "dark" ? "#000000" : "#ffffff",
+                            }
+                          : {
+                              fontSize: 11,
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              border: "1px solid var(--border)",
+                            }
+                      }
+                    >
+                      {props.cloudStatus.membership_tier_label || "普通会员"}
+                    </span>
+                    {props.cloudStatus.can_access_admin && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() =>
+                          window.open(
+                            `${props.cloudStatus?.cloud_base_url || "http://127.0.0.1:8787"}/admin`,
+                            "_blank",
+                            "noopener,noreferrer",
+                          )
+                        }
+                      >
+                        打开 JarvisHub 管理后台
+                      </button>
+                    )}
                     <Badge kind={props.cloudStatus.connected ? "ok" : "warn"} dot>
                       {props.cloudStatus.connected ? "已连接" : "离线"}
                     </Badge>

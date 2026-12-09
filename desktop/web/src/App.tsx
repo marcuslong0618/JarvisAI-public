@@ -349,17 +349,41 @@ export default function App() {
                     onClick={() => openSettingsTab("cloud")}
                     title="管理账号与积分额度"
                   >
-                    <span
-                      style={{
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        fontSize: 12,
-                        maxWidth: 112,
-                      }}
-                    >
-                      {cloudStatus.email}
-                    </span>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0, gap: 3 }}>
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          fontSize: 12,
+                          maxWidth: 112,
+                        }}
+                      >
+                        {cloudStatus.email}
+                      </span>
+                      <span
+                        style={
+                          cloudStatus.membership_tier && cloudStatus.membership_tier !== "member"
+                            ? {
+                                fontSize: 10,
+                                fontWeight: 600,
+                                padding: "1px 6px",
+                                borderRadius: 999,
+                                background: resolvedTheme === "dark" ? "#ffffff" : "#000000",
+                                color: resolvedTheme === "dark" ? "#000000" : "#ffffff",
+                              }
+                            : {
+                                fontSize: 10,
+                                padding: "1px 6px",
+                                borderRadius: 999,
+                                border: "1px solid var(--border)",
+                                color: "var(--muted, #888888)",
+                              }
+                        }
+                      >
+                        {cloudStatus.membership_tier_label || "普通会员"}
+                      </span>
+                    </div>
                     <span className="badge badge-ok" style={{ fontSize: 11, flexShrink: 0 }}>
                       {Number(cloudStatus.balance_credits ?? 0).toFixed(2).replace(/\.?0+$/, "")} 积分
                     </span>

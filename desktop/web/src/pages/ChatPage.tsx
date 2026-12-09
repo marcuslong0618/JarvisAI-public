@@ -5,11 +5,17 @@ import type {
   ChatSessionDetail,
   ChatSessionSummary,
   ChatStep,
+  CloudModel,
+  CloudStatus,
   ModelEntry,
 } from "../api/types";
 import { useApp } from "../context";
-import { MonochromeSelect, type SelectOption } from "../components/ui";
+import { Banner, MonochromeSelect, type SelectOption } from "../components/ui";
 import MarkdownContent from "../components/viz/MarkdownContent";
+import type { SettingsTab } from "./SettingsPage";
+
+// 软开关：暂时下线 PC 端语音转文字 (STT) 与语音朗读 (TTS) 入口，保留底层实现
+const ENABLE_VOICE_FEATURES = false;
 
 interface PendingChatApproval {
   run_id: string;
@@ -40,7 +46,19 @@ const WEB_MODE_OPTIONS: SelectOption[] = [
   { value: "off", label: "联网 · 关闭" },
 ];
 
-export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" }) {
+export default function ChatPage({
+  theme = "dark",
+  cloudStatus = null,
+  onOpenCloudAuth,
+  onOpenSettingsTab,
+  onCloudChanged,
+}: {
+  theme?: "dark" | "light";
+  cloudStatus?: CloudStatus | null;
+  onOpenCloudAuth?: () => void;
+  onOpenSettingsTab?: (tab: SettingsTab) => void;
+  onCloudChanged?: () => void;
+}) {
   const { client, notify } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
@@ -49,9 +67,11 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
   const [activeSession, setActiveSession] = useState<ChatSessionDetail | null>(null);
 
   const [models, setModels] = useState<ModelEntry[]>([]);
+  const [cloudModels, setCloudModels] = useState<CloudModel[]>([]);
   const [modelId, setModelId] = useState("");
   const [effort, setEffort] = useState("medium");
   const [webMode, setWebMode] = useState("auto");
+  const [insufficientCreditsMsg, setInsufficientCreditsMsg] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachmentInput[]>([]);
@@ -105,6 +125,13 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
       .catch(() => {});
 
     client
+      .cloudModels()
+      .then((res) => {
+        setCloudModels(res.models || []);
+      })
+      .catch(() => {});
+
+    client
       .settings()
       .then((cfg) => {
         if (cfg.jai_default_model_id) setModelId(cfg.jai_default_model_id);
@@ -113,6 +140,12 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
       })
       .catch(() => {});
   }, [client]);
+
+  useEffect(() => {
+    if (!modelId && cloudStatus?.logged_in && models.length === 0 && cloudModels.length > 0) {
+      setModelId(`cloud:${cloudModels[0].id}`);
+    }
+  }, [cloudModels, cloudStatus?.logged_in, modelId, models.length]);
 
   useEffect(() => {
     const onFocusChat = () => {
@@ -152,11 +185,24 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
 
   const modelOptions: SelectOption[] = useMemo(() => {
     const opts: SelectOption[] = [{ value: "", label: "自动选择模型" }];
+    if (cloudModels.length > 0) {
+      for (const cm of cloudModels) {
+        opts.push({
+          value: `cloud:${cm.id}`,
+          label: `Jarvis 云端额度 · ${cm.display_name}`,
+          hint: `${cm.credits_per_1k_input} 积分/千字`,
+        });
+      }
+    }
     for (const m of models) {
-      opts.push({ value: m.id, label: m.display_name || m.model_id, hint: m.provider_id });
+      opts.push({
+        value: m.id,
+        label: `本地自带 Key · ${m.display_name || m.model_id}`,
+        hint: m.provider_id,
+      });
     }
     return opts;
-  }, [models]);
+  }, [cloudModels, models]);
 
   const startNewChat = useCallback(() => {
     abortRef.current?.();
@@ -172,6 +218,7 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
   }, []);
 
   const speakText = useCallback((msgId: string, text: string) => {
+    if (!ENABLE_VOICE_FEATURES) return;
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       notify("error", "当前浏览器内核不支持语音朗读");
       return;
@@ -245,6 +292,7 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
   );
 
   const toggleMic = useCallback(() => {
+    if (!ENABLE_VOICE_FEATURES) return;
     const SpeechRec =
       (window as unknown as Record<string, unknown>).SpeechRecognition ||
       (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
@@ -316,6 +364,7 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
       setStreamText("");
       setStreamSteps([]);
       setPendingApproval(null);
+      setInsufficientCreditsMsg(null);
 
       let collectedText = "";
       let resolvedSid = activeId;
@@ -374,11 +423,21 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
                 void loadSessionDetail(sid);
                 void loadSessions(searchQ);
               }
-              if (autoSpeak && collectedText) {
+              if (modelId.startsWith("cloud:") || data.cloud_balance_credits !== undefined) {
+                onCloudChanged?.();
+                window.dispatchEvent(new Event("jarvis:cloud-updated"));
+              }
+              if (ENABLE_VOICE_FEATURES && autoSpeak && collectedText) {
                 speakText("latest", collectedText);
               }
             } else if (type === "error") {
-              notify("error", String(data.message || "对话执行失败"));
+              const code = String(data.code || "");
+              const msg = String(data.message || "对话执行失败");
+              if (code === "insufficient_credits") {
+                setInsufficientCreditsMsg(msg);
+              } else {
+                notify("error", msg);
+              }
               setStreaming(false);
               setStreamRunId(null);
               setPendingApproval(null);
@@ -407,6 +466,7 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
       loadSessions,
       modelId,
       notify,
+      onCloudChanged,
       searchQ,
       speakText,
       streaming,
@@ -617,6 +677,24 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
               <div className="chat-empty-mark">J</div>
               <h2>Jarvis 智能中枢</h2>
               <p>支持本地记忆检索、CC Switch 成本分析、实时联网与双引擎可视化卡片</p>
+              {models.length === 0 && !cloudStatus?.logged_in && (
+                <div className="row" style={{ gap: 10, justifyContent: "center", marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onOpenCloudAuth?.()}
+                  >
+                    登录领免费额度直接开聊
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onOpenSettingsTab?.("models")}
+                  >
+                    去配置本地 Key
+                  </button>
+                </div>
+              )}
               <div className="chat-suggestions">
                 {SUGGESTIONS.map((item) => (
                   <button
@@ -676,13 +754,15 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
                     )}
                     <MarkdownContent content={msg.content} theme={theme} />
                     <div className="chat-msg-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => speakText(msg.id, msg.content)}
-                      >
-                        {speakingMsgId === msg.id ? "停止朗读" : "朗读"}
-                      </button>
+                      {ENABLE_VOICE_FEATURES && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => speakText(msg.id, msg.content)}
+                        >
+                          {speakingMsgId === msg.id ? "停止朗读" : "朗读"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -748,6 +828,32 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
                   )}
                 </div>
               )}
+
+              {insufficientCreditsMsg && (
+                <Banner
+                  kind="warn"
+                  action={
+                    <div className="row" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => onOpenSettingsTab?.("cloud")}
+                      >
+                        去兑换充值
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onOpenSettingsTab?.("models")}
+                      >
+                        切换本地自带 Key
+                      </button>
+                    </div>
+                  }
+                >
+                  {insufficientCreditsMsg}
+                </Banner>
+              )}
             </div>
           )}
         </div>
@@ -803,22 +909,26 @@ export default function ChatPage({ theme = "dark" }: { theme?: "dark" | "light" 
                 }
               }}
             />
-            <button
-              type="button"
-              className={`chat-circle-btn ${listening ? "is-active" : ""}`}
-              title="语音输入 (STT)"
-              onClick={toggleMic}
-            >
-              🎙
-            </button>
-            <button
-              type="button"
-              className={`chat-circle-btn ${autoSpeak ? "is-active" : ""}`}
-              title={autoSpeak ? "已开启自动语音播报" : "开启自动语音播报"}
-              onClick={() => setAutoSpeak((v) => !v)}
-            >
-              🔊
-            </button>
+            {ENABLE_VOICE_FEATURES && (
+              <>
+                <button
+                  type="button"
+                  className={`chat-circle-btn ${listening ? "is-active" : ""}`}
+                  title="语音输入 (STT)"
+                  onClick={toggleMic}
+                >
+                  🎙
+                </button>
+                <button
+                  type="button"
+                  className={`chat-circle-btn ${autoSpeak ? "is-active" : ""}`}
+                  title={autoSpeak ? "已开启自动语音播报" : "开启自动语音播报"}
+                  onClick={() => setAutoSpeak((v) => !v)}
+                >
+                  🔊
+                </button>
+              </>
+            )}
             {streaming ? (
               <button
                 type="button"

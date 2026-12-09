@@ -12,6 +12,13 @@ import type {
   ChatAttachmentInput,
   ChatSessionDetail,
   ChatSessionSummary,
+  CloudLedgerResponse,
+  CloudModel,
+  CloudQuota,
+  CloudRegisterResponse,
+  CloudSendOtpResponse,
+  CloudStatus,
+  CloudSyncResult,
   CostLogs,
   CostSummary,
   DiscoveryDevices,
@@ -684,6 +691,85 @@ export class ApiClient {
 
   scheduleBackups(): Promise<{ backups: JmeBackupFile[]; count: number; backup_dir: string }> {
     return this.request("/schedules/backups");
+  }
+
+  // ------------------------------------------------------------------ cloud account
+  cloudStatus(): Promise<CloudStatus> {
+    return this.request<CloudStatus>("/cloud/status");
+  }
+
+  updateCloudConfig(cloudBaseUrl: string): Promise<CloudStatus> {
+    return this.request<CloudStatus>("/cloud/config", {
+      method: "PUT",
+      body: JSON.stringify({ cloud_base_url: cloudBaseUrl }),
+    });
+  }
+
+  cloudSendOtp(email: string, purpose: "register" | "login" | "reset" | "delete" = "register"): Promise<CloudSendOtpResponse> {
+    return this.request<CloudSendOtpResponse>("/cloud/send-otp", {
+      method: "POST",
+      body: JSON.stringify({ email, purpose }),
+    });
+  }
+
+  cloudRegister(body: {
+    email: string;
+    otp_code: string;
+    password: string;
+    nickname?: string;
+  }): Promise<CloudRegisterResponse> {
+    return this.request<CloudRegisterResponse>("/cloud/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  cloudLogin(body: {
+    email: string;
+    password?: string;
+    otp_code?: string;
+  }): Promise<{ logged_in: boolean; status: CloudStatus }> {
+    return this.request("/cloud/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  cloudLogout(): Promise<{ logged_out: boolean }> {
+    return this.request("/cloud/logout", { method: "POST" });
+  }
+
+  cloudDeleteAccount(body: { password?: string; otp_code?: string }): Promise<{ deleted: boolean; email: string }> {
+    return this.request("/cloud/account", {
+      method: "DELETE",
+      body: JSON.stringify(body),
+    });
+  }
+
+  cloudQuota(): Promise<CloudQuota> {
+    return this.request<CloudQuota>("/cloud/quota");
+  }
+
+  cloudLedger(limit = 30, offset = 0): Promise<CloudLedgerResponse> {
+    return this.request<CloudLedgerResponse>("/cloud/ledger", { query: { limit, offset } });
+  }
+
+  cloudRedeem(code: string): Promise<{ redeemed_credits: number; balance_credits: number; code: string }> {
+    return this.request("/cloud/redeem", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  }
+
+  cloudModels(): Promise<{ models: CloudModel[]; reachable: boolean }> {
+    return this.request("/cloud/models");
+  }
+
+  cloudSyncNow(preferences?: Record<string, unknown>): Promise<CloudSyncResult> {
+    return this.request<CloudSyncResult>("/cloud/sync/now", {
+      method: "POST",
+      body: JSON.stringify({ preferences }),
+    });
   }
 
   /**

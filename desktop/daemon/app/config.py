@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7890
 DEFAULT_JME_BASE_URL = "http://127.0.0.1:8000"
+DEFAULT_CLOUD_BASE_URL = "http://127.0.0.1:8787"
 DEFAULT_USD_TO_CNY = 7.20
 DEFAULT_BUDGET_DAILY_USD = 5.0
 DEFAULT_BUDGET_MONTHLY_USD = 100.0
@@ -182,6 +183,7 @@ class DesktopConfig:
     api_token: str = ""
     jme_base_url: str = DEFAULT_JME_BASE_URL
     jme_token_enc: str = ""
+    cloud_base_url: str = DEFAULT_CLOUD_BASE_URL
     linux_hub_url: str = ""
     allowed_workspaces: List[WorkspaceEntry] = field(default_factory=list)
     allowed_media_roots: List[str] = field(default_factory=list)
@@ -216,6 +218,7 @@ class DesktopConfig:
             "listen_port": self.listen_port,
             "jme_base_url": self.jme_base_url,
             "jme_token_masked": jme_token_masked,
+            "cloud_base_url": self.cloud_base_url,
             "linux_hub_url": self.linux_hub_url,
             "allowed_workspaces": [w.to_dict() for w in self.allowed_workspaces],
             "allowed_media_roots": list(self.allowed_media_roots),
@@ -271,6 +274,8 @@ class DesktopConfig:
         self.allowed_media_roots = _clean_media_roots(self.allowed_media_roots)
         self.jai_default_model_id = str(self.jai_default_model_id or "").strip()[:128]
         self.jai_fast_model_id = str(self.jai_fast_model_id or "").strip()[:128]
+        cloud_url = str(self.cloud_base_url or "").strip().rstrip("/")
+        self.cloud_base_url = cloud_url if cloud_url.startswith(("http://", "https://")) else DEFAULT_CLOUD_BASE_URL
         if self.jai_web_search_mode not in ("auto", "force", "off"):
             self.jai_web_search_mode = "auto"
         if self.jai_reasoning_effort not in ("minimal", "low", "medium", "high", "xhigh"):
@@ -394,6 +399,9 @@ class ConfigStore:
             changed = True
         if os.environ.get("JARVIS_DESKTOP_JME_BASE_URL"):
             cfg.jme_base_url = os.environ["JARVIS_DESKTOP_JME_BASE_URL"]
+            changed = True
+        if os.environ.get("JARVIS_DESKTOP_CLOUD_BASE_URL"):
+            cfg.cloud_base_url = os.environ["JARVIS_DESKTOP_CLOUD_BASE_URL"]
             changed = True
         cfg = cfg.sanitized()
         self._config = cfg

@@ -48,6 +48,7 @@ export interface Settings {
   listen_port: number;
   jme_base_url: string;
   jme_token_masked: string;
+  cloud_base_url?: string;
   linux_hub_url: string;
   allowed_workspaces: WorkspaceSetting[];
   allowed_media_roots?: string[];
@@ -715,4 +716,86 @@ export interface PermissionsStatus {
   should_show_guide: boolean;
   resumed_after_restart: boolean;
   items: PermissionItem[];
+}
+
+export interface CloudStatus {
+  logged_in: boolean;
+  connected: boolean;
+  cloud_base_url: string;
+  user_id: string | null;
+  email: string | null;
+  nickname: string | null;
+  balance_credits: number;
+  total_used_credits: number;
+  signup_bonus_claimed: boolean;
+  last_sync_at: string | null;
+}
+
+export interface CloudSendOtpResponse {
+  sent: boolean;
+  email: string;
+  purpose: string;
+  cooldown_seconds: number;
+  expires_in_seconds: number;
+  dev_code?: string;
+}
+
+export interface CloudRegisterResponse {
+  logged_in: boolean;
+  bonus_granted: boolean;
+  bonus_credits: number;
+  message: string;
+  status: CloudStatus;
+}
+
+export interface CloudQuota {
+  user_id: string;
+  email: string;
+  nickname: string;
+  status: string;
+  balance_credits: number;
+  total_used_credits: number;
+  signup_bonus_claimed: boolean;
+  created_at: string;
+}
+
+export interface CloudLedgerItem {
+  id: string;
+  delta_credits: number;
+  balance_after: number;
+  kind: string;
+  kind_label: string;
+  ref_id: string;
+  model_id: string;
+  note: string;
+  created_at: string;
+}
+
+export interface CloudLedgerResponse {
+  items: CloudLedgerItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface CloudModel {
+  id: string;
+  display_name: string;
+  tier: string;
+  credits_per_1k_input: number;
+  credits_per_1k_output: number;
+  description: string;
+}
+
+export interface CloudSyncResult {
+  synced: boolean;
+  last_sync_at: string;
+  latest_seq: number;
+  records: Array<{
+    record_key: string;
+    payload: Record<string, unknown>;
+    seq: number;
+    deleted: boolean;
+    updated_at: string;
+  }>;
 }

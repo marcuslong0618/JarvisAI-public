@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .api import build_api_router
+from .api import cloud as cloud_api
 from .config import ConfigError, ConfigStore
 from .container import DesktopApp
 from .deps import build_auth_dependency, build_console_dependency, build_principal_dependency
@@ -108,6 +109,11 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
 
     _register_error_handlers(app)
     app.include_router(build_api_router(auth_dependency, principal_dependency, console_dependency))
+    app.include_router(
+        cloud_api.router,
+        prefix="/api/v1",
+        dependencies=[Depends(console_dependency)],
+    )
     _mount_console(app)
 
     @app.on_event("startup")

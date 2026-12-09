@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient, getToken, setToken } from "./api/client";
-import type { Health, PermissionsStatus } from "./api/types";
+import type { CloudStatus, Health, PermissionsStatus } from "./api/types";
+import CloudAuthModal from "./components/CloudAuthModal";
 import PairingPanel from "./components/PairingPanel";
 import PermissionsGuideModal from "./components/PermissionsGuideModal";
 import { Badge, Modal } from "./components/ui";
@@ -9,7 +10,7 @@ import { formatCny } from "./hooks";
 import ChatPage from "./pages/ChatPage";
 import CostPage from "./pages/CostPage";
 import MemoryPage from "./pages/MemoryPage";
-import SettingsPage, { type ThemePreference } from "./pages/SettingsPage";
+import SettingsPage, { type SettingsTab, type ThemePreference } from "./pages/SettingsPage";
 import WorkbenchPage from "./pages/WorkbenchPage";
 
 type PageKey = "chat" | "workbench" | "memory" | "cost" | "settings";
@@ -83,6 +84,9 @@ export default function App() {
   const [pairingOpen, setPairingOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [permissionsInitial, setPermissionsInitial] = useState<PermissionsStatus | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
+  const [cloudAuthOpen, setCloudAuthOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab | undefined>(undefined);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => {
     try {
@@ -175,12 +179,32 @@ export default function App() {
       .catch(() => setHealth(null));
   }, [client]);
 
+  const refreshCloudStatus = useCallback(() => {
+    if (!getToken()) return;
+    client
+      .cloudStatus()
+      .then((value) => setCloudStatus(value))
+      .catch(() => {});
+  }, [client]);
+
   useEffect(() => {
     if (!tokenReady) return;
     refreshHealth();
+    refreshCloudStatus();
     const timer = window.setInterval(refreshHealth, 15000);
     return () => window.clearInterval(timer);
-  }, [tokenReady, refreshHealth]);
+  }, [tokenReady, refreshHealth, refreshCloudStatus]);
+
+  useEffect(() => {
+    const onCloudUpdated = () => refreshCloudStatus();
+    window.addEventListener("jarvis:cloud-updated", onCloudUpdated);
+    return () => window.removeEventListener("jarvis:cloud-updated", onCloudUpdated);
+  }, [refreshCloudStatus]);
+
+  const openSettingsTab = useCallback((tabKey: SettingsTab) => {
+    setSettingsInitialTab(tabKey);
+    setPage("settings");
+  }, []);
 
   useEffect(() => {
     if (!tokenReady) return;
@@ -306,6 +330,51 @@ export default function App() {
             </nav>
 
             <div className="sidebar-footer">
+              <div style={{ marginBottom: 10 }}>
+                {cloudStatus?.logged_in ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{
+                      width: "100%",
+                      justifyContent: "space-between",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      border: "1px solid var(--border)",
+                      background: "var(--surface-2, rgba(255,255,255,0.04))",
+                    }}
+                    onClick={() => openSettingsTab("cloud")}
+                    title="管理账号与积分额度"
+                  >
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        fontSize: 12,
+                        maxWidth: 112,
+                      }}
+                    >
+                      {cloudStatus.email}
+                    </span>
+                    <span className="badge badge-ok" style={{ fontSize: 11, flexShrink: 0 }}>
+                      {Number(cloudStatus.balance_credits ?? 0).toFixed(2).replace(/\.?0+$/, "")} 积分
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ width: "100%", justifyContent: "center" }}
+                    onClick={() => setCloudAuthOpen(true)}
+                  >
+                    登录 / 注册领 100 积分
+                  </button>
+                )}
+              </div>
               <div className="status-strip">
                 <span className={`status-dot ${pairedCount > 0 ? "is-connected" : ""}`} />
                 <span>{pairedCount > 0 ? `手机已连接 (${pairedCount})` : "等待连接"}</span>
@@ -372,12 +441,24 @@ export default function App() {
             </div>
           )}
 
-          {page === "chat" && <ChatPage theme={resolvedTheme} />}
+          {page === "chat" && (
+            <ChatPage
+              theme={resolvedTheme}
+              cloudStatus={cloudStatus}
+              onOpenCloudAuth={() => setCloudAuthOpen(true)}
+              onOpenSettingsTab={openSettingsTab}
+              onCloudChanged={refreshCloudStatus}
+            />
+          )}
           {page === "workbench" && <WorkbenchPage />}
           {page === "memory" && <MemoryPage />}
           {page === "cost" && <CostPage />}
           {page === "settings" && (
             <SettingsPage
+              initialTab={settingsInitialTab}
+              cloudStatus={cloudStatus}
+              onCloudChanged={refreshCloudStatus}
+              onOpenCloudAuth={() => setCloudAuthOpen(true)}
               themePref={themePref}
               onChangeTheme={handleChangeTheme}
               resolvedTheme={resolvedTheme}
@@ -412,6 +493,17 @@ export default function App() {
             setPermissionsOpen(false);
             setPermissionsInitial(null);
           }}
+        />
+      )}
+
+      {cloudAuthOpen && (
+        <CloudAuthModal
+          initialBaseUrl={cloudStatus?.cloud_base_url}
+          onSuccess={(st) => {
+            setCloudStatus(st);
+            refreshCloudStatus();
+          }}
+          onClose={() => setCloudAuthOpen(false)}
         />
       )}
     </AppContext.Provider>

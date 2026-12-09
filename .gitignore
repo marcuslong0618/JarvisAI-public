@@ -108,3 +108,11 @@ desktop/src-tauri/binaries/
 # Legacy V1 directories kept untracked locally
 /jme/
 /pc-bridge/
+
+# Jarvis Cloud local runtime & secrets
+cloud/.env
+cloud/data/
+cloud/.venv/
+cloud/**/__pycache__/
+cloud/**/*.py[cod]
+cloud/**/.pytest_cache/

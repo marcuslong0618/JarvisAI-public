@@ -35,9 +35,10 @@ from urllib.parse import quote_plus, urlparse
 import httpx
 
 from ..config import atomic_write_private
-from ..errors import BadRequest, NotFound
+from ..errors import ApiError, BadRequest, NotFound
 from ..security import redact_text
 from .cc_switch import build_summary, resolve_db_path
+from .cloud_account import CloudInsufficientCreditsError
 
 LOGGER = logging.getLogger("jarvis.desktop.jai")
 
@@ -1029,12 +1030,23 @@ class JaiChatEngine:
             yield ("session", {"run_id": run_id, "session_id": session_id})
 
             # 1. 意图分流（快模型优先）
-            main_model = self.desktop.models.resolve_runtime_model(eff_model_id or None)
-            fast_model = (
-                self.desktop.models.resolve_runtime_model(cfg.jai_fast_model_id)
-                if cfg.jai_fast_model_id
-                else main_model
-            )
+            is_cloud_model = eff_model_id.startswith("cloud:")
+            if is_cloud_model:
+                cloud_model_name = eff_model_id[len("cloud:") :].strip() or "jarvis-fast"
+                main_model = {
+                    "provider_id": "jarvis-cloud",
+                    "model_id": cloud_model_name,
+                    "api_type": "jarvis_cloud",
+                    "is_cloud": True,
+                }
+                fast_model = main_model
+            else:
+                main_model = self.desktop.models.resolve_runtime_model(eff_model_id or None)
+                fast_model = (
+                    self.desktop.models.resolve_runtime_model(cfg.jai_fast_model_id)
+                    if cfg.jai_fast_model_id
+                    else main_model
+                )
 
             prior_messages = (session.get("messages") or [])[:-1]
             followup_city = detect_weather_followup_city(prior_messages, clean_msg)
@@ -1042,7 +1054,7 @@ class JaiChatEngine:
             route = classify_intent_heuristic(clean_msg, web_mode=eff_web, has_attachments=bool(doc_texts or image_urls))
             if followup_city:
                 route = "plan_and_act"
-            elif fast_model and route == "direct_chat" and len(clean_msg) > 24:
+            elif not is_cloud_model and fast_model and route == "direct_chat" and len(clean_msg) > 24:
                 try:
                     route_raw = await self.llm_caller(
                         fast_model,
@@ -1170,11 +1182,33 @@ class JaiChatEngine:
 
             # 3. 构造回答上下文（direct_chat 不注入冗长工具/图表协议）
             answer_text = ""
+            cloud_balance_credits: Optional[float] = None
             if main_model is None:
                 if tool_observations:
                     answer_text = self._format_offline_tool_answer(tool_observations)
                 else:
                     answer_text = "尚未配置可用的对话模型。请前往「设置 → 模型管理」添加并启用模型。"
+            elif main_model.get("is_cloud") and self.llm_caller is default_http_llm_caller:
+                llm_messages = self._build_llm_messages(
+                    session=session,
+                    user_message=clean_msg,
+                    route=route,
+                    doc_texts=doc_texts,
+                    image_urls=image_urls,
+                    tool_observations=tool_observations,
+                )
+                chunks: List[str] = []
+                async for piece in self.desktop.cloud_account.stream_chat_completion(
+                    model_id=str(main_model["model_id"]),
+                    messages=llm_messages,
+                    temperature=0.4,
+                ):
+                    if run.cancelled:
+                        break
+                    chunks.append(piece)
+                    yield ("delta", {"run_id": run_id, "text": piece})
+                answer_text = "".join(chunks)
+                cloud_balance_credits = self.desktop.cloud_account.refresh_quota_safe()
             else:
                 llm_messages = self._build_llm_messages(
                     session=session,
@@ -1185,14 +1219,13 @@ class JaiChatEngine:
                     tool_observations=tool_observations,
                 )
                 answer_text = await self._call_llm_with_retry(main_model, llm_messages)
-
-            # 流式分片输出 delta
-            chunk_size = 48
-            for idx in range(0, len(answer_text), chunk_size):
-                if run.cancelled:
-                    break
-                yield ("delta", {"run_id": run_id, "text": answer_text[idx : idx + chunk_size]})
-                await asyncio.sleep(0)
+                # 流式分片输出 delta
+                chunk_size = 48
+                for idx in range(0, len(answer_text), chunk_size):
+                    if run.cancelled:
+                        break
+                    yield ("delta", {"run_id": run_id, "text": answer_text[idx : idx + chunk_size]})
+                    await asyncio.sleep(0)
 
             saved_msg = sessions.append_message(
                 session_id,
@@ -1200,18 +1233,24 @@ class JaiChatEngine:
                 answer_text,
                 steps=steps,
                 route=route,
-                model_id=main_model.get("model_id") if main_model else "",
+                model_id=eff_model_id if is_cloud_model else (main_model.get("model_id") if main_model else ""),
             )
-            yield (
-                "done",
-                {
-                    "run_id": run_id,
-                    "session_id": session_id,
-                    "message": saved_msg,
-                    "steps": steps,
-                    "route": route,
-                },
-            )
+            done_payload: Dict[str, Any] = {
+                "run_id": run_id,
+                "session_id": session_id,
+                "message": saved_msg,
+                "steps": steps,
+                "route": route,
+            }
+            if cloud_balance_credits is not None:
+                done_payload["cloud_balance_credits"] = cloud_balance_credits
+            yield ("done", done_payload)
+        except CloudInsufficientCreditsError as exc:
+            LOGGER.info("jai_chat run %s insufficient cloud credits", run_id)
+            yield ("error", {"run_id": run_id, "code": "insufficient_credits", "message": exc.message})
+        except ApiError as exc:
+            LOGGER.warning("jai_chat run %s api error: %s", run_id, exc.code)
+            yield ("error", {"run_id": run_id, "code": exc.code, "message": redact_text(exc.message)})
         except Exception as exc:
             safe_err = redact_text(str(exc)) or "对话执行失败"
             LOGGER.warning("jai_chat run %s failed: %s", run_id, safe_err)

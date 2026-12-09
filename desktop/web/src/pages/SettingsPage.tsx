@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type {
   BriefingReport,
+  CloudLedgerItem,
+  CloudStatus,
   ModelEntry,
   OpsStatus,
   ScheduleItem,
@@ -9,7 +11,7 @@ import type {
 } from "../api/types";
 import { useApp } from "../context";
 import { shortTime } from "../hooks";
-import { Card, Field, MonochromeSelect, type SelectOption } from "../components/ui";
+import { Badge, Banner, Card, Field, Modal, MonochromeSelect, type SelectOption } from "../components/ui";
 import MarkdownContent from "../components/viz/MarkdownContent";
 import {
   PRIVACY_POLICY_META,
@@ -18,10 +20,11 @@ import {
 import DevicesPage from "./DevicesPage";
 import ModelsPage from "./ModelsPage";
 
-type SettingsTab = "devices" | "jai" | "models" | "schedules" | "media_ops" | "system" | "about";
+export type SettingsTab = "cloud" | "devices" | "jai" | "models" | "schedules" | "media_ops" | "system" | "about";
 export type ThemePreference = "dark" | "light" | "system";
 
 const TABS: { key: SettingsTab; label: string }[] = [
+  { key: "cloud", label: "账号与额度" },
   { key: "devices", label: "设备配对" },
   { key: "jai", label: "智能中枢 JAI" },
   { key: "models", label: "模型管理" },
@@ -32,6 +35,10 @@ const TABS: { key: SettingsTab; label: string }[] = [
 ];
 
 export default function SettingsPage(props: {
+  initialTab?: SettingsTab;
+  cloudStatus?: CloudStatus | null;
+  onCloudChanged?: () => void;
+  onOpenCloudAuth?: () => void;
   themePref: ThemePreference;
   onChangeTheme: (pref: ThemePreference) => void;
   resolvedTheme: "dark" | "light";
@@ -39,9 +46,23 @@ export default function SettingsPage(props: {
   onOpenPermissionsGuide?: () => void;
 }) {
   const { client, health, notify, refreshHealth } = useApp();
-  const [tab, setTab] = useState<SettingsTab>("devices");
+  const [tab, setTab] = useState<SettingsTab>(props.initialTab ?? "cloud");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<ModelEntry[]>([]);
+
+  // 云端账号与额度状态
+  const [cloudBaseUrlInput, setCloudBaseUrlInput] = useState(
+    props.cloudStatus?.cloud_base_url || "http://127.0.0.1:8787",
+  );
+  const [redeemCode, setRedeemCode] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+  const [ledgerItems, setLedgerItems] = useState<CloudLedgerItem[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteOtp, setDeleteOtp] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // JAI 表单
   const [defaultModel, setDefaultModel] = useState("");
@@ -130,6 +151,35 @@ export default function SettingsPage(props: {
   }, [loadModels, loadSettings]);
 
   useEffect(() => {
+    if (props.initialTab) setTab(props.initialTab);
+  }, [props.initialTab]);
+
+  useEffect(() => {
+    if (props.cloudStatus?.cloud_base_url) {
+      setCloudBaseUrlInput(props.cloudStatus.cloud_base_url);
+    }
+  }, [props.cloudStatus?.cloud_base_url]);
+
+  const loadCloudLedger = useCallback(async () => {
+    if (!props.cloudStatus?.logged_in) {
+      setLedgerItems([]);
+      return;
+    }
+    setLedgerLoading(true);
+    try {
+      const res = await client.cloudLedger(30, 0);
+      setLedgerItems(res.items);
+    } catch {
+      /* ignore */
+    } finally {
+      setLedgerLoading(false);
+    }
+  }, [client, props.cloudStatus?.logged_in]);
+
+  useEffect(() => {
+    if (tab === "cloud" && props.cloudStatus?.logged_in) {
+      void loadCloudLedger();
+    }
     if (tab === "schedules") void loadSchedules();
     if (tab === "media_ops") void loadOpsStatus();
     if (tab === "system" && isMacosPermissions === null) {
@@ -254,6 +304,326 @@ export default function SettingsPage(props: {
           </button>
         ))}
       </div>
+
+      {tab === "cloud" && (
+        <div className="stack">
+          {!props.cloudStatus?.logged_in ? (
+            <Card
+              title="Jarvis 云端账号与额度"
+              hint="登录后即可免费领取 100 积分，开箱使用 Jarvis Fast / Pro 云端模型，并支持多端配置云同步"
+              actions={
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => props.onOpenCloudAuth?.()}
+                >
+                  登录 / 注册领 100 积分
+                </button>
+              }
+            >
+              <div className="stack">
+                <div className="row" style={{ gap: 8 }}>
+                  <Badge kind={props.cloudStatus?.connected ? "ok" : "neutral"} dot>
+                    {props.cloudStatus?.connected ? "云端服务已连接" : "云端服务未连接"}
+                  </Badge>
+                  <span className="help">也可暂不登录，继续使用本地自带 API Key（BYOK）。</span>
+                </div>
+                <Field label="云端服务地址" hint="默认本地测试地址 http://127.0.0.1:8787，可切换为生产域名">
+                  <div className="row" style={{ gap: 8 }}>
+                    <input
+                      type="url"
+                      value={cloudBaseUrlInput}
+                      onChange={(e) => setCloudBaseUrlInput(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        void client
+                          .updateCloudConfig(cloudBaseUrlInput)
+                          .then(() => {
+                            notify("ok", "云端地址已保存");
+                            props.onCloudChanged?.();
+                          })
+                          .catch((err) => notify("error", (err as Error).message));
+                      }}
+                    >
+                      保存地址
+                    </button>
+                  </div>
+                </Field>
+              </div>
+            </Card>
+          ) : (
+            <>
+              <Card
+                title="额度总览"
+                hint={`${props.cloudStatus.email ?? ""} · ${props.cloudStatus.cloud_base_url}`}
+                actions={
+                  <div className="row" style={{ gap: 8 }}>
+                    <Badge kind={props.cloudStatus.connected ? "ok" : "warn"} dot>
+                      {props.cloudStatus.connected ? "已连接" : "离线"}
+                    </Badge>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        void client
+                          .cloudQuota()
+                          .then(() => {
+                            props.onCloudChanged?.();
+                            void loadCloudLedger();
+                            notify("ok", "额度已刷新");
+                          })
+                          .catch((err) => notify("error", (err as Error).message));
+                      }}
+                    >
+                      刷新
+                    </button>
+                  </div>
+                }
+              >
+                <div className="grid grid-2">
+                  <div>
+                    <div className="help">当前剩余积分</div>
+                    <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.5, marginTop: 4 }}>
+                      {Number(props.cloudStatus.balance_credits ?? 0).toFixed(2).replace(/\.?0+$/, "")}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="help">累计已消耗积分</div>
+                    <div style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.5, marginTop: 4 }}>
+                      {Number(props.cloudStatus.total_used_credits ?? 0).toFixed(2).replace(/\.?0+$/, "")}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card title="兑换码充值" hint="输入活动或爱发电兑换码（CDK）即时充值积分">
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    type="text"
+                    placeholder="例如 JVS-XXXX-XXXX"
+                    value={redeemCode}
+                    onChange={(e) => setRedeemCode(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={redeeming || !redeemCode.trim()}
+                    onClick={() => {
+                      setRedeeming(true);
+                      void client
+                        .cloudRedeem(redeemCode.trim())
+                        .then((res) => {
+                          setRedeemCode("");
+                          notify("ok", `充值成功！到账 ${res.redeemed_credits} 积分`);
+                          props.onCloudChanged?.();
+                          void loadCloudLedger();
+                        })
+                        .catch((err) => notify("error", (err as Error).message))
+                        .finally(() => setRedeeming(false));
+                    }}
+                  >
+                    {redeeming ? "核销中…" : "立即兑换"}
+                  </button>
+                </div>
+              </Card>
+
+              <Card
+                title="消费流水明细"
+                hint="每一笔新手礼、对话扣费与兑换码充值透明可查"
+                actions={
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void loadCloudLedger()}
+                    disabled={ledgerLoading}
+                  >
+                    {ledgerLoading ? "加载中…" : "刷新流水"}
+                  </button>
+                }
+              >
+                {ledgerItems.length === 0 ? (
+                  <div className="faint" style={{ fontSize: 13 }}>
+                    {ledgerLoading ? "正在加载流水…" : "暂无流水记录"}
+                  </div>
+                ) : (
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border)" }}>
+                          <th style={{ padding: "8px 6px" }}>时间</th>
+                          <th style={{ padding: "8px 6px" }}>类型</th>
+                          <th style={{ padding: "8px 6px" }}>模型 / 备注</th>
+                          <th style={{ padding: "8px 6px", textAlign: "right" }}>积分变动</th>
+                          <th style={{ padding: "8px 6px", textAlign: "right" }}>余额</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ledgerItems.map((item) => (
+                          <tr key={item.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                            <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }}>{shortTime(item.created_at)}</td>
+                            <td style={{ padding: "8px 6px" }}>{item.kind_label || item.kind}</td>
+                            <td style={{ padding: "8px 6px" }}>{item.model_id || item.note || "—"}</td>
+                            <td
+                              style={{
+                                padding: "8px 6px",
+                                textAlign: "right",
+                                fontWeight: 600,
+                                color: item.delta_credits >= 0 ? "var(--ok, #22c55e)" : "inherit",
+                              }}
+                            >
+                              {item.delta_credits >= 0 ? `+${item.delta_credits}` : item.delta_credits}
+                            </td>
+                            <td style={{ padding: "8px 6px", textAlign: "right" }}>{item.balance_after}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+
+              <Card
+                title="四端云同步"
+                hint={`上次同步：${props.cloudStatus.last_sync_at ? shortTime(props.cloudStatus.last_sync_at) : "尚未同步"}`}
+                actions={
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={syncingCloud}
+                    onClick={() => {
+                      setSyncingCloud(true);
+                      void client
+                        .cloudSyncNow({
+                          theme: props.themePref,
+                          jai_default_model_id: defaultModel,
+                          jai_fast_model_id: fastModel,
+                          jai_web_search_mode: webMode,
+                          jai_reasoning_effort: effort,
+                        })
+                        .then((res) => {
+                          notify("ok", `同步完成（seq ${res.latest_seq}）`);
+                          props.onCloudChanged?.();
+                        })
+                        .catch((err) => notify("error", (err as Error).message))
+                        .finally(() => setSyncingCloud(false));
+                    }}
+                  >
+                    {syncingCloud ? "同步中…" : "立即同步配置"}
+                  </button>
+                }
+              >
+                <div className="faint" style={{ fontSize: 13 }}>
+                  同步主题偏好、默认对话模式与默认模型选择，切换电脑登录即可自动恢复。
+                </div>
+              </Card>
+
+              <Card title="账号管理与合规">
+                <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      void client
+                        .cloudLogout()
+                        .then(() => {
+                          notify("ok", "已退出云端账号");
+                          props.onCloudChanged?.();
+                        })
+                        .catch((err) => notify("error", (err as Error).message));
+                    }}
+                  >
+                    退出登录
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ borderColor: "var(--danger, #ef4444)", color: "var(--danger, #ef4444)" }}
+                    onClick={() => {
+                      setDeletePassword("");
+                      setDeleteOtp("");
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    注销账号
+                  </button>
+                </div>
+              </Card>
+
+              {deleteOpen && (
+                <Modal title="确认注销云端账号" onClose={() => setDeleteOpen(false)}>
+                  <Banner kind="warn">
+                    注销后将永久删除您的账号、同步数据与剩余积分，且无法恢复。请输入当前密码或邮箱验证码确认。
+                  </Banner>
+                  <Field label="当前密码（与验证码二选一）">
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="输入账号密码"
+                    />
+                  </Field>
+                  <Field label="或使用邮箱验证码">
+                    <div className="row" style={{ gap: 8 }}>
+                      <input
+                        type="text"
+                        value={deleteOtp}
+                        onChange={(e) => setDeleteOtp(e.target.value)}
+                        placeholder="6 位验证码"
+                        style={{ flex: 1 }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          if (!props.cloudStatus?.email) return;
+                          void client
+                            .cloudSendOtp(props.cloudStatus.email, "delete")
+                            .then(() => notify("ok", "注销验证码已发送"))
+                            .catch((err) => notify("error", (err as Error).message));
+                        }}
+                      >
+                        发送验证码
+                      </button>
+                    </div>
+                  </Field>
+                  <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setDeleteOpen(false)}>
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={deletingAccount || (!deletePassword && !deleteOtp)}
+                      style={{ background: "var(--danger, #ef4444)", color: "#fff", border: "none" }}
+                      onClick={() => {
+                        setDeletingAccount(true);
+                        void client
+                          .cloudDeleteAccount(
+                            deletePassword ? { password: deletePassword } : { otp_code: deleteOtp.trim() },
+                          )
+                          .then(() => {
+                            setDeleteOpen(false);
+                            notify("ok", "账号已永久注销");
+                            props.onCloudChanged?.();
+                          })
+                          .catch((err) => notify("error", (err as Error).message))
+                          .finally(() => setDeletingAccount(false));
+                      }}
+                    >
+                      {deletingAccount ? "注销中…" : "确认永久注销"}
+                    </button>
+                  </div>
+                </Modal>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {tab === "devices" && (
         <div className="stack">

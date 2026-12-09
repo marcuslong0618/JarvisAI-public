@@ -7,6 +7,7 @@ from .adapters.registry import AdapterRegistry
 from .audit import AuditLog
 from .config import ConfigStore
 from .services.bridge_engine import BridgeEngine
+from .services.cloud_account import CloudAccountService
 from .services.devices import DEVICES_FILENAME, DeviceRegistry
 from .services.discovery import DiscoveryService
 from .services.embedded_jme import EmbeddedJme
@@ -33,6 +34,7 @@ class DesktopApp:
         registry: Optional[AdapterRegistry] = None,
         jme_transport: Any = None,
         jme_store: Optional[EmbeddedJme] = None,
+        cloud_transport: Any = None,
     ) -> None:
         self.store = store or ConfigStore()
         self.audit = AuditLog(self.store.audit_path)
@@ -61,6 +63,7 @@ class DesktopApp:
         self.media_files = MediaFilesService(self.store, audit=self.audit)
         self.mac_ops = MacOpsService(self.store, audit=self.audit)
         self.mac_permissions = MacPermissionsService(self.store)
+        self.cloud_account = CloudAccountService(self.store, transport=cloud_transport)
 
     # ------------------------------------------------------------------ helpers
     @property

@@ -40,6 +40,7 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -385,12 +386,20 @@ def is_safe_project_path(raw_path: str) -> bool:
         ("c:/windows", "c:/program files", "c:/programdata")
     ):
         return False
+    for prefix in _FORBIDDEN_POSIX_PREFIXES:
+        if normalized_raw == prefix or normalized_raw.startswith(prefix + "/"):
+            return False
     try:
         resolved = Path(text).expanduser().resolve()
     except OSError:
         return False
     if not resolved.is_dir():
         return False
+    try:
+        if resolved == Path(tempfile.gettempdir()).resolve():
+            return False
+    except OSError:
+        pass
     posix = str(resolved)
     if posix == "/":
         return False

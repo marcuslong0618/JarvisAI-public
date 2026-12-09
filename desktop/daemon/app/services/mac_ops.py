@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import json
 import os
 import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -26,8 +28,46 @@ from ..security import redact_text
 from .media_files import is_sensitive_path, resolve_authorized_file
 
 BREW_PKG_RE = re.compile(r"^[a-z0-9][a-z0-9@._+-]{0,63}$")
+WINGET_PKG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 CLEANUP_TOKEN_TTL_SECONDS = 15 * 60
 CLEANUP_EXTENSIONS = frozenset({".dmg", ".pkg", ".zip", ".tar", ".gz", ".tmp", ".part"})
+
+FO_DELETE = 3
+FOF_SILENT = 0x0004
+FOF_NOCONFIRMATION = 0x0010
+FOF_ALLOWUNDO = 0x0040
+FOF_NOERRORUI = 0x0400
+
+
+class _SHFILEOPSTRUCTW(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p),
+        ("wFunc", ctypes.c_uint),
+        ("pFrom", ctypes.c_wchar_p),
+        ("pTo", ctypes.c_wchar_p),
+        ("fFlags", ctypes.c_uint16),
+        ("fAnyOperationsAborted", ctypes.c_int),
+        ("hNameMappings", ctypes.c_void_p),
+        ("lpszProgressTitle", ctypes.c_wchar_p),
+    ]
+
+
+def _move_to_windows_recycle_bin(path: Path) -> None:
+    """Move *path* to the Windows Recycle Bin via SHFileOperationW (never hard-delete)."""
+    double_null_path = str(path) + "\x00\x00"
+    op = _SHFILEOPSTRUCTW()
+    op.hwnd = None
+    op.wFunc = FO_DELETE
+    op.pFrom = double_null_path
+    op.pTo = None
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+    op.fAnyOperationsAborted = 0
+    op.hNameMappings = None
+    op.lpszProgressTitle = None
+
+    ret = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if ret != 0 or op.fAnyOperationsAborted:
+        raise OSError(f"SHFileOperationW failed (code={ret}, aborted={op.fAnyOperationsAborted})")
 
 
 def _now_iso(ts: Optional[float] = None) -> str:
@@ -41,6 +81,16 @@ def validate_brew_package(package: str) -> str:
         raise BadRequest(
             "invalid_package",
             "软件包名格式不合法，仅允许小写字母、数字及 @._+-",
+        )
+    return pkg
+
+
+def validate_winget_package(package: str) -> str:
+    pkg = str(package or "").strip()
+    if not WINGET_PKG_RE.fullmatch(pkg):
+        raise BadRequest(
+            "invalid_package",
+            "软件包 ID 格式不合法，仅允许字母、数字及 ._-+",
         )
     return pkg
 
@@ -139,11 +189,28 @@ class MacOpsService:
                 for row in self.audit.tail(60)
                 if str(row.get("action") or "").startswith("ops.")
             ][:20]
+        if sys.platform == "win32":
+            plat = "windows"
+        elif sys.platform == "darwin":
+            plat = "macos"
+        else:
+            plat = "linux"
+        has_winget = shutil.which("winget") is not None
+        has_brew = shutil.which("brew") is not None
+        pkg_mgr: Optional[str]
+        if plat == "windows":
+            pkg_mgr = "winget" if has_winget else None
+        else:
+            pkg_mgr = "brew" if has_brew else None
         return {
+            "platform": plat,
             "tools": {
                 "mdfind": shutil.which("mdfind") is not None,
                 "ffmpeg": shutil.which("ffmpeg") is not None,
-                "brew": shutil.which("brew") is not None,
+                "brew": has_brew,
+                "winget": has_winget,
+                "package_manager": pkg_mgr,
+                "trash_backend": "recycle_bin" if plat == "windows" else "trash",
             },
             "allowed_media_roots": list(self.store.config.allowed_media_roots),
             "recent_audit": recent_audit,
@@ -235,8 +302,11 @@ class MacOpsService:
             raise Gone("cleanup_plan_expired", "清理确认令牌已过期，请重新扫描")
 
         roots = [str(r) for r in self._allowed_roots()]
-        target_trash = Path(trash_dir) if trash_dir is not None else (Path.home() / ".Trash")
-        target_trash.mkdir(parents=True, exist_ok=True)
+        use_recycle_bin = trash_dir is None and sys.platform == "win32"
+        target_trash: Optional[Path] = None
+        if not use_recycle_bin:
+            target_trash = Path(trash_dir) if trash_dir is not None else (Path.home() / ".Trash")
+            target_trash.mkdir(parents=True, exist_ok=True)
 
         moved_count = 0
         freed_bytes = 0
@@ -253,10 +323,14 @@ class MacOpsService:
                 if not resolved.is_file():
                     failed_items.append({"item_id": item_id, "reason": "文件不存在"})
                     continue
-                dest = target_trash / resolved.name
-                if dest.exists():
-                    dest = target_trash / f"{resolved.stem}_{int(time.time())}_{secrets.token_hex(3)}{resolved.suffix}"
-                shutil.move(str(resolved), str(dest))
+                if use_recycle_bin:
+                    _move_to_windows_recycle_bin(resolved)
+                else:
+                    assert target_trash is not None
+                    dest = target_trash / resolved.name
+                    if dest.exists():
+                        dest = target_trash / f"{resolved.stem}_{int(time.time())}_{secrets.token_hex(3)}{resolved.suffix}"
+                    shutil.move(str(resolved), str(dest))
                 moved_count += 1
                 freed_bytes += cand.size_bytes
             except Exception as exc:
@@ -402,8 +476,10 @@ class MacOpsService:
         job.status = "cancelled"
         return job.to_public_dict()
 
-    # ------------------------------------------------------------------ brew install
+    # ------------------------------------------------------------------ brew / winget install
     def plan_install(self, package: str) -> Dict[str, Any]:
+        if sys.platform == "win32":
+            return self._plan_winget_install(package)
         pkg = validate_brew_package(package)
         brew_bin = shutil.which("brew")
         command = f"brew install {pkg}"
@@ -458,7 +534,71 @@ class MacOpsService:
             "description": desc or f"将通过 Homebrew 安装 {pkg}",
         }
 
+    def _plan_winget_install(self, package: str) -> Dict[str, Any]:
+        pkg = validate_winget_package(package)
+        winget_bin = shutil.which("winget")
+        command = f"winget install --id {pkg} --exact --silent --accept-source-agreements --accept-package-agreements"
+        if not winget_bin:
+            return {
+                "package": pkg,
+                "winget_available": False,
+                "brew_available": False,
+                "package_manager": "winget",
+                "command": command,
+                "version": None,
+                "description": "本机未安装 winget（Windows 应用安装程序），暂无法自动执行安装",
+            }
+        try:
+            proc = subprocess.run(
+                [winget_bin, "show", "--id", pkg, "--exact", "--accept-source-agreements"],
+                shell=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {
+                "package": pkg,
+                "winget_available": True,
+                "brew_available": False,
+                "package_manager": "winget",
+                "command": command,
+                "version": None,
+                "description": f"查询包信息失败：{redact_text(str(exc))}",
+            }
+        if proc.returncode != 0:
+            return {
+                "package": pkg,
+                "winget_available": True,
+                "brew_available": False,
+                "package_manager": "winget",
+                "command": command,
+                "version": None,
+                "description": "未在 winget 仓库找到该软件包或查询失败",
+            }
+        version = None
+        desc = ""
+        for line in (proc.stdout or "").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("Version:", "版本:")):
+                version = stripped.split(":", 1)[1].strip() or None
+            elif stripped.startswith(("Description:", "描述:")):
+                desc = stripped.split(":", 1)[1].strip()
+        return {
+            "package": pkg,
+            "winget_available": True,
+            "brew_available": False,
+            "package_manager": "winget",
+            "command": command,
+            "version": version,
+            "description": desc or f"将通过 winget 安装 {pkg}",
+        }
+
     def execute_install(self, package: str) -> Dict[str, Any]:
+        if sys.platform == "win32":
+            return self._execute_winget_install(package)
         pkg = validate_brew_package(package)
         brew_bin = shutil.which("brew")
         if not brew_bin:
@@ -481,6 +621,47 @@ class MacOpsService:
             )
         return {
             "package": pkg,
+            "ok": ok,
+            "exit_code": proc.returncode,
+            "output": output,
+        }
+
+    def _execute_winget_install(self, package: str) -> Dict[str, Any]:
+        pkg = validate_winget_package(package)
+        winget_bin = shutil.which("winget")
+        if not winget_bin:
+            raise BadRequest("winget_unavailable", "本机未安装 winget，无法执行安装")
+        proc = subprocess.run(
+            [
+                winget_bin,
+                "install",
+                "--id",
+                pkg,
+                "--exact",
+                "--silent",
+                "--accept-source-agreements",
+                "--accept-package-agreements",
+            ],
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+        )
+        ok = proc.returncode == 0
+        output = redact_text((proc.stdout or "")[-2000:] + "\n" + (proc.stderr or "")[-1000:]).strip()
+        if self.audit is not None:
+            self.audit.append(
+                "ops.install.execute",
+                package=pkg,
+                package_manager="winget",
+                ok=ok,
+                exit_code=proc.returncode,
+            )
+        return {
+            "package": pkg,
+            "package_manager": "winget",
             "ok": ok,
             "exit_code": proc.returncode,
             "output": output,

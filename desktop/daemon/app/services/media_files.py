@@ -34,7 +34,21 @@ TEXT_PREVIEW_EXTS = frozenset({".md", ".txt", ".json", ".csv", ".py", ".ts", ".t
 STREAM_TOKEN_TTL_SECONDS = 4 * 60 * 60
 HLS_IDLE_TIMEOUT_SECONDS = 120
 MAX_WALK_ENTRIES = 5000
-SKIP_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".Trash"})
+SKIP_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "__pycache__",
+        ".Trash",
+        "$RECYCLE.BIN",
+        "System Volume Information",
+        "AppData",
+        "ProgramData",
+        "Windows",
+    }
+)
+_SKIP_DIRS_LOWER = frozenset(d.lower() for d in SKIP_DIRS)
 
 _FORBIDDEN_SYSTEM_PREFIXES = (
     "/System",
@@ -51,9 +65,19 @@ _FORBIDDEN_SYSTEM_PREFIXES = (
 _SENSITIVE_DIR_NAMES = frozenset(
     {".ssh", ".aws", ".gnupg", ".kube", ".jarvis-desktop", ".cc-switch"}
 )
+_SENSITIVE_DIR_NAMES_LOWER = frozenset(s.lower() for s in _SENSITIVE_DIR_NAMES)
+_WINDOWS_SENSITIVE_DIR_NAMES_LOWER = frozenset(
+    {"$recycle.bin", "system volume information"}
+)
+_WINDOWS_SENSITIVE_SUBPATHS = (
+    "/appdata/roaming/microsoft/protect",
+    "/appdata/local/microsoft/credentials",
+)
+_SENSITIVE_FILE_NAMES_LOWER = frozenset({".env", "ntuser.dat"})
 
 _ROOT_LABELS = {
     "Movies": "影片",
+    "Videos": "视频",
     "Documents": "文稿",
     "Downloads": "下载",
     "Desktop": "桌面",
@@ -118,9 +142,28 @@ def is_sensitive_path(path: Path) -> bool:
         for prefix in _FORBIDDEN_SYSTEM_PREFIXES:
             if resolved_str == prefix or resolved_str.startswith(prefix + "/"):
                 return True
-    for part in resolved.parts:
-        if part in _SENSITIVE_DIR_NAMES:
+
+    norm_lower = resolved_str.replace("\\", "/").lower()
+    if not in_temp_dir:
+        win_root = os.environ.get("SystemRoot", "C:\\Windows").replace("\\", "/").lower().rstrip("/")
+        if norm_lower == win_root or norm_lower.startswith(win_root + "/"):
             return True
+        if norm_lower == "c:/windows" or norm_lower.startswith("c:/windows/"):
+            return True
+
+    for sub in _WINDOWS_SENSITIVE_SUBPATHS:
+        if norm_lower.endswith(sub) or (sub + "/") in norm_lower:
+            return True
+
+    name_lower = resolved.name.lower()
+    if name_lower in _SENSITIVE_FILE_NAMES_LOWER or name_lower.startswith("ntuser.dat."):
+        return True
+
+    for part in resolved.parts:
+        part_lower = part.lower()
+        if part_lower in _SENSITIVE_DIR_NAMES_LOWER or part_lower in _WINDOWS_SENSITIVE_DIR_NAMES_LOWER:
+            return True
+
     home = Path(os.path.expanduser("~")).resolve(strict=False)
     for name in _SENSITIVE_DIR_NAMES:
         sens = home / name
@@ -186,7 +229,11 @@ def guess_mime_type(path: Path) -> str:
 
 
 def _root_label_for(root_resolved: Path) -> str:
-    return _ROOT_LABELS.get(root_resolved.name, root_resolved.name or "目录")
+    if root_resolved.name:
+        return _ROOT_LABELS.get(root_resolved.name, root_resolved.name)
+    if root_resolved.drive:
+        return root_resolved.drive.rstrip("\\/")
+    return "目录"
 
 
 @dataclass
@@ -418,21 +465,30 @@ class MediaFilesService:
     def _walk_candidates(self, root: Path, query_lower: str, limit: int) -> List[Path]:
         out: List[Path] = []
         scanned = 0
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-            dirnames[:] = [
-                d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
-            ]
-            for fname in filenames:
-                scanned += 1
-                if scanned > MAX_WALK_ENTRIES:
-                    return out
-                if fname.startswith("."):
-                    continue
-                if query_lower and query_lower not in fname.lower():
-                    continue
-                out.append(Path(dirpath) / fname)
-                if len(out) >= limit * 3:
-                    return out
+        try:
+            for dirpath, dirnames, filenames in os.walk(
+                root,
+                followlinks=False,
+                onerror=lambda _err: None,
+            ):
+                dirnames[:] = [
+                    d
+                    for d in dirnames
+                    if d.lower() not in _SKIP_DIRS_LOWER and not d.startswith(".")
+                ]
+                for fname in filenames:
+                    scanned += 1
+                    if scanned > MAX_WALK_ENTRIES:
+                        return out
+                    if fname.startswith("."):
+                        continue
+                    if query_lower and query_lower not in fname.lower():
+                        continue
+                    out.append(Path(dirpath) / fname)
+                    if len(out) >= limit * 3:
+                        return out
+        except OSError:
+            return out
         return out
 
     def search_files(
@@ -550,7 +606,7 @@ class MediaFilesService:
             with os.scandir(target_dir) as it:
                 for entry in it:
                     name = entry.name
-                    if name.startswith(".") or name in SKIP_DIRS:
+                    if name.startswith(".") or name.lower() in _SKIP_DIRS_LOWER:
                         continue
                     cand_path = Path(entry.path)
                     try:
@@ -579,6 +635,8 @@ class MediaFilesService:
                         continue
         except PermissionError as exc:
             raise Forbidden("dir_permission_denied", "无权读取该目录") from exc
+        except OSError:
+            pass
 
         folders.sort(key=lambda item: item["name"].lower())
         if clean_sort == "name":

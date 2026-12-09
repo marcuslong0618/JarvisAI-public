@@ -1,7 +1,9 @@
 """Unit tests for Mac file search, HTTP 206 streaming, and controlled Mac ops."""
 from __future__ import annotations
 
+import builtins
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Dict
@@ -212,12 +214,31 @@ def test_desktop_jai_tool_permissions_hardcoded() -> None:
     assert TOOL_PERMISSIONS["install_software"] == "L3"
 
 
-def test_unreadable_file_returns_clear_403_and_readable_false(media_env: Dict) -> None:
+def test_unreadable_file_returns_clear_403_and_readable_false(
+    media_env: Dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
     client: TestClient = media_env["client"]
     auth = media_env["auth"]
     locked = media_env["media_root"] / "locked_ntfs.mp4"
     locked.write_bytes(b"0123456789")
     locked.chmod(0o000)
+    if sys.platform == "win32":
+        real_access = os.access
+        real_open = builtins.open
+        locked_str = str(locked.resolve())
+
+        def _fake_access(path, mode, *args, **kwargs):
+            if str(Path(path).resolve(strict=False)) == locked_str:
+                return False
+            return real_access(path, mode, *args, **kwargs)
+
+        def _fake_open(file, *args, **kwargs):
+            if isinstance(file, (str, os.PathLike)) and str(Path(file).resolve(strict=False)) == locked_str:
+                raise PermissionError("simulated NTFS ACL denial")
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr(os, "access", _fake_access)
+        monkeypatch.setattr(builtins, "open", _fake_open)
     try:
         sr = client.get("/api/v1/files/search", headers=auth, params={"q": "locked_ntfs", "kind": "video"})
         assert sr.status_code == 200

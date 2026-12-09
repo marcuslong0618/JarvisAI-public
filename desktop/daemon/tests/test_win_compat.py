@@ -30,6 +30,7 @@ from app.adapters.base import (
     windows_candidates,
 )
 from app.adapters.process import IS_WINDOWS, pid_alive, popen_kwargs, terminate_tree
+from app.config import ConfigStore
 from app.services.cc_switch import read_only_uri
 from app.sysinfo import platform_label, platform_name, refuses_permission_bits, runtime_info
 
@@ -390,3 +391,171 @@ def test_user_ssh_directory_is_not_a_project(tmp_path: Path, monkeypatch) -> Non
     (fake_home / ".ssh").mkdir(parents=True)
     monkeypatch.setattr(sessions.Path, "home", classmethod(lambda cls: fake_home))
     assert sessions.is_safe_project_path(str(fake_home / ".ssh")) is False
+
+
+# ---------------------------------------------- v3.1.0 Windows media & ops compat
+def test_default_media_roots_windows_probing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import config as cfg_mod
+
+    fake_home = tmp_path / "win_user"
+    for name in ("Videos", "Pictures", "Music", "Documents", "Downloads", "Desktop"):
+        (fake_home / name).mkdir(parents=True)
+
+    monkeypatch.setattr(cfg_mod.sys, "platform", "win32")
+    monkeypatch.setattr(cfg_mod, "_expand", lambda v: v.replace("~", str(fake_home)))
+
+    roots = cfg_mod.default_media_roots()
+    names = [Path(r).name for r in roots]
+    assert names == ["Videos", "Pictures", "Music", "Documents", "Downloads", "Desktop"]
+
+    cleaned = cfg_mod._clean_media_roots(["~/Videos", r"D:\Movies", r"E:\Media", r"D:\Movies"])
+    assert cleaned[0] == os.path.normpath(str(fake_home / "Videos"))
+    if WINDOWS:
+        assert r"D:\Movies" in cleaned
+        assert r"E:\Media" in cleaned
+        assert len(cleaned) == 3
+
+
+def test_windows_drive_root_label_and_skip_dirs(tmp_path: Path) -> None:
+    from app.services.media_files import MediaFilesService, _root_label_for
+
+    class _DrivePath:
+        name = ""
+        drive = "D:"
+
+    assert _root_label_for(_DrivePath()) == "D:"  # type: ignore[arg-type]
+    assert _root_label_for(tmp_path / "Videos") == "视频"
+
+    media_root = tmp_path / "root"
+    (media_root / "$RECYCLE.BIN").mkdir(parents=True)
+    (media_root / "$RECYCLE.BIN" / "deleted.mp4").write_bytes(b"123")
+    (media_root / "System Volume Information").mkdir()
+    (media_root / "System Volume Information" / "sys.mp4").write_bytes(b"123")
+    (media_root / "Videos").mkdir()
+    (media_root / "Videos" / "clip.mp4").write_bytes(b"1234")
+
+    store = ConfigStore(tmp_path / "cfg")
+    store.update({"allowed_media_roots": [str(media_root)]})
+    svc = MediaFilesService(store)
+
+    res = svc.search_files(query="", kind="video")
+    assert [item["name"] for item in res["items"]] == ["clip.mp4"]
+
+
+def test_windows_sensitive_paths_blocked(tmp_path: Path) -> None:
+    from app.services.media_files import is_sensitive_path
+
+    assert is_sensitive_path(tmp_path / "AppData" / "Roaming" / "Microsoft" / "Protect" / "key") is True
+    assert is_sensitive_path(tmp_path / "AppData" / "Local" / "Microsoft" / "Credentials" / "cred") is True
+    assert is_sensitive_path(tmp_path / "NTUSER.DAT") is True
+    assert is_sensitive_path(tmp_path / "$RECYCLE.BIN" / "foo.mp4") is True
+    assert is_sensitive_path(tmp_path / ".env") is True
+    if WINDOWS:
+        windir = os.environ.get("SystemRoot", r"C:\Windows")
+        assert is_sensitive_path(Path(windir) / "System32" / "cmd.exe") is True
+
+
+def test_windows_recycle_bin_shfileoperation_mock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import mac_ops
+
+    media_root = tmp_path / "media"
+    media_root.mkdir()
+    old_zip = media_root / "old_archive.zip"
+    old_zip.write_bytes(b"zip-payload")
+    old_ts = time.time() - 40 * 86400
+    os.utime(old_zip, (old_ts, old_ts))
+
+    store = ConfigStore(tmp_path / "cfg")
+    store.update({"allowed_media_roots": [str(media_root)]})
+    svc = mac_ops.MacOpsService(store)
+
+    calls = []
+
+    class _FakeShell32:
+        def SHFileOperationW(self, op_ptr):
+            op = mac_ops.ctypes.cast(op_ptr, mac_ops.ctypes.POINTER(mac_ops._SHFILEOPSTRUCTW)).contents
+            calls.append((op.wFunc, op.fFlags, op.pFrom))
+            return 0
+
+    class _FakeWindll:
+        shell32 = _FakeShell32()
+
+    monkeypatch.setattr(mac_ops.sys, "platform", "win32")
+    monkeypatch.setattr(mac_ops.ctypes, "windll", _FakeWindll(), raising=False)
+
+    scan = svc.scan_cleanup(min_age_days=30)
+    assert scan["count"] == 1
+    res = svc.execute_cleanup(scan["confirm_token"], [scan["items"][0]["item_id"]])
+    assert res["moved_count"] == 1
+    assert len(calls) == 1
+    wfunc, flags, pfrom = calls[0]
+    assert wfunc == mac_ops.FO_DELETE
+    assert flags & mac_ops.FOF_ALLOWUNDO
+    assert pfrom == str(old_zip.resolve())
+
+    # Failure case: SHFileOperationW returns non-zero -> file must NOT be deleted
+    class _FailShell32:
+        def SHFileOperationW(self, op_ptr):
+            return 2
+
+    monkeypatch.setattr(mac_ops.ctypes.windll, "shell32", _FailShell32())
+    scan2 = svc.scan_cleanup(min_age_days=30)
+    res2 = svc.execute_cleanup(scan2["confirm_token"], [scan2["items"][0]["item_id"]])
+    assert res2["moved_count"] == 0
+    assert len(res2["failed_items"]) == 1
+    assert old_zip.is_file()
+
+
+def test_winget_plan_execute_and_capabilities(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.errors import BadRequest
+    from app.services import mac_ops
+
+    store = ConfigStore(tmp_path / "cfg")
+    svc = mac_ops.MacOpsService(store)
+
+    monkeypatch.setattr(mac_ops.sys, "platform", "win32")
+    monkeypatch.setattr(
+        mac_ops.shutil,
+        "which",
+        lambda name: r"C:\Windows\System32\winget.exe" if name == "winget" else None,
+    )
+
+    caps = svc.capabilities()
+    assert caps["platform"] == "windows"
+    assert caps["tools"]["winget"] is True
+    assert caps["tools"]["package_manager"] == "winget"
+    assert caps["tools"]["trash_backend"] == "recycle_bin"
+    assert "mdfind" in caps["tools"] and "brew" in caps["tools"] and "ffmpeg" in caps["tools"]
+    assert "allowed_media_roots" in caps
+
+    # Reject invalid winget package IDs
+    for bad in ("VideoLAN.VLC; calc", 'VideoLAN "VLC"', "7zip & dir", ""):
+        with pytest.raises(BadRequest):
+            svc.plan_install(bad)
+        with pytest.raises(BadRequest):
+            svc.execute_install(bad)
+
+    # Mock winget subprocess
+    ran_cmds = []
+
+    def _fake_run(cmd, **kwargs):
+        assert kwargs.get("shell") is False
+        ran_cmds.append(cmd)
+        if "show" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="Version: 3.0.21\nDescription: VLC media player\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="Successfully installed", stderr="")
+
+    monkeypatch.setattr(mac_ops.subprocess, "run", _fake_run)
+
+    plan = svc.plan_install("VideoLAN.VLC")
+    assert plan["winget_available"] is True
+    assert plan["brew_available"] is False
+    assert plan["package_manager"] == "winget"
+    assert plan["version"] == "3.0.21"
+    assert "VLC media player" in plan["description"]
+
+    exe = svc.execute_install("Gyan.FFmpeg")
+    assert exe["ok"] is True
+    assert exe["package_manager"] == "winget"
+    assert exe["exit_code"] == 0
+    assert ran_cmds[-1][:4] == [r"C:\Windows\System32\winget.exe", "install", "--id", "Gyan.FFmpeg"]

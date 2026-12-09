@@ -64,6 +64,7 @@ export default function SettingsPage(props: {
   const [mediaRoots, setMediaRoots] = useState<string[]>([]);
   const [newMediaRoot, setNewMediaRoot] = useState("");
   const [opsStatus, setOpsStatus] = useState<OpsStatus | null>(null);
+  const [isMacosPermissions, setIsMacosPermissions] = useState<boolean | null>(null);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -131,7 +132,19 @@ export default function SettingsPage(props: {
   useEffect(() => {
     if (tab === "schedules") void loadSchedules();
     if (tab === "media_ops") void loadOpsStatus();
-  }, [loadOpsStatus, loadSchedules, tab]);
+    if (tab === "system" && isMacosPermissions === null) {
+      void client
+        .permissionsStatus()
+        .then((res) => setIsMacosPermissions(res.is_macos))
+        .catch(() => {
+          setIsMacosPermissions(health?.platform === "macOS");
+        });
+    }
+  }, [client, health?.platform, isMacosPermissions, loadOpsStatus, loadSchedules, tab]);
+
+  const isWindows = opsStatus?.platform === "windows" || health?.platform === "Windows";
+  const showMacosPermissions =
+    isMacosPermissions !== null ? isMacosPermissions : health?.platform === "macOS";
 
   const saveMediaRoots = async (nextRoots: string[]) => {
     try {
@@ -387,7 +400,11 @@ export default function SettingsPage(props: {
               <div className="row" style={{ gap: 8 }}>
                 <input
                   value={newMediaRoot}
-                  placeholder="输入绝对路径或 ~ 开头路径，如 ~/Movies"
+                  placeholder={
+                    isWindows
+                      ? "例如 D:\\Videos 或 C:\\Users\\你的用户名\\Downloads"
+                      : "输入绝对路径或 ~ 开头路径，如 ~/Movies"
+                  }
                   onChange={(e) => setNewMediaRoot(e.target.value)}
                   style={{ flex: 1 }}
                 />
@@ -429,15 +446,30 @@ export default function SettingsPage(props: {
 
           <Card title="本机工具链就绪状态" hint="只读探测，缺省组件将自动优雅降级">
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-              <span className="badge">
-                Spotlight (mdfind)：{opsStatus?.tools.mdfind ? "就绪" : "未安装（降级遍历）"}
-              </span>
-              <span className="badge">
-                转码 (ffmpeg)：{opsStatus?.tools.ffmpeg ? "就绪" : "未安装（仅直链播放）"}
-              </span>
-              <span className="badge">
-                包管理 (brew)：{opsStatus?.tools.brew ? "就绪" : "未安装（暂不可用）"}
-              </span>
+              {isWindows ? (
+                <>
+                  <span className="badge">
+                    包管理 (winget)：{opsStatus?.tools.winget ? "就绪" : "未安装（暂不可用）"}
+                  </span>
+                  <span className="badge">回收站清理：Windows 回收站</span>
+                  <span className="badge">
+                    转码 (ffmpeg)：{opsStatus?.tools.ffmpeg ? "就绪" : "未安装（仅直链播放）"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="badge">
+                    Spotlight (mdfind)：{opsStatus?.tools.mdfind ? "就绪" : "未安装（降级遍历）"}
+                  </span>
+                  <span className="badge">
+                    转码 (ffmpeg)：{opsStatus?.tools.ffmpeg ? "就绪" : "未安装（仅直链播放）"}
+                  </span>
+                  <span className="badge">
+                    包管理 (brew)：{opsStatus?.tools.brew ? "就绪" : "未安装（暂不可用）"}
+                  </span>
+                  <span className="badge">废纸篓清理：macOS 废纸篓</span>
+                </>
+              )}
             </div>
           </Card>
 
@@ -479,7 +511,7 @@ export default function SettingsPage(props: {
           hint={settings ? `配置目录：${settings.desktop_home} · 监听 ${settings.listen_host}:${settings.listen_port}` : ""}
           actions={
             <div className="row" style={{ gap: 8 }}>
-              {props.onOpenPermissionsGuide && (
+              {props.onOpenPermissionsGuide && showMacosPermissions && (
                 <button
                   type="button"
                   className="btn btn-sm"

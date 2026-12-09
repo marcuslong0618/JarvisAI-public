@@ -21,6 +21,7 @@ import json
 import os
 import secrets
 import socket
+import sys
 import tempfile
 import threading
 import uuid
@@ -99,9 +100,11 @@ def _clean_media_roots(raw: Any, limit: int = 32) -> List[str]:
         if not val:
             continue
         expanded = _expand(val)
-        if expanded not in seen:
-            seen.add(expanded)
-            out.append(expanded)
+        normalized = os.path.normpath(os.path.abspath(expanded))
+        dedup_key = os.path.normcase(normalized)
+        if dedup_key not in seen:
+            seen.add(dedup_key)
+            out.append(normalized)
             if len(out) >= limit:
                 break
     return out
@@ -109,7 +112,24 @@ def _clean_media_roots(raw: Any, limit: int = 32) -> List[str]:
 
 def default_media_roots() -> List[str]:
     """Return existing user media/document directories as default whitelist."""
-    candidates = ("~/Movies", "~/Documents", "~/Downloads", "~/Desktop")
+    if sys.platform == "win32":
+        candidates = (
+            "~/Videos",
+            "~/Pictures",
+            "~/Music",
+            "~/Documents",
+            "~/Downloads",
+            "~/Desktop",
+        )
+    else:
+        candidates = (
+            "~/Movies",
+            "~/Documents",
+            "~/Downloads",
+            "~/Desktop",
+            "~/Pictures",
+            "~/Music",
+        )
     out: List[str] = []
     for raw in candidates:
         p = Path(_expand(raw))

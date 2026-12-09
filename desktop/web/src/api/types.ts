@@ -687,10 +687,14 @@ export interface JmeBackupFile {
 }
 
 export interface OpsStatus {
+  platform?: "windows" | "macos" | "linux" | string;
   tools: {
     mdfind: boolean;
     ffmpeg: boolean;
     brew: boolean;
+    winget?: boolean;
+    package_manager?: "winget" | "brew" | null;
+    trash_backend?: "recycle_bin" | "trash" | string;
   };
   allowed_media_roots: string[];
   recent_audit: Array<Record<string, unknown> & { ts?: string; action?: string }>;

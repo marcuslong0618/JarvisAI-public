@@ -109,6 +109,15 @@ export default function ChatPage({
     void loadSessions(searchQ);
   }, [loadSessions, searchQ]);
 
+  const refreshCloudModels = useCallback(() => {
+    client
+      .cloudModels()
+      .then((res) => {
+        setCloudModels(res.models || []);
+      })
+      .catch(() => {});
+  }, [client]);
+
   useEffect(() => {
     client
       .providers()
@@ -124,12 +133,7 @@ export default function ChatPage({
       })
       .catch(() => {});
 
-    client
-      .cloudModels()
-      .then((res) => {
-        setCloudModels(res.models || []);
-      })
-      .catch(() => {});
+    refreshCloudModels();
 
     client
       .settings()
@@ -139,13 +143,28 @@ export default function ChatPage({
         if (cfg.jai_web_search_mode) setWebMode(cfg.jai_web_search_mode);
       })
       .catch(() => {});
-  }, [client]);
+  }, [client, refreshCloudModels]);
 
   useEffect(() => {
-    if (!modelId && cloudStatus?.logged_in && models.length === 0 && cloudModels.length > 0) {
+    refreshCloudModels();
+  }, [cloudStatus?.logged_in, cloudStatus?.cloud_base_url, refreshCloudModels]);
+
+  useEffect(() => {
+    const onCloudUpdated = () => refreshCloudModels();
+    window.addEventListener("jarvis:cloud-updated", onCloudUpdated);
+    return () => window.removeEventListener("jarvis:cloud-updated", onCloudUpdated);
+  }, [refreshCloudModels]);
+
+  useEffect(() => {
+    if (!cloudStatus?.logged_in || cloudModels.length === 0) return;
+    const hasLocalSelected = Boolean(modelId && models.some((m) => m.id === modelId));
+    const hasCloudSelected = Boolean(
+      modelId.startsWith("cloud:") && cloudModels.some((cm) => `cloud:${cm.id}` === modelId),
+    );
+    if (!hasLocalSelected && !hasCloudSelected) {
       setModelId(`cloud:${cloudModels[0].id}`);
     }
-  }, [cloudModels, cloudStatus?.logged_in, modelId, models.length]);
+  }, [cloudModels, cloudStatus?.logged_in, modelId, models]);
 
   useEffect(() => {
     const onFocusChat = () => {

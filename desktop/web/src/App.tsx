@@ -502,6 +502,7 @@ export default function App() {
           onSuccess={(st) => {
             setCloudStatus(st);
             refreshCloudStatus();
+            window.dispatchEvent(new Event("jarvis:cloud-updated"));
           }}
           onClose={() => setCloudAuthOpen(false)}
         />

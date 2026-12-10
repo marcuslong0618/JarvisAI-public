@@ -109,12 +109,12 @@ desktop/src-tauri/binaries/
 /jme/
 /pc-bridge/
 
-# Jarvis Cloud local runtime & secrets
-cloud/.env
-cloud/data/
-cloud/.venv/
-cloud/**/__pycache__/
-cloud/**/*.py[cod]
-cloud/**/.pytest_cache/
-cloud/admin-web/node_modules/
-cloud/admin-web/dist/
+# ---------------------------------------------------------------------------
+# 闭源商业化部分（JarvisAI Cloud）— 私有工作区，永不提交。
+# Closed-source commercial layer: lives only on the maintainer's disk.
+# Do not add it to the repo, do not publish it, do not reference its
+# implementation from public docs. 公开仓库只保留客户端与开源模块。
+# ---------------------------------------------------------------------------
+/_private/
+# 兜底：即使有人在本仓库根目录重新解出 cloud/，也绝不能被 git 跟踪。
+/cloud/

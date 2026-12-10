@@ -41,6 +41,23 @@ redistribute, or create derivative works from them:
    Apache License 2.0 regarding trademarks).
    “JarvisAI”名称、标识与品牌（另见 Apache-2.0 第 6 条关于商标的规定）。
 
+3. The closed-source commercial layer ("JarvisAI Cloud"): the cloud service
+   implementation, its admin console, account/quota ledger, CDK issuance,
+   upstream channel routing and budget-pool logic, and its internal
+   deployment, configuration and API documentation. This code is not part of
+   this repository and is not distributed under Apache-2.0 or any other
+   open-source license. All rights are reserved by the repository owner.
+   闭源的商业化层（“JarvisAI Cloud”）：云服务实现、商业管理台、账户与积分
+   流水账本、CDK 发卡、上游渠道调度与预算池逻辑，以及其内部部署、配置与
+   接口文档。该部分代码不在本仓库中，亦不适用 Apache-2.0 或任何其他开源
+   许可，版权人保留所有权利。
+
+   The open-source mobile and desktop clients may talk to that service over
+   its public HTTP API; a closed-source server with open-source clients does
+   not change the source-license restriction above.
+   开源的手机端与桌面端客户端可以通过其公开 HTTP 接口访问该服务；这种
+   「闭源服务端 + 开源客户端」的形态不改变上述对服务端源码的授权限制。
+
 If you fork or redistribute this repository, delete the items above first.
 如果你 fork 或再分发本仓库，请先删除上述内容。
 

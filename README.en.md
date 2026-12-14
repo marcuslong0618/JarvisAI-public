@@ -30,7 +30,7 @@
 
 - **Mobile App (iOS / Android, 100% Expo Go compatible)**: React Native 0.88 + Expo SDK 58 + TypeScript; full-screen immersive chat with a left slide-out drawer (including a dedicated **File Manager** screen and avatar-to-Settings button); built-in **JAI Agent Hub** (fast/primary model-tier routing, hardcoded `L0-L3` approval gate, 3-state autonomous web search with `web_search → web_fetch` 2-step deep read, 8 native Generative UI cards, zero-key market/weather/local-calc tools, and desktop file search & controlled ops tools); supports download-free HTTP 206 native streaming and external handoff to **Infuse / VLC / nPlayer / SenPlayer** plus system sharing; offline JME memory store with `expo-secure-store` credentials and single-toggle LAN desktop pairing.
 - **Desktop Client (macOS & Windows native apps, `desktop/`)**: Tauri 2 (native window + system tray) + embedded Python FastAPI daemon + React console; includes a full built-in JME memory engine (supporting read-only import from legacy `jme.db`), **CC Switch** read-only cost governance (strictly blocking reads of secret fields), unified desktop model management and two-way sync, automatic discovery of local agent projects and session histories (`OpenCode` / `Claude Code` / `Codex` / `DSH`), **Cross-Platform (macOS & Windows) File Search & HTTP 206 Streaming Engine** (path whitelist & traversal guard, 4-hour single-file tokens), **Controlled System Ops** (macOS Trash / Windows Recycle Bin cleanup with zero hard deletes, SSRF-guarded downloads, parameterized `brew` / `winget` install), and a **macOS Permissions Guide** with restart-resume.
-- **Cloud Commercial Service (V1.0.0, closed source)**: delivered as a hosted service—email-OTP registration/login, credit balance & ledger, CDK redeem codes, multi-device memory sync, and a commercial LLM gateway. **Its server-side implementation and admin console are proprietary and are not part of this repository, nor licensed with it** (see [NOTICE](NOTICE)). The open-source clients just point at a cloud base URL: desktop **Settings → Account & Credits** signs in, shows the ledger, redeems codes and deletes accounts, then switches to cloud models so JAI chat bills credits.
+- **Cloud Commercial Service (JarvisHub V1.0.0, closed source)**: All four client platforms (iOS / Android / macOS / Windows) are 100% open source (`Apache-2.0`) and support local Bring-Your-Own-Key (BYOK) offline or LAN usage; users may optionally connect to the official closed-source **JarvisHub** cloud service for zero-config credit-based models, email-OTP auth, CDK redemption, multi-device sync, and the commercial LLM gateway. **Its server-side implementation and admin console are proprietary and are not part of this repository, nor licensed with it** (see [NOTICE](NOTICE)). Both desktop **Settings → Account & Credits** and mobile **Drawer / Settings → Account & Credits** connect directly.
 - **Standalone Open-Source Memory Ecosystem**: The standalone memory infrastructure for third-party AI applications has been extracted to the open-source repository [JarvisMind](https://github.com/marcuslong0618/JarvisMind) (MIT).
 
 > Everything on this page reflects the current repository code and verified test runs; unimplemented features are never presented as implemented.
@@ -116,13 +116,13 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 
 > LAN mode should only be used on trusted home or office networks; the console bearer token is stored at `~/.jarvis-desktop/token` (startup scripts never print tokens in plaintext).
 
-### 4. Connect to the Cloud Commercial Service (Optional, Client Side)
+### 4. Connect to Official Closed-Source JarvisHub Cloud (Optional, Client Side)
 
-The cloud service is a **closed-source commercial build**: its server implementation, self-hosting setup and API documentation are not published with this repository. Point an open-source client at it:
+All four clients (iOS / Android / macOS / Windows) are 100% open source (`Apache-2.0`) and support local Bring-Your-Own-Key (BYOK) offline and LAN usage. Optionally connect to the official closed-source **JarvisHub** cloud service for zero-config credit-based models (its server implementation and self-hosting setup are not published with this repository):
 
-1. Desktop **Settings → Account & Credits** → Sign in / Register;
-2. Enter the service URL your hosted instance or commercial provider gives you;
-3. Once signed in, JAI chat switches to cloud models and bills credits; the same page shows the ledger, redeems CDK codes and deletes the account.
+1. Open desktop **Settings → Account & Credits** or mobile **Drawer / Settings → Account & Credits** → Sign in / Register;
+2. Use the default official endpoint or enter a custom JarvisHub server URL;
+3. Once signed in, cloud models are fetched automatically and billed by credits; the same page provides ledger history, CDK redemption, preference sync, and account deletion.
 
 ### 5. Run Tests
 

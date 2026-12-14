@@ -6,6 +6,7 @@ import type { ChatMessage } from '@/types/chat';
 import type { ToolCallTrace } from '@/types/tools';
 import type { JaiExecutionTrace } from '@/services/jai/types';
 import type { ChatMemoryUsageRecord } from '@/stores/chatStore';
+import { ENABLE_VOICE_FEATURES } from '@/services/voice/voiceFeatureFlag';
 import { MemoryUsageSheet } from './MemoryUsageSheet';
 import { MessageBubble } from './MessageBubble';
 
@@ -90,7 +91,7 @@ export function ChatList({
               onRejectJai={onRejectJai}
               onRetry={onRetryMessage}
               onSaveMemory={onSaveMemory}
-              onToggleSpeak={onToggleSpeak}
+              onToggleSpeak={ENABLE_VOICE_FEATURES ? onToggleSpeak : undefined}
               toolTraces={toolTraces?.[item.id]}
             />
           );

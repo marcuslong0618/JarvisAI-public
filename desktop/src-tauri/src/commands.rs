@@ -65,6 +65,14 @@ impl CoreStatus {
     }
 }
 
+fn console_url_with_token(port: u16) -> String {
+    let base = supervisor::console_url(port);
+    match crate::read_local_token() {
+        Some(token) => format!("{}/#token={}", base.trim_end_matches('/'), token),
+        None => base,
+    }
+}
+
 fn snapshot(state: &CoreState) -> CoreStatus {
     let pid = state.pid();
     let port = state.port();
@@ -76,7 +84,7 @@ fn snapshot(state: &CoreState) -> CoreStatus {
         // 那个结论对用户毫无信息量。
         healthy: pid.is_some() && supervisor::probe_health(port),
         port,
-        console_url: supervisor::console_url(port),
+        console_url: console_url_with_token(port),
         log_path: state.log_path().map(|path| path.display().to_string()),
         exit_code: if pid.is_some() {
             None
@@ -157,7 +165,7 @@ fn supervisor_snapshot(app: &AppHandle) -> CoreStatus {
 /// 控制台地址。用户可能已经关掉了主窗口，所以这里只回 URL，由界面决定怎么用。
 #[tauri::command]
 pub fn open_console(app: AppHandle) -> String {
-    supervisor::console_url(app.state::<CoreState>().port())
+    console_url_with_token(app.state::<CoreState>().port())
 }
 
 /// 只读取日志路径，避免为了一个路径把整份状态搬给前端。

@@ -16,6 +16,12 @@ import { SymbolView } from 'expo-symbols';
 import { radii, spacing, typography } from '@/constants/theme';
 import { ScalePressable } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
+import {
+  isHighlightedMembershipTier,
+  resolveMembershipTierLabel,
+  useCloudSession,
+  type CloudSessionSnapshot,
+} from '@/services/auth/authClient';
 import type { Conversation } from '@/types/chat';
 import type { Id } from '@/types/jarvis-contracts';
 
@@ -43,6 +49,8 @@ export interface AppDrawerProps {
   onNavigate: (target: DrawerNavTarget) => void;
   userInitial: string;
   progress?: Animated.Value;
+  cloudSession?: CloudSessionSnapshot;
+  onOpenAccount?: () => void;
 }
 
 const NAV_ITEMS: readonly {
@@ -68,6 +76,12 @@ const NAV_ITEMS: readonly {
   { key: 'budget', label: '成本控制', symbol: 'yensign.circle', fallback: '¥' },
 ];
 
+function formatCredits(value: number | undefined | null): string {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return '0';
+  return num.toFixed(2).replace(/\.?0+$/, '');
+}
+
 export function AppDrawer({
   visible,
   onClose,
@@ -80,8 +94,12 @@ export function AppDrawer({
   onNavigate,
   userInitial,
   progress,
+  cloudSession: cloudSessionOverride,
+  onOpenAccount,
 }: AppDrawerProps) {
   const theme = useColorTheme();
+  const storeCloudSession = useCloudSession();
+  const cloudSession = cloudSessionOverride ?? storeCloudSession;
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const drawerWidth = Math.min(310, Math.round(windowWidth * 0.82));
@@ -441,6 +459,108 @@ export function AppDrawer({
           </View>
         </ScrollView>
 
+        <View style={styles.accountWrap}>
+          {cloudSession.loggedIn && cloudSession.quota ? (
+            <ScalePressable
+              accessibilityLabel="管理云端账号与积分额度"
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                if (onOpenAccount) {
+                  onOpenAccount();
+                } else {
+                  void import('expo-router').then(({ router }) => {
+                    router.push('/account');
+                  });
+                }
+              }}
+              style={[
+                styles.accountCard,
+                {
+                  backgroundColor: theme.colors.bgSecondary,
+                  borderColor: theme.colors.separator,
+                },
+              ]}
+              testID="drawer-cloud-account-card"
+            >
+              <View style={styles.accountLeft}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.accountEmail, { color: theme.colors.text }]}
+                >
+                  {cloudSession.quota.email}
+                </Text>
+                <View
+                  style={[
+                    styles.tierBadge,
+                    isHighlightedMembershipTier(cloudSession.quota.membership_tier)
+                      ? { backgroundColor: theme.colors.primaryFill }
+                      : {
+                          borderColor: theme.colors.separator,
+                          borderWidth: StyleSheet.hairlineWidth,
+                        },
+                  ]}
+                  testID="drawer-membership-badge"
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.tierBadgeText,
+                      {
+                        color: isHighlightedMembershipTier(
+                          cloudSession.quota.membership_tier,
+                        )
+                          ? theme.colors.primaryFillText
+                          : theme.colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {resolveMembershipTierLabel(
+                      cloudSession.quota.membership_tier,
+                      cloudSession.quota.membership_tier_label,
+                    )}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[styles.accountCredits, { color: theme.colors.text }]}
+                testID="drawer-cloud-credits"
+              >
+                {formatCredits(cloudSession.quota.balance_credits)} 积分
+              </Text>
+            </ScalePressable>
+          ) : (
+            <ScalePressable
+              accessibilityLabel="登录或注册领免费积分"
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                if (onOpenAccount) {
+                  onOpenAccount();
+                } else {
+                  void import('expo-router').then(({ router }) => {
+                    router.push('/account');
+                  });
+                }
+              }}
+              style={[
+                styles.authCtaButton,
+                { backgroundColor: theme.colors.primaryFill },
+              ]}
+              testID="drawer-cloud-auth-cta"
+            >
+              <Text
+                style={[
+                  styles.authCtaText,
+                  { color: theme.colors.primaryFillText },
+                ]}
+              >
+                登录 / 注册领免费积分
+              </Text>
+            </ScalePressable>
+          )}
+        </View>
+
         <View style={[styles.footer, { borderTopColor: theme.colors.separator }]}>
           <ScalePressable
             accessibilityLabel="新建聊天"
@@ -622,6 +742,56 @@ const styles = StyleSheet.create({
     ...typography.footnote,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
+  },
+  accountWrap: {
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
+  authCtaButton: {
+    alignItems: 'center',
+    borderRadius: radii.medium,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+  },
+  authCtaText: {
+    ...typography.footnote,
+    fontWeight: '600',
+  },
+  accountCard: {
+    alignItems: 'center',
+    borderRadius: radii.medium,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+  },
+  accountLeft: {
+    alignItems: 'flex-start',
+    flex: 1,
+    gap: 4,
+    minWidth: 0,
+  },
+  accountEmail: {
+    ...typography.footnote,
+    fontWeight: '600',
+  },
+  tierBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  tierBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    lineHeight: 13,
+  },
+  accountCredits: {
+    ...typography.footnote,
+    flexShrink: 0,
+    fontWeight: '700',
   },
   footer: {
     alignItems: 'center',

@@ -258,9 +258,8 @@ export default function App() {
             </div>
           </div>
           <p>
-            控制台需要守护进程的 Bearer 令牌。令牌保存在{" "}
-            <code className="inline">~/.jarvis-desktop/token</code>，可用{" "}
-            <code className="inline">cat ~/.jarvis-desktop/token</code> 查看。
+            通过 Jarvis Desktop 桌面客户端打开时将自动免密连接本机服务，无需手动输入令牌。
+            仅在浏览器缓存被异常清空或直接通过外部浏览器访问时，才需要在此手动输入本地访问令牌。
           </p>
           <div className="field">
             <label htmlFor="token-input">访问令牌</label>
@@ -279,7 +278,7 @@ export default function App() {
             进入指挥中心
           </button>
           <p className="help">
-            令牌只保存在浏览器 localStorage 中，不会出现在 URL、访问日志或 Referer 里。
+            建议直接通过桌面端启动或使用启动脚本自动免密进入；手动输入后令牌仅保存在本机浏览器存储中。
           </p>
         </form>
       </div>

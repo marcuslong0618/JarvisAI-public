@@ -89,7 +89,14 @@ if [[ -f "${PID_FILE}" ]]; then
   if [[ -n "${EXISTING_PID}" ]] && kill -0 "${EXISTING_PID}" 2>/dev/null; then
     URL="http://${HOST}:${PORT}"
     say "守护进程已在运行（pid ${EXISTING_PID}）：${URL}"
-    if [[ "${OPEN_BROWSER}" -eq 1 ]]; then open "${URL}" 2>/dev/null || true; fi
+    if [[ "${OPEN_BROWSER}" -eq 1 ]]; then
+      EXISTING_TOKEN="$(tr -d '[:space:]' < "${JARVIS_HOME}/token" 2>/dev/null || true)"
+      if [[ -n "${EXISTING_TOKEN}" ]]; then
+        open "${URL}/#token=${EXISTING_TOKEN}" 2>/dev/null || true
+      else
+        open "${URL}" 2>/dev/null || true
+      fi
+    fi
     exit 0
   fi
   rm -f "${PID_FILE}"
@@ -146,5 +153,10 @@ if [[ -f "${JARVIS_HOME}/token" ]]; then
 fi
 say "健康检查：curl -s ${URL}/api/v1/health"
 if [[ "${OPEN_BROWSER}" -eq 1 ]]; then
-  open "${URL}" 2>/dev/null || say "请在浏览器打开 ${URL}"
+  LOCAL_TOKEN="$(tr -d '[:space:]' < "${JARVIS_HOME}/token" 2>/dev/null || true)"
+  if [[ -n "${LOCAL_TOKEN}" ]]; then
+    open "${URL}/#token=${LOCAL_TOKEN}" 2>/dev/null || say "请在浏览器打开 ${URL}"
+  else
+    open "${URL}" 2>/dev/null || say "请在浏览器打开 ${URL}"
+  fi
 fi

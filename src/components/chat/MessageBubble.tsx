@@ -7,6 +7,7 @@ import type { ChatMessage } from '@/types/chat';
 import type { ToolCallTrace } from '@/types/tools';
 import type { JaiExecutionTrace, JaiMediaFileItem } from '@/services/jai/types';
 import { formatBytes } from '@/services/multimodal/types';
+import { ENABLE_VOICE_FEATURES } from '@/services/voice/voiceFeatureFlag';
 import { formatClock } from '@/utils/format';
 import { JaiPlanTraceCard } from '@/components/JaiPlanTraceCard';
 import { JaiVisualChartCard } from '@/components/JaiVisualChartCard';
@@ -371,7 +372,10 @@ export function MessageBubble({
                 </Text>
               </Pressable>
             ) : null}
-            {!isStreaming && message.content.length > 0 && onToggleSpeak !== undefined ? (
+            {ENABLE_VOICE_FEATURES &&
+            !isStreaming &&
+            message.content.length > 0 &&
+            onToggleSpeak !== undefined ? (
               <Pressable
                 accessibilityLabel={isSpeaking ? '停止朗读' : '朗读回复'}
                 accessibilityRole="button"

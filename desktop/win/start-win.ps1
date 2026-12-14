@@ -122,7 +122,12 @@ if (Test-Path $PidFile) {
         if ($Alive) {
             $Url = "http://127.0.0.1:$Port"
             Say "守护进程已在运行（pid $Existing）：$Url"
-            if (-not $NoOpen) { Start-Process $Url }
+            if (-not $NoOpen) {
+                $ExistingTokenPath = Join-Path $JarvisHome 'token'
+                $ExistingToken = if (Test-Path $ExistingTokenPath) { (Get-Content $ExistingTokenPath -Raw).Trim() } else { '' }
+                $OpenUrl = if ($ExistingToken) { "$Url/#token=$([uri]::EscapeDataString($ExistingToken))" } else { $Url }
+                Start-Process $OpenUrl
+            }
             exit 0
         }
     }
@@ -304,4 +309,5 @@ if ($Token) {
 }
 Say "健康检查：Invoke-RestMethod $LocalUrl/api/v1/health"
 
-if (-not $NoOpen) { Start-Process $LocalUrl }
+$OpenUrl = if ($Token) { "$LocalUrl/#token=$([uri]::EscapeDataString($Token))" } else { $LocalUrl }
+if (-not $NoOpen) { Start-Process $OpenUrl }

@@ -129,6 +129,17 @@ pub fn run() {
         )
         .manage(CoreState::new())
         .manage(tray::TrayState::default())
+        .plugin(local_token_plugin())
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                let host = payload.url().host_str().unwrap_or("");
+                if matches!(host, "127.0.0.1" | "localhost") {
+                    if let Some(token) = read_local_token() {
+                        let _ = webview.eval(&build_token_init_script(&token));
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::core_status,
             commands::toggle_service,
@@ -246,6 +257,34 @@ fn desktop_home() -> Option<PathBuf> {
     Some(PathBuf::from(base).join(".jarvis-desktop"))
 }
 
+/// 读取本机守护进程生成的访问令牌（`~/.jarvis-desktop/token` 或 `%USERPROFILE%\.jarvis-desktop\token`）。
+pub(crate) fn read_local_token() -> Option<String> {
+    let path = desktop_home()?.join("token");
+    let raw = std::fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// 构造在 WebView 首次渲染前静默注入令牌的初始化脚本。
+pub(crate) fn build_token_init_script(token: &str) -> String {
+    let json_token = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        "(function(){{try{{var t={json_token};window.__JARVIS_LOCAL_TOKEN__=t;window.localStorage.setItem(\"jarvis.desktop.token\",t);}}catch(_){{}}}})();"
+    )
+}
+
+fn local_token_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    let mut builder = tauri::plugin::Builder::new("jarvis-local-token");
+    if let Some(token) = read_local_token() {
+        builder = builder.js_init_script(build_token_init_script(&token));
+    }
+    builder.build()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +334,13 @@ mod tests {
         // 两边解到不同目录时，控制台会永远提示「令牌不对」。
         let home = desktop_home().expect("a home directory on any supported OS");
         assert!(home.ends_with(".jarvis-desktop"), "{}", home.display());
+    }
+
+    #[test]
+    fn token_init_script_sets_window_global_and_local_storage_safely() {
+        let script = build_token_init_script("tok\"en'123");
+        assert!(script.contains("window.__JARVIS_LOCAL_TOKEN__=t"));
+        assert!(script.contains("window.localStorage.setItem(\"jarvis.desktop.token\",t)"));
+        assert!(script.contains("\"tok\\\"en'123\""));
     }
 }

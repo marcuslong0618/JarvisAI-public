@@ -18,6 +18,7 @@ import { ScalePressable } from '@/components/ui';
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatAttachment } from '@/services/multimodal/types';
+import { ENABLE_VOICE_FEATURES } from '@/services/voice/voiceFeatureFlag';
 
 const MIN_INPUT_HEIGHT = 40;
 const MAX_INPUT_HEIGHT = 140;
@@ -165,7 +166,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             value={value}
           />
 
-          {!isGenerating && onVoiceToggle ? (
+          {ENABLE_VOICE_FEATURES && !isGenerating && onVoiceToggle ? (
             <ScalePressable
               accessibilityLabel={
                 isRecordingVoice
@@ -259,7 +260,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 tintColor={theme.colors.primaryFillText}
               />
             </ScalePressable>
-          ) : onOpenVoiceMode ? (
+          ) : ENABLE_VOICE_FEATURES && onOpenVoiceMode ? (
             <ScalePressable
               accessibilityLabel="打开连续语音模式"
               accessibilityRole="button"

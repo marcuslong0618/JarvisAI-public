@@ -71,6 +71,15 @@ import {
   type ChatAttachment,
 } from '@/services/multimodal/types';
 import { readImageAsBase64 } from '@/services/multimodal/documentParser';
+import {
+  AuthError,
+  CLOUD_PROVIDER_ID,
+  CloudInsufficientCreditsError,
+  fromCloudModelId,
+  isCloudModelId,
+  jarvisHubClient,
+  toCloudModelId,
+} from '@/services/auth/authClient';
 
 /**
  * 真实对话引擎（T1.6）。
@@ -331,16 +340,158 @@ export class RealChatEngine implements ChatEngine {
     }
   }
 
+  private resolveCloudSelection(preferredModelId: Id | null): ChatSelectionInfo | null {
+    const snap = jarvisHubClient.getSnapshot();
+    if (!snap.loggedIn || snap.models.length === 0) {
+      return null;
+    }
+    const targetApiId = isCloudModelId(preferredModelId)
+      ? fromCloudModelId(preferredModelId!)
+      : snap.selectedModelId;
+    const matched =
+      (targetApiId ? snap.models.find((m) => m.id === targetApiId) : undefined) ??
+      snap.models[0];
+    if (!matched) {
+      return null;
+    }
+    return {
+      providerId: CLOUD_PROVIDER_ID,
+      providerName: 'JarvisHub 云端',
+      serviceType: 'pay_as_you_go',
+      modelId: toCloudModelId(matched.id),
+      modelName: matched.display_name || matched.id,
+      apiModelId: matched.id,
+      currency: 'CNY',
+      inputPerMtok: null,
+      outputPerMtok: null,
+    };
+  }
+
+  private async runCloudChat(
+    input: ChatEngineRunInput,
+    selectionInfo: ChatSelectionInfo,
+  ): Promise<ChatEngineRunResult> {
+    const baseSystemPrompt = await this.deps.providerRepo.getChatSystemPrompt();
+    let activePersona: Persona | null = null;
+    try {
+      activePersona = this.deps.personaRepo
+        ? await this.deps.personaRepo.getActivePersona()
+        : null;
+    } catch {
+      activePersona = null;
+    }
+    const systemPrompt = buildPersonaSystemPrompt({
+      persona: activePersona,
+      baseSystemPrompt,
+      memoryContext: null,
+      toolGuidance: null,
+      jailbreak: { ...DEFAULT_JAILBREAK_PROFILE },
+    });
+    const context = buildChatContext({
+      systemPrompt,
+      history: input.history,
+      contextWindowTokens: 32_768,
+      maxOutputTokens: 4096,
+    });
+    if (context.messages.length === 0) {
+      return this.failure('empty_context', '没有可发送的对话内容。', selectionInfo);
+    }
+    const chatTemperature = await this.deps.providerRepo.getChatTemperature();
+    try {
+      const res = await jarvisHubClient.streamCloudChatCompletion(
+        {
+          model: selectionInfo.apiModelId,
+          messages: context.messages,
+          temperature: chatTemperature,
+          maxTokens: null,
+          reasoningEffort:
+            input.reasoningEffort !== undefined && input.reasoningEffort !== 'default'
+              ? input.reasoningEffort
+              : undefined,
+        },
+        {
+          signal: input.signal,
+          timeoutMs: this.deps.streamTimeoutMs ?? DEFAULT_STREAM_TIMEOUT_MS,
+        },
+        {
+          onDelta: input.onDelta,
+        },
+      );
+      return {
+        ok: true,
+        content: res.content,
+        usage: res.usage,
+        usageSource: res.usage ? 'provider' : 'estimated',
+        costMicroCny: 0,
+        providerRequestId: res.providerRequestId,
+        finishReason: res.finishReason,
+        latencyMs: res.latencyMs,
+        selection: selectionInfo,
+        memoryUsage: null,
+        toolTraces: [],
+      };
+    } catch (error) {
+      if (error instanceof CloudInsufficientCreditsError) {
+        return {
+          ok: false,
+          phase: 'http',
+          message: error.guidance.message,
+          httpStatus: 402,
+          providerCode: 'insufficient_credits',
+          settledCostMicroCny: 0,
+          selection: selectionInfo,
+          toolTraces: [],
+        };
+      }
+      if (error instanceof AuthError) {
+        return {
+          ok: false,
+          phase: error.code === 'NETWORK' ? 'network' : 'http',
+          message: error.message,
+          httpStatus: error.httpStatus,
+          providerCode: error.code,
+          settledCostMicroCny: 0,
+          selection: selectionInfo,
+          toolTraces: [],
+        };
+      }
+      const detail = normalizeFailure(error);
+      return {
+        ok: false,
+        phase: detail.phase,
+        message: detail.message,
+        httpStatus: detail.httpStatus,
+        providerCode: detail.providerCode,
+        settledCostMicroCny: 0,
+        selection: selectionInfo,
+        toolTraces: [],
+      };
+    }
+  }
+
   constructor(private readonly deps: ChatEngineDeps) {}
 
   async preflight(input: {
     preferredModelId: Id | null;
   }): Promise<ChatPreflightResult> {
+    if (isCloudModelId(input.preferredModelId)) {
+      const cloudSelection = this.resolveCloudSelection(input.preferredModelId);
+      if (cloudSelection !== null) {
+        const status = await this.deps.budget.status();
+        return { ok: true, selection: cloudSelection, budget: status };
+      }
+    }
+
     const resolved = await resolveChatSelection(
       this.deps.providerRepo,
       input.preferredModelId,
     );
     if ('reason' in resolved) {
+      const cloudFallback = this.resolveCloudSelection(null);
+      if (cloudFallback !== null) {
+        const status = await this.deps.budget.status();
+        return { ok: true, selection: cloudFallback, budget: status };
+      }
       return { ok: false, reason: resolved.reason, message: resolved.message };
     }
 
@@ -348,6 +499,11 @@ export class RealChatEngine implements ChatEngine {
       .hasApiKey(resolved.provider.id)
       .catch(() => false);
     if (!hasKey) {
+      const cloudFallback = this.resolveCloudSelection(null);
+      if (cloudFallback !== null) {
+        const status = await this.deps.budget.status();
+        return { ok: true, selection: cloudFallback, budget: status };
+      }
       return {
         ok: false,
         reason: 'no_api_key',
@@ -382,11 +538,22 @@ export class RealChatEngine implements ChatEngine {
   }
 
   async run(input: ChatEngineRunInput): Promise<ChatEngineRunResult> {
+    if (isCloudModelId(input.preferredModelId)) {
+      const cloudSelection = this.resolveCloudSelection(input.preferredModelId);
+      if (cloudSelection !== null) {
+        return this.runCloudChat(input, cloudSelection);
+      }
+    }
+
     const resolved = await resolveChatSelection(
       this.deps.providerRepo,
       input.preferredModelId,
     );
     if ('reason' in resolved) {
+      const cloudFallback = this.resolveCloudSelection(null);
+      if (cloudFallback !== null) {
+        return this.runCloudChat(input, cloudFallback);
+      }
       return this.failure(resolved.reason, resolved.message, null);
     }
     const selectionInfo = toSelectionInfo(resolved);
@@ -396,6 +563,10 @@ export class RealChatEngine implements ChatEngine {
     try {
       bearerKey = await this.deps.keyStore.readApiKey(resolved.provider.id);
     } catch {
+      const cloudFallback = this.resolveCloudSelection(null);
+      if (cloudFallback !== null) {
+        return this.runCloudChat(input, cloudFallback);
+      }
       return this.failure(
         'no_api_key',
         '读取 API Key 失败（SecureStore 不可用）。',
@@ -403,6 +574,10 @@ export class RealChatEngine implements ChatEngine {
       );
     }
     if (bearerKey === null) {
+      const cloudFallback = this.resolveCloudSelection(null);
+      if (cloudFallback !== null) {
+        return this.runCloudChat(input, cloudFallback);
+      }
       return this.failure(
         'no_api_key',
         `Provider「${resolved.provider.name}」未保存 API Key。`,

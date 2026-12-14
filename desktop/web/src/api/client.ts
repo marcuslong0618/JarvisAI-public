@@ -58,6 +58,12 @@ import type {
 export const TOKEN_KEY = "jarvis.desktop.token";
 const API = "/api/v1";
 
+declare global {
+  interface Window {
+    __JARVIS_LOCAL_TOKEN__?: string;
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -72,12 +78,47 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken(): string | null {
+/**
+ * Hydrate the local bearer token from Tauri's injected global (`window.__JARVIS_LOCAL_TOKEN__`)
+ * or URL `#token=...` hash (immediately scrubbing the hash from history), then fall back to localStorage.
+ */
+export function hydrateLocalToken(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
   try {
+    const injected =
+      typeof window.__JARVIS_LOCAL_TOKEN__ === "string"
+        ? window.__JARVIS_LOCAL_TOKEN__.trim()
+        : "";
+    if (injected.length > 0) {
+      window.localStorage.setItem(TOKEN_KEY, injected);
+      return injected;
+    }
+
+    const hash = window.location?.hash ?? "";
+    if (hash.startsWith("#")) {
+      const hashToken = new URLSearchParams(hash.slice(1)).get("token")?.trim() ?? "";
+      if (hashToken.length > 0) {
+        window.localStorage.setItem(TOKEN_KEY, hashToken);
+        const cleanUrl = `${window.location.pathname}${window.location.search}`;
+        window.history.replaceState(null, "", cleanUrl);
+        return hashToken;
+      }
+    }
+
     return window.localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
+}
+
+if (typeof window !== "undefined") {
+  hydrateLocalToken();
+}
+
+export function getToken(): string | null {
+  return hydrateLocalToken();
 }
 
 export function setToken(token: string | null): void {

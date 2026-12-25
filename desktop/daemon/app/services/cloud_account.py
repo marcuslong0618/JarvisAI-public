@@ -146,12 +146,20 @@ class CloudAccountService:
         message = f"云端请求失败（HTTP {resp.status_code}）"
         try:
             data = resp.json()
-            err = data.get("error") if isinstance(data, dict) else None
-            if isinstance(err, dict):
-                code = str(err.get("code") or code)
-                message = str(err.get("message") or message)
+            if isinstance(data, dict):
+                err = data.get("error")
+                if isinstance(err, dict):
+                    code = str(err.get("code") or code)
+                    if err.get("message"):
+                        message = str(err["message"])
+                elif data.get("message"):
+                    message = str(data["message"])
+                elif isinstance(data.get("detail"), str) and data["detail"].strip():
+                    message = data["detail"].strip()
         except Exception:
-            pass
+            raw_text = (resp.text or "").strip()
+            if raw_text and not raw_text.startswith("<"):
+                message = raw_text[:200]
         if resp.status_code == 402 or code == "insufficient_credits":
             raise CloudInsufficientCreditsError(message)
         raise ApiError(resp.status_code, code, redact_text(message))

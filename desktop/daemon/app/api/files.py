@@ -13,6 +13,7 @@ from ..errors import ApiError, BadRequest, Forbidden
 from ..services.media_files import TEXT_PREVIEW_EXTS, guess_mime_type
 
 router = APIRouter(prefix="/files", tags=["files"])
+console_router = APIRouter(prefix="/files", tags=["files-console"])
 public_router = APIRouter(prefix="/files", tags=["files-stream"])
 
 CHUNK_SIZE = 64 * 1024
@@ -84,8 +85,97 @@ def search_files(
     q: str = "",
     kind: str = "all",
     limit: int = 30,
+    source: str = "",
+    dedupe: bool = True,
+    cluster_versions: bool = True,
 ) -> Dict[str, Any]:
-    return _desktop(request).media_files.search_files(query=q, kind=kind, limit=limit)
+    return _desktop(request).media_files.search_files(
+        query=q,
+        kind=kind,
+        limit=limit,
+        source=source,
+        dedupe=dedupe,
+        cluster_versions=cluster_versions,
+    )
+
+
+@router.get("/roots")
+def list_search_roots(request: Request) -> Dict[str, Any]:
+    return _desktop(request).media_files.list_fast_roots()
+
+
+@console_router.post("/roots/add")
+def add_search_root(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    return _desktop(request).media_files.add_fast_root(str(body.get("path") or ""))
+
+
+@console_router.post("/roots/remove")
+def remove_search_root(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    return _desktop(request).media_files.remove_fast_root(str(body.get("path") or ""))
+
+
+@router.post("/roots/rescan")
+def rescan_search_roots(request: Request) -> Dict[str, Any]:
+    return _desktop(request).media_files.rescan_fast_roots()
+
+
+@router.get("/index-status")
+def get_index_status(request: Request) -> Dict[str, Any]:
+    return _desktop(request).media_files.fast_index_status()
+
+
+@router.post("/locate")
+def locate_file_endpoint(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    return _desktop(request).media_files.locate_authorized_file(str(body.get("path") or ""))
+
+
+@router.post("/open")
+def open_file_endpoint(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    return _desktop(request).media_files.open_authorized_file(str(body.get("path") or ""))
+
+
+@router.post("/copy")
+def copy_file_endpoint(
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    body = payload or {}
+    if not isinstance(body, dict):
+        raise BadRequest("invalid_request", "请求体必须是 JSON 对象")
+    return _desktop(request).media_files.copy_authorized_file(str(body.get("path") or ""))
+
+
+@router.get("/diff")
+def diff_files_endpoint(
+    request: Request,
+    a: str = "",
+    b: str = "",
+) -> Dict[str, Any]:
+    return _desktop(request).media_files.diff_authorized_files(a, b)
 
 
 @router.get("/browse")
@@ -221,4 +311,4 @@ def preview_file(request: Request, stream_token: str) -> Any:
     }
 
 
-__all__ = ["router", "public_router"]
+__all__ = ["router", "console_router", "public_router"]

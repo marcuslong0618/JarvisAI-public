@@ -10,6 +10,7 @@ import type {
 } from "../api/types";
 import { useApp } from "../context";
 import { shortTime, useAsync, usePolling } from "../hooks";
+import FastSearchPanel from "../components/FastSearchPanel";
 import { Banner, Empty, Modal, RunStatusBadge, Spinner } from "../components/ui";
 
 const SOFTWARE_CAPSULES: { id: string; label: string }[] = [
@@ -22,6 +23,7 @@ const SOFTWARE_CAPSULES: { id: string; label: string }[] = [
 
 export default function WorkbenchPage() {
   const { client, notify } = useApp();
+  const [wbTab, setWbTab] = useState<"projects" | "files">("projects");
   const projectsQuery = useAsync(() => client.remoteProjects(false, false), []);
   const [selectedAgent, setSelectedAgent] = useState<string>("opencode");
   const [searchQ, setSearchQ] = useState("");
@@ -255,40 +257,60 @@ export default function WorkbenchPage() {
     <div className="wb-root">
       <div className="wb-toolbar">
         <div className="wb-capsules">
-          {SOFTWARE_CAPSULES.map((cap) => {
-            const avail = availableSet.has(cap.id);
-            const active = selectedAgent === cap.id;
-            return (
-              <button
-                key={cap.id}
-                type="button"
-                className={`wb-capsule ${active ? "is-active" : ""} ${avail ? "" : "is-dim"}`}
-                onClick={() => setSelectedAgent(cap.id)}
-              >
-                <span className={`wb-dot ${avail ? "is-online" : ""}`} />
-                {cap.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="wb-toolbar-right">
-          <input
-            type="search"
-            className="wb-search"
-            placeholder="搜索项目…"
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-          />
-          <button type="button" className="btn btn-sm" onClick={() => void openManageHidden()}>
-            管理隐藏项目
-            {(projectsQuery.data?.hidden_count ?? 0) > 0 && ` (${projectsQuery.data?.hidden_count})`}
+          <button
+            type="button"
+            className={`wb-capsule ${wbTab === "projects" ? "is-active" : ""}`}
+            onClick={() => setWbTab("projects")}
+          >
+            远程项目
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => projectsQuery.reload()}>
-            刷新
+          <button
+            type="button"
+            className={`wb-capsule ${wbTab === "files" ? "is-active" : ""}`}
+            onClick={() => setWbTab("files")}
+          >
+            极速搜文件
           </button>
+          {wbTab === "projects" &&
+            SOFTWARE_CAPSULES.map((cap) => {
+              const avail = availableSet.has(cap.id);
+              const active = selectedAgent === cap.id;
+              return (
+                <button
+                  key={cap.id}
+                  type="button"
+                  className={`wb-capsule ${active ? "is-active" : ""} ${avail ? "" : "is-dim"}`}
+                  onClick={() => setSelectedAgent(cap.id)}
+                >
+                  <span className={`wb-dot ${avail ? "is-online" : ""}`} />
+                  {cap.label}
+                </button>
+              );
+            })}
         </div>
+        {wbTab === "projects" && (
+          <div className="wb-toolbar-right">
+            <input
+              type="search"
+              className="wb-search"
+              placeholder="搜索项目…"
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+            />
+            <button type="button" className="btn btn-sm" onClick={() => void openManageHidden()}>
+              管理隐藏项目
+              {(projectsQuery.data?.hidden_count ?? 0) > 0 && ` (${projectsQuery.data?.hidden_count})`}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => projectsQuery.reload()}>
+              刷新
+            </button>
+          </div>
+        )}
       </div>
 
+      {wbTab === "files" ? (
+        <FastSearchPanel />
+      ) : (
       <div className="wb-grid">
         <aside className="wb-left">
           <div className="wb-pane-head">
@@ -481,6 +503,7 @@ export default function WorkbenchPage() {
           )}
         </section>
       </div>
+      )}
 
       {manageHiddenOpen && (
         <Modal title="管理隐藏项目" onClose={() => setManageHiddenOpen(false)}>

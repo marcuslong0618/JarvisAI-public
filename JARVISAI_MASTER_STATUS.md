@@ -10,6 +10,20 @@
 
 ---
 
+## v3.2.1 里程碑同步（2026-12-25）
+
+- **核心交付项**：
+  1. **桌面端极速文件搜索 V2（`desktop/daemon/app/services/fast_search_index.py`）**：纯 Python 标准库 SQLite WAL + FTS5 搜索引擎（办公文档白名单、内部缓存与敏感目录拉黑、独立 `PRAGMA query_only = ON` 只读查询连接、两阶段并发索引、中文 2-gram 正文穿透、GB2312 拼音首字母、自然时间/来源/格式词解析、同大小 SHA-256 跨软件去重、版本簇折叠与 `diff_files` / `open` / `locate` / `copy` 闭环）；工作台新增「极速搜文件」黑白极简面板（`FastSearchPanel.tsx`），`jai_chat` `file_search` 透传来源/片段/版本字段。
+  2. **桌面端体验修复**：修复 `MarkdownContent.tsx` 对话区 Markdown 管道表格渲染、历史会话标题省略号截断与侧栏账户卡片防重叠。
+  3. **Windows 秒级热更新脚本（`desktop/win/sync-win-hot.ps1`）**：支持自动检测安装目录并镜像同步 `daemon/app` 与 `web/dist`，重启桌面端与端口 `7890` 健康探活，修改前后端无需重编 Rust / NSIS。
+  4. **纯静态单色极简官网（`website/`）**：支持四端 `v3.1.0` 直链下载、自动操作系统识别高亮与 `SHA256SUMS.txt` 校验，可直接部署至 Cloudflare Pages（`trumpcard.cn`）。
+- **验证情况**：
+  - `desktop/daemon`：`pytest` 全量与专项（含 `test_fast_search.py`、`test_media_ops.py`）通过；
+  - `desktop/web`：`npm run build`（`tsc --noEmit && vite build`）通过；
+  - 本机 `D:\JAID\Jarvis Desktop` 已通过 `sync-win-hot.ps1` 实测热更新生效，实时检索接口 `elapsed_ms` 约 40–60 ms。
+
+---
+
 ## v2.1.0 里程碑同步（2026-12-05）
 
 - **统一单仓与版本对齐**：手机端（`package.json`、`app.json`、`src/constants/projectInfo.ts`）与桌面端（`desktop/daemon`、`desktop/web`、`desktop/src-tauri`）统一升级至 `v2.1.0`。

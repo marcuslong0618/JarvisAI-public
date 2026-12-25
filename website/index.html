@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JarvisAI · 开源跨端个人 AI 中枢</title>
+  <meta name="description" content="JarvisAI 是开源跨端个人 AI 中枢，支持免配置 JarvisHub 云端额度与本地自带 API Key（BYOK），提供手机直连电脑文件与 HTTP 206 流媒体、跨平台安全管家与 JME 持久记忆同步。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="JarvisAI · 开源跨端个人 AI 中枢" />
+  <meta property="og:description" content="支持免配置 JarvisHub 云端额度与本地自带 API Key · 手机直连电脑文件与流媒体" />
+  <meta property="og:url" content="https://trumpcard.cn/" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="JarvisAI 首页">
+        <svg class="brand-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#000000" stroke="#26262A" stroke-width="2.5" />
+          <path d="M22 18H42V24H37V37.5C37 43.299 32.299 48 26.5 48H21V42H26.2C28.851 42 31 39.851 31 37.2V24H22V18Z" fill="#FFFFFF" />
+        </svg>
+        <span>JarvisAI</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a class="nav-link" href="#features">核心能力</a>
+        <a class="nav-link" href="#download">四端下载</a>
+        <a class="nav-link" href="https://github.com/marcuslong0618/JarvisAI-public#readme" target="_blank" rel="noopener noreferrer">开源文档</a>
+        <a class="nav-link" href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </nav>
+
+      <button
+        id="mobile-menu-toggle"
+        class="menu-toggle"
+        type="button"
+        aria-label="展开导航菜单"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="mobile-menu" class="mobile-menu">
+      <nav class="mobile-nav-list" aria-label="移动端导航">
+        <a class="mobile-nav-link" href="#features">核心能力</a>
+        <a class="mobile-nav-link" href="#download">四端下载</a>
+        <a class="mobile-nav-link" href="https://github.com/marcuslong0618/JarvisAI-public#readme" target="_blank" rel="noopener noreferrer">开源文档</a>
+        <a class="mobile-nav-link" href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-inner">
+        <a class="version-pill" href="#download">
+          <span class="version-pill-dot" aria-hidden="true"></span>
+          <span class="mono">v3.1.0</span>
+          <span>四端正式发布 · 查看安装包</span>
+        </a>
+
+        <h1 class="hero-title">开源跨端个人 AI 中枢</h1>
+
+        <p class="hero-subtitle">
+          支持免配置 JarvisHub 云端额度与本地自带 API Key · 手机直连电脑文件与流媒体
+        </p>
+
+        <div class="hero-actions">
+          <a id="hero-download-btn" class="btn btn-primary" href="#download">
+            <span id="hero-download-label">下载客户端</span>
+            <span id="hero-download-sub" class="btn-sub" hidden></span>
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer">
+            <span>查看 GitHub 源码</span>
+          </a>
+        </div>
+
+        <div class="capability-strip" aria-label="核心特性摘要">
+          <span class="capability-item">Apache-2.0 客户端全开源</span>
+          <span class="capability-sep" aria-hidden="true">/</span>
+          <span class="capability-item">Windows · macOS · Android · iOS</span>
+          <span class="capability-sep" aria-hidden="true">/</span>
+          <span class="capability-item">本地优先 · 零硬删安全护栏</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-eyebrow">Core Architecture</span>
+            <h2 class="section-title">核心能力</h2>
+            <p class="section-desc">手机端与桌面端协同工作，兼顾开箱即用的云端体验与彻底可控的本地运行。</p>
+          </div>
+          <a class="section-link" href="https://github.com/marcuslong0618/JarvisAI-public#readme" target="_blank" rel="noopener noreferrer">
+            <span>阅读完整文档</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-span-7">
+            <div>
+              <div class="bento-top">
+                <div class="bento-icon-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 7h11a4 4 0 0 1 0 8H9l-5 4V7Z" />
+                    <path d="M16 15h4v4l-3-2" />
+                  </svg>
+                </div>
+                <span class="bento-index">01</span>
+              </div>
+              <h3 class="bento-title">双轨对话与 JarvisHub</h3>
+              <p class="bento-desc">
+                注册即用免配置，也支持本地 BYOK 零依赖运行。内建快慢模型路由与自主联网深读，无需繁琐环境变量即可在多端间无缝切换。
+              </p>
+            </div>
+            <div class="tag-row">
+              <span class="tag">JarvisHub 免配置额度</span>
+              <span class="tag">本地 BYOK 零依赖</span>
+              <span class="tag">快慢模型路由</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-5">
+            <div>
+              <div class="bento-top">
+                <div class="bento-icon-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="14" rx="2" />
+                    <polygon points="10,8.5 15.5,11 10,13.5" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                  </svg>
+                </div>
+                <span class="bento-index">02</span>
+              </div>
+              <h3 class="bento-title">手机直连电脑文件</h3>
+              <p class="bento-desc">
+                HTTP 206 免下载流式播放，一键拉起 Infuse / VLC / nPlayer。局域网扫码或 6 位核对码配对，目录白名单与 4 小时短时效令牌保障安全。
+              </p>
+            </div>
+            <div class="tag-row">
+              <span class="tag">HTTP 206</span>
+              <span class="tag">Infuse / VLC / nPlayer</span>
+              <span class="tag">4h 短时效令牌</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-5">
+            <div>
+              <div class="bento-top">
+                <div class="bento-icon-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />
+                    <path d="m9.5 12 1.8 1.8 3.5-3.8" />
+                  </svg>
+                </div>
+                <span class="bento-index">03</span>
+              </div>
+              <h3 class="bento-title">跨平台安全管家</h3>
+              <p class="bento-desc">
+                清理只进回收站/废纸篓，L0–L3 分级审批。高危操作硬编码二次确认，支持 SSRF 守卫下载及参数化 brew / winget 软件安装。
+              </p>
+            </div>
+            <div class="tag-row">
+              <span class="tag">L0–L3 分级审批</span>
+              <span class="tag">零硬删护栏</span>
+              <span class="tag">brew / winget</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-7">
+            <div>
+              <div class="bento-top">
+                <div class="bento-icon-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7" cy="7" r="3" />
+                    <circle cx="17" cy="7" r="3" />
+                    <circle cx="12" cy="17" r="3" />
+                    <path d="M9.6 8.6 14.4 8.6M8.5 9.6l2.3 4.8M15.5 9.6l-2.3 4.8" />
+                  </svg>
+                </div>
+                <span class="bento-index">04</span>
+              </div>
+              <h3 class="bento-title">JME 记忆与未来演进</h3>
+              <p class="bento-desc">
+                跨端持久记忆同步，桌面端即将开放 MCP/Skill 插件市场。内置双模 JME 记忆库与每日 SQLite 热备，持续扩展本地 Agent 协作生态。
+              </p>
+            </div>
+            <div class="tag-row">
+              <span class="tag">双模 JME 记忆库</span>
+              <span class="tag">多端增量同步</span>
+              <span class="tag">MCP / Skill 即将开放</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-eyebrow">Release v3.1.0</span>
+            <h2 class="section-title">四端下载</h2>
+            <p class="section-desc">自动检测当前操作系统并高亮对应安装包，所有桌面与移动端客户端均为 Apache-2.0 开源构建。</p>
+          </div>
+          <a class="section-link mono" href="https://github.com/marcuslong0618/JarvisAI-public/releases/tag/v3.1.0" target="_blank" rel="noopener noreferrer">
+            <span>GitHub Release v3.1.0</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <div class="download-grid">
+          <article class="download-card" data-os="windows">
+            <div>
+              <div class="download-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm8.5-1.2L21 3v8.5h-9.5V4.3ZM3 12.5h7.5v7.1L3 18.5v-6Zm8.5 0H21V21l-9.5-1.3v-7.2Z" />
+                  </svg>
+                </div>
+                <span class="os-badge">当前系统推荐</span>
+              </div>
+              <h3 class="os-name">Windows</h3>
+              <p class="os-meta">Windows 10 / 11 (x64) · NSIS 安装包</p>
+              <p class="os-filename">Jarvis-Desktop-v3.1.0-Windows-x64-setup.exe</p>
+            </div>
+            <a
+              class="download-btn"
+              href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.1.0/Jarvis-Desktop-v3.1.0-Windows-x64-setup.exe"
+              rel="noopener noreferrer"
+            >
+              <span>下载 .exe</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+          </article>
+
+          <article class="download-card" data-os="macos">
+            <div>
+              <div class="download-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M16.4 12.7c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.7 0-1.7-.7-2.8-.7-1.4 0-2.7.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.5 2.2 2.6 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.6.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.1-2.3 1.2-2.4-.1 0-2.5-1-2.5-3.5Zm-2.1-6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2Z" />
+                  </svg>
+                </div>
+                <span class="os-badge">当前系统推荐</span>
+              </div>
+              <h3 class="os-name">macOS</h3>
+              <p class="os-meta">macOS 原生应用 · Universal / Apple Silicon</p>
+              <p class="os-filename">Jarvis-Desktop-v3.1.0-macOS.zip</p>
+            </div>
+            <a
+              class="download-btn"
+              href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.1.0/Jarvis-Desktop-v3.1.0-macOS.zip"
+              rel="noopener noreferrer"
+            >
+              <span>下载 .zip</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+          </article>
+
+          <article class="download-card" data-os="android">
+            <div>
+              <div class="download-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 10v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7H5Z" />
+                    <path d="M7.5 10a4.5 4.5 0 0 1 9 0" />
+                    <path d="M8.5 5 7 3.2M15.5 5 17 3.2" />
+                  </svg>
+                </div>
+                <span class="os-badge">当前系统推荐</span>
+              </div>
+              <h3 class="os-name">Android</h3>
+              <p class="os-meta">Android 8.0+ · 即装即用安装包</p>
+              <p class="os-filename">JarvisAI-3.1.0-android.apk</p>
+            </div>
+            <a
+              class="download-btn"
+              href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.1.0/JarvisAI-3.1.0-android.apk"
+              rel="noopener noreferrer"
+            >
+              <span>下载 .apk</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+          </article>
+
+          <article class="download-card" data-os="ios">
+            <div>
+              <div class="download-head">
+                <div class="os-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+                    <line x1="10.5" y1="5.5" x2="13.5" y2="5.5" />
+                    <circle cx="12" cy="18.2" r="0.7" fill="currentColor" stroke="none" />
+                  </svg>
+                </div>
+                <span class="os-badge">当前系统推荐</span>
+              </div>
+              <h3 class="os-name">iOS</h3>
+              <p class="os-meta">iOS 15+ · 未签名包（支持自签安装）</p>
+              <p class="os-filename">JarvisAI-3.1.0-unsigned.ipa</p>
+            </div>
+            <a
+              class="download-btn"
+              href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.1.0/JarvisAI-3.1.0-unsigned.ipa"
+              rel="noopener noreferrer"
+            >
+              <span>下载 .ipa</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+          </article>
+        </div>
+
+        <div class="checksum-bar">
+          <div class="checksum-info">
+            <span class="checksum-title">发布包完整性校验（SHA-256）</span>
+            <span class="checksum-desc">下载安装包后，建议对照官方发布的 SHA-256 摘要文件核验文件哈希，确保二进制产物未被篡改。</span>
+          </div>
+          <a
+            class="checksum-link"
+            href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.1.0/SHA256SUMS.txt"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>SHA256SUMS.txt</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand-block">
+          <a class="brand" href="#top">
+            <svg class="brand-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="60" rx="14" fill="#000000" stroke="#26262A" stroke-width="2.5" />
+              <path d="M22 18H42V24H37V37.5C37 43.299 32.299 48 26.5 48H21V42H26.2C28.851 42 31 39.851 31 37.2V24H22V18Z" fill="#FFFFFF" />
+            </svg>
+            <span>JarvisAI</span>
+          </a>
+          <p class="footer-tagline">本地优先的跨端个人 AI 中枢 · trumpcard.cn</p>
+        </div>
+
+        <nav class="footer-links" aria-label="页脚链接">
+          <a class="footer-link" href="https://github.com/marcuslong0618/JarvisAI-public/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 开源协议</a>
+          <a class="footer-link" href="https://github.com/marcuslong0618/JarvisAI-public/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私政策</a>
+          <a class="footer-link" href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+          <a class="footer-link" href="https://github.com/marcuslong0618/JarvisAI-public/discussions" target="_blank" rel="noopener noreferrer">社区讨论</a>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 JarvisAI · trumpcard.cn · 客户端基于 Apache-2.0 协议开源</span>
+        <span class="footer-community">官方交流群：筹备中（即将开放微信 / Discord 交流群，敬请期待）</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

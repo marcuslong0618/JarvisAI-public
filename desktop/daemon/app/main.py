@@ -136,6 +136,11 @@ def create_app(store: Optional[ConfigStore] = None, desktop: Optional[DesktopApp
             desktop.registry.discover(refresh=True)
         except Exception:
             LOGGER.debug("adapter warmup failed", exc_info=True)
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            try:
+                desktop.media_files.warmup_fast_index()
+            except Exception:
+                LOGGER.debug("fast_search warmup failed", exc_info=True)
 
     @app.on_event("shutdown")
     async def _shutdown() -> None:  # pragma: no cover - lifecycle hook

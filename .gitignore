@@ -19,6 +19,7 @@ expo-env.d.ts
 coverage/
 *.tsbuildinfo
 .metro-health-check*
+/.wrangler/
 
 # Environment and secrets
 .env
@@ -118,3 +119,4 @@ desktop/src-tauri/binaries/
 /_private/
 # 兜底：即使有人在本仓库根目录重新解出 cloud/，也绝不能被 git 跟踪。
 /cloud/
+/cloud-cf/

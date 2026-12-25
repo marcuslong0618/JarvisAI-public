@@ -21,11 +21,39 @@ from urllib.parse import quote
 from ..audit import AuditLog
 from ..config import ConfigStore
 from ..errors import ApiError, BadRequest, Forbidden, Gone, NotFound
+from .fast_search_index import (
+    FastSearchEngineV2,
+    copy_file_to_clipboard,
+    default_scan_roots,
+    detect_source_tag,
+    locate_file,
+    open_file,
+)
 
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"})
 AUDIO_EXTS = frozenset({".mp3", ".m4a", ".wav", ".flac"})
 IMAGE_EXTS = frozenset({".jpg", ".jpeg", ".png", ".webp", ".heic"})
-DOC_EXTS = frozenset({".pdf", ".md", ".txt", ".json", ".csv", ".py", ".ts", ".tsx", ".js"})
+DOC_EXTS = frozenset(
+    {
+        ".pdf",
+        ".md",
+        ".markdown",
+        ".txt",
+        ".json",
+        ".csv",
+        ".tsv",
+        ".py",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".docx",
+        ".doc",
+        ".xlsx",
+        ".xls",
+        ".pptx",
+        ".ppt",
+    }
+)
 
 DIRECT_PLAY_EXTS = frozenset({".mp4", ".mov", ".m4v", ".mp3", ".m4a"})
 TRANSCODE_EXTS = frozenset({".mkv", ".avi", ".webm"})
@@ -103,9 +131,17 @@ _MIME_OVERRIDES = {
     ".heic": "image/heic",
     ".pdf": "application/pdf",
     ".md": "text/markdown; charset=utf-8",
+    ".markdown": "text/markdown; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".csv": "text/csv; charset=utf-8",
+    ".tsv": "text/tab-separated-values; charset=utf-8",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".ppt": "application/vnd.ms-powerpoint",
     ".py": "text/plain; charset=utf-8",
     ".ts": "text/plain; charset=utf-8",
     ".tsx": "text/plain; charset=utf-8",
@@ -387,6 +423,8 @@ class MediaFilesService:
         self._index: Dict[str, IndexedFile] = {}
         self._tokens: Dict[str, StreamTokenRecord] = {}
         self.hls = HlsTranscodeManager()
+        self.fast_index = FastSearchEngineV2(self.store.home / "fast_search.db")
+        self._fast_warmed = False
 
     def allowed_roots(self) -> List[Path]:
         out: List[Path] = []
@@ -399,6 +437,59 @@ class MediaFilesService:
             if not is_sensitive_path(resolved) and resolved.is_dir():
                 out.append(resolved)
         return out
+
+    def effective_search_roots(self) -> List[Path]:
+        out: List[Path] = []
+        seen = set()
+        for r in self.allowed_roots():
+            key = str(r)
+            if key not in seen:
+                seen.add(key)
+                out.append(r)
+        for item in self.fast_index.list_roots():
+            if not item.get("exists"):
+                continue
+            p = Path(str(item["path"]))
+            try:
+                resolved = p.resolve(strict=False)
+            except OSError:
+                continue
+            if is_sensitive_path(resolved) or not resolved.is_dir():
+                continue
+            key = str(resolved)
+            if key not in seen:
+                seen.add(key)
+                out.append(resolved)
+        return out
+
+    def _doc_allowed_roots(self) -> List[Path]:
+        media_only = {"videos", "pictures", "music", "movies"}
+        return [r for r in self.allowed_roots() if r.name.lower() not in media_only]
+
+    def warmup_fast_index(self) -> None:
+        if self._fast_warmed:
+            return
+        self._fast_warmed = True
+        existing_roots = self.fast_index.list_roots()
+        roots = list(self._doc_allowed_roots())
+        if not existing_roots:
+            for d in default_scan_roots():
+                if not is_sensitive_path(d):
+                    roots.append(d)
+        registered = self.fast_index.register_initial_roots(roots)
+        if registered:
+            st = self.fast_index.stats()
+            if int(st.get("total_files") or 0) == 0:
+                self.fast_index.start_phase1_background(registered, then_phase2=True)
+            else:
+                self.fast_index.start_phase2_background()
+
+    def _is_authorized_candidate(self, candidate: Path) -> bool:
+        try:
+            resolve_authorized_file(candidate, self.effective_search_roots())
+            return True
+        except Forbidden:
+            return False
 
     def _make_file_id(self, resolved: Path) -> str:
         node_id = self.store.config.node_id or "local"
@@ -497,50 +588,244 @@ class MediaFilesService:
         *,
         kind: str = "all",
         limit: int = 30,
+        source: str = "",
+        dedupe: bool = True,
+        cluster_versions: bool = True,
     ) -> Dict[str, Any]:
         clean_kind = str(kind or "all").strip().lower()
         if clean_kind not in ("all", "video", "audio", "image", "doc"):
             raise BadRequest("invalid_kind", "kind 必须是 all / video / audio / image / doc")
         clean_limit = max(1, min(int(limit or 30), 60))
         clean_query = str(query or "").strip()[:120]
+        clean_source = str(source or "").strip()[:32]
         query_lower = clean_query.lower()
 
-        roots = self.allowed_roots()
-        results: List[IndexedFile] = []
+        roots = self.effective_search_roots()
+        merged_items: List[Dict[str, Any]] = []
+        seen_paths = set()
         seen_ids = set()
+        elapsed_ms = 0.0
+        parsed_labels: List[str] = []
 
-        for root in roots:
-            candidates = self._mdfind_candidates(root, clean_query, clean_limit)
-            if not candidates:
-                candidates = self._walk_candidates(root, query_lower, clean_limit)
-            for cand in candidates:
+        if clean_kind in ("all", "doc") and roots:
+            if os.environ.get("PYTEST_CURRENT_TEST"):
+                self.fast_index.register_initial_roots(roots)
+                self.fast_index.phase1_scan_names(roots)
+                self.fast_index.start_phase2_background()
+            elif not self._fast_warmed:
+                self.warmup_fast_index()
+            v2 = self.fast_index.search(
+                clean_query,
+                source_filter=clean_source,
+                limit=clean_limit,
+                dedupe=dedupe,
+                cluster_versions=cluster_versions,
+                allowed_roots_guard=self._is_authorized_candidate,
+            )
+            elapsed_ms = float(v2.get("elapsed_ms") or 0.0)
+            parsed_labels = list(v2.get("parsed_labels") or [])
+            for hit in v2.get("hits") or []:
+                raw_path = str(hit.get("path") or "")
                 try:
-                    resolved = resolve_authorized_file(cand, [root])
+                    resolved = resolve_authorized_file(raw_path, roots)
                 except Forbidden:
                     continue
-                entry = self._build_entry(resolved, root)
+                matched_root = next(
+                    (r for r in roots if resolved == r or resolved.is_relative_to(r)),
+                    resolved.parent,
+                )
+                entry = self._build_entry(resolved, matched_root)
                 if entry is None:
                     continue
-                if clean_kind != "all" and entry.kind != clean_kind:
+                if clean_kind == "doc" and entry.kind != "doc":
                     continue
-                if query_lower and query_lower not in entry.name.lower():
-                    continue
-                if entry.file_id in seen_ids:
-                    continue
+                row = entry.to_public_dict()
+                row.update(
+                    {
+                        "path": str(resolved),
+                        "source": hit.get("source") or detect_source_tag(str(resolved)),
+                        "ext": hit.get("ext") or resolved.suffix.lower(),
+                        "mtime": hit.get("mtime"),
+                        "mtime_str": hit.get("mtime_str") or "",
+                        "snippet": hit.get("snippet") or "",
+                        "match_via": hit.get("match_via") or "",
+                        "score": hit.get("score") or 0.0,
+                        "sha256": hit.get("sha256") or "",
+                        "version_stem": hit.get("version_stem") or "",
+                        "duplicate_paths": hit.get("duplicate_paths") or [str(resolved)],
+                        "duplicate_sources": hit.get("duplicate_sources")
+                        or [hit.get("source") or detect_source_tag(str(resolved))],
+                        "content_status": hit.get("content_status") or "",
+                        "other_versions": hit.get("other_versions") or [],
+                    }
+                )
+                seen_paths.add(str(resolved))
                 seen_ids.add(entry.file_id)
-                results.append(entry)
-                if len(results) >= clean_limit:
+                merged_items.append(row)
+                if len(merged_items) >= clean_limit:
                     break
-            if len(results) >= clean_limit:
-                break
 
-        results.sort(key=lambda item: item.modified_at, reverse=True)
+        has_doc_filter = any(
+            lb.startswith("来源:") or lb.startswith("格式:") for lb in parsed_labels
+        )
+        if (
+            clean_kind in ("video", "audio", "image")
+            or (clean_kind == "all" and not has_doc_filter and not clean_source)
+        ) and len(merged_items) < clean_limit:
+            media_roots = self.allowed_roots()
+            media_results: List[IndexedFile] = []
+            for root in media_roots:
+                candidates = self._mdfind_candidates(root, clean_query, clean_limit)
+                if not candidates:
+                    candidates = self._walk_candidates(root, query_lower, clean_limit)
+                for cand in candidates:
+                    try:
+                        resolved = resolve_authorized_file(cand, [root])
+                    except Forbidden:
+                        continue
+                    if str(resolved) in seen_paths:
+                        continue
+                    entry = self._build_entry(resolved, root)
+                    if entry is None:
+                        continue
+                    if clean_kind == "all" and entry.kind == "doc":
+                        continue
+                    if clean_kind != "all" and entry.kind != clean_kind:
+                        continue
+                    if query_lower and query_lower not in entry.name.lower():
+                        continue
+                    if entry.file_id in seen_ids:
+                        continue
+                    seen_ids.add(entry.file_id)
+                    seen_paths.add(str(resolved))
+                    media_results.append(entry)
+                    if len(media_results) >= clean_limit:
+                        break
+                if len(media_results) >= clean_limit:
+                    break
+
+            media_results.sort(key=lambda item: item.modified_at, reverse=True)
+            for item in media_results:
+                if len(merged_items) >= clean_limit:
+                    break
+                row = item.to_public_dict()
+                src = detect_source_tag(str(item.path))
+                row.update(
+                    {
+                        "path": str(item.path),
+                        "source": src,
+                        "ext": item.path.suffix.lower(),
+                        "mtime_str": item.modified_at[:16].replace("T", " "),
+                        "snippet": "(媒体/文件索引命中)",
+                        "match_via": "文件名",
+                        "score": 1.0,
+                        "duplicate_paths": [str(item.path)],
+                        "duplicate_sources": [src],
+                        "other_versions": [],
+                    }
+                )
+                merged_items.append(row)
+
         return {
             "query": clean_query,
             "kind": clean_kind,
-            "count": len(results),
-            "items": [item.to_public_dict() for item in results[:clean_limit]],
+            "count": len(merged_items),
+            "items": merged_items[:clean_limit],
+            "hits": merged_items[:clean_limit],
+            "elapsed_ms": elapsed_ms,
+            "parsed_labels": parsed_labels,
         }
+
+    def list_fast_roots(self) -> Dict[str, Any]:
+        roots = self.allowed_roots()
+        if roots:
+            self.fast_index.register_initial_roots(roots)
+        filtered = [
+            item
+            for item in self.fast_index.list_roots()
+            if not is_sensitive_path(Path(str(item["path"])))
+        ]
+        return {"roots": filtered}
+
+    def add_fast_root(self, raw_path: str) -> Dict[str, Any]:
+        clean = str(raw_path or "").strip().strip('"').strip("'")
+        if not clean or "\x00" in clean:
+            raise Forbidden("path_forbidden", "路径为空或包含非法字符")
+        cand = Path(os.path.expanduser(clean))
+        if ".." in cand.parts:
+            raise Forbidden("path_forbidden", "禁止路径穿越访问")
+        try:
+            resolved = cand.resolve(strict=False)
+        except OSError as exc:
+            raise Forbidden("path_forbidden", f"无法解析路径: {exc}") from exc
+        if is_sensitive_path(resolved):
+            raise Forbidden("path_forbidden", "禁止将系统或凭据敏感目录加入搜索范围")
+        if not resolved.exists() or not resolved.is_dir():
+            raise BadRequest("dir_not_found", f"文件夹不存在或无法访问：{clean}")
+        ok, msg, scan = self.fast_index.add_root(str(resolved))
+        if not ok:
+            raise BadRequest("add_root_failed", msg)
+        return {"ok": True, "message": msg, "scan": scan, **self.list_fast_roots()}
+
+    def remove_fast_root(self, raw_path: str) -> Dict[str, Any]:
+        clean = str(raw_path or "").strip()
+        if not clean or "\x00" in clean:
+            raise Forbidden("path_forbidden", "路径为空或包含非法字符")
+        cand = Path(os.path.expanduser(clean))
+        if ".." in cand.parts:
+            raise Forbidden("path_forbidden", "禁止路径穿越访问")
+        ok, msg = self.fast_index.remove_root(clean)
+        if not ok:
+            raise BadRequest("remove_root_failed", msg)
+        return {"ok": True, "message": msg, **self.list_fast_roots()}
+
+    def rescan_fast_roots(self) -> Dict[str, Any]:
+        is_test = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        res = self.fast_index.rescan_all_roots(
+            extra_roots=self._doc_allowed_roots(),
+            background=not is_test,
+        )
+        return {"ok": True, **res}
+
+    def fast_index_status(self) -> Dict[str, Any]:
+        return self.fast_index.stats()
+
+    def validate_action_path(self, raw_path: str) -> Path:
+        resolved = resolve_authorized_file(raw_path, self.effective_search_roots())
+        if not resolved.is_file():
+            raise NotFound("file_not_found", "目标文件不存在")
+        try:
+            with open(resolved, "rb"):
+                pass
+        except PermissionError as exc:
+            raise Forbidden("file_permission_denied", "该文件无读取权限") from exc
+        return resolved
+
+    def locate_authorized_file(self, raw_path: str) -> Dict[str, Any]:
+        resolved = self.validate_action_path(raw_path)
+        ok, msg = locate_file(str(resolved))
+        if not ok:
+            raise ApiError(500, "locate_failed", msg)
+        return {"ok": True, "message": msg, "path": str(resolved)}
+
+    def open_authorized_file(self, raw_path: str) -> Dict[str, Any]:
+        resolved = self.validate_action_path(raw_path)
+        ok, msg = open_file(str(resolved))
+        if not ok:
+            raise ApiError(500, "open_failed", msg)
+        return {"ok": True, "message": msg, "path": str(resolved)}
+
+    def copy_authorized_file(self, raw_path: str) -> Dict[str, Any]:
+        resolved = self.validate_action_path(raw_path)
+        ok, msg = copy_file_to_clipboard(str(resolved))
+        if not ok:
+            raise ApiError(500, "copy_failed", msg)
+        return {"ok": True, "message": msg, "path": str(resolved)}
+
+    def diff_authorized_files(self, path_a: str, path_b: str) -> Dict[str, Any]:
+        ra = self.validate_action_path(path_a)
+        rb = self.validate_action_path(path_b)
+        return self.fast_index.diff_files(str(ra), str(rb))
 
     def _make_root_id(self, root_resolved: Path) -> str:
         node_id = self.store.config.node_id or "local"
@@ -662,7 +947,7 @@ class MediaFilesService:
         path: Optional[str] = None,
         ttl_seconds: int = STREAM_TOKEN_TTL_SECONDS,
     ) -> Dict[str, Any]:
-        roots = [str(r) for r in self.allowed_roots()]
+        roots = [str(r) for r in self.effective_search_roots()]
         entry: Optional[IndexedFile] = None
         if file_id:
             clean_fid = str(file_id).strip()
@@ -679,7 +964,7 @@ class MediaFilesService:
         elif path:
             resolved = resolve_authorized_file(path, roots)
             matched_root = next(
-                (r for r in self.allowed_roots() if resolved == r or resolved.is_relative_to(r)),
+                (r for r in self.effective_search_roots() if resolved == r or resolved.is_relative_to(r)),
                 resolved.parent,
             )
             entry = self._build_entry(resolved, matched_root)
@@ -751,3 +1036,4 @@ class MediaFilesService:
 
     def shutdown(self) -> None:
         self.hls.shutdown()
+        self.fast_index.close()

@@ -807,3 +807,72 @@ export interface CloudSyncResult {
     updated_at: string;
   }>;
 }
+
+export interface FastSearchVersionItem {
+  path: string;
+  name: string;
+  source: string;
+  mtime_str: string;
+  size_bytes: number;
+}
+
+export interface FastSearchHit {
+  file_id?: string;
+  path: string;
+  name: string;
+  kind?: string;
+  source: string;
+  ext: string;
+  size_bytes: number;
+  mtime?: number;
+  mtime_str: string;
+  snippet: string;
+  match_via: string;
+  score: number;
+  sha256?: string;
+  version_stem?: string;
+  duplicate_paths: string[];
+  duplicate_sources: string[];
+  content_status?: string;
+  other_versions: FastSearchVersionItem[];
+}
+
+export interface FastSearchResponse {
+  query: string;
+  kind: string;
+  count: number;
+  items: FastSearchHit[];
+  hits: FastSearchHit[];
+  elapsed_ms: number;
+  parsed_labels: string[];
+}
+
+export interface SearchRootItem {
+  path: string;
+  exists: boolean;
+  source: string;
+}
+
+export interface FastIndexStatus {
+  total_files: number;
+  unique_hashes: number;
+  by_source: Record<string, number>;
+  platform: string;
+  phase: string;
+  phase1_ms: number;
+  total_discovered: number;
+  content_done: number;
+  content_pending: number;
+}
+
+export interface FileDiffResponse {
+  file_a: string;
+  file_b: string;
+  diff: string;
+}
+
+export interface FileActionResponse {
+  ok: boolean;
+  message: string;
+  path?: string;
+}

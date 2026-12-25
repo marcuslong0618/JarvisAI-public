@@ -63,6 +63,7 @@
 | 2026-12-08 | **3.1.0（`feat/mac-media-ops-v1`，Mac 文件检索、免下载流媒体与受控系统管家）**：桌面端新增授权目录检索（`mdfind` + 受控遍历）、目录浏览（`/api/v1/files/browse`）、`HTTP 206 Partial Content` 分块流媒体（4 小时单文件绑定令牌 + 后缀友好流 URL）、不可读文件 `403 file_permission_denied` 精准识别、受控系统管家（废纸篓移动零硬删、SSRF 守卫异步下载、参数化 `brew` 安装）、「设置 → 文件与管家」面板，以及 **macOS 系统权限检测与重启续接引导页**；手机端贯通 `file_search` / `cleanup_scan` / `cleanup_execute` / `download_file` / `install_software` 双端 JAI 工具与 `L2/L3` 审批，上线聊天内嵌流媒体卡片 + `expo-video` 全屏播放器、抽屉独立 **「文件管理」** 页（`app/files.tsx`）及 **Infuse / VLC / nPlayer / SenPlayer** 第三方拉起与 `expo-sharing` 系统分享 |
 | 2026-12-09 | **云端商业化 V1（闭源商业版，服务版本 1.0.0）**：新增独立 FastAPI 云服务（邮箱验证码注册登录 + JWT 双令牌/刷新轮换/会话吊销即时失效、积分额度与流水账本、CDK 兑换码、多设备记忆同步 `pull`/`push`）与 OpenAI 兼容 LLM 网关（`/v1/models`、`/v1/chat/completions` 含 SSE 流式；多上游渠道按优先级/权重加权调度、失败转移与冷却、单 Key 美元预算池自动熔断、缓存命中 token 单独计价、虚拟子密钥按模型授权）；上线 Vite 管理台「经营概览 / 渠道与预算池 / 虚拟子 Key / 用户与风控 / 兑换码 CDK / 模型定价与审计」6 大页与超管登录、合伙人 `RBAC`（`none` / `partner` / `super_admin`）、5 级会员身份（普通会员 / 内测专属 / 爱发电付费用户 / 核心股东 / 合作商）；桌面端新增「设置 → 账号与额度」与登录注册弹窗，登录后自动接入云端模型并在 JAI 对话中按积分计费，支持流水查询、CDK 兑换与账号注销（云端测试 20 passed） |
 | 2026-12-09 | **3.1.0（Windows 端功能对齐与四端全量发布）**：Windows 桌面端完整对齐 `v3.1.0`（`Videos / Pictures / Music` 默认目录探测、盘符根标签、`$RECYCLE.BIN` / `AppData` / `NTUSER.DAT` 过滤拦截、Win32 `SHFileOperationW` 回收站清理、`winget` 参数化安装、「设置 → 文件与管家 / 系统」平台动态适配、修复 `is_safe_project_path` Windows 临时目录判定）；构建内嵌 Python 运行时的 NSIS 安装包并通过 17899 烟测，正式集齐 **macOS（`.zip`）/ Windows（`.exe`）/ Android（`.apk` 即装即用）/ iOS（`.ipa` 自签即用）** 四端至 GitHub `v3.1.0` Release（附 `SHA256SUMS.txt`） |
+| 2026-12-14 ~ 12-25 | **3.2.1（极速文件搜索 V2、桌面端体验修复、官网与 Windows 秒级热更新）**：桌面端新增 `fast_search_index.py` 纯标准库 SQLite WAL + FTS5 搜索引擎（办公文档白名单、内部/敏感目录拉黑、独立只读连接、两阶段并发索引、中文 2-gram 正文穿透、GB2312 拼音首字母、自然时间/来源/格式词解析、同大小 SHA-256 跨软件去重与版本簇对比、`open/locate/copy/diff` 动作闭环），并在工作台新增「极速搜文件」黑白极简面板、`jai_chat` `file_search` 透传；修复桌面端对话区 Markdown 管道表格渲染、历史会话标题省略号与侧栏账户卡片防重叠；新增 Windows 秒级热更新脚本 `desktop/win/sync-win-hot.ps1`（改完前后端直同步已安装目录并重启，免重编 Rust/NSIS）；新增纯静态单色极简官网 `website/`（四端 `v3.1.0` 直链 + 自动系统识别 + `SHA256SUMS.txt`，可直发 Cloudflare Pages 绑定 `trumpcard.cn`） |
 
 ---
 
@@ -107,6 +108,9 @@ New-NetFirewallRule -DisplayName "Jarvis Desktop 7890" -Direction Inbound -Proto
 
 # 一键打包 Windows 原生应用（Tauri 2 NSIS 安装包，含独立冒烟验证）
 .\desktop\win\build-win-app.ps1
+
+# 仅更新 Python 后端 / React 前端时，秒级热同步到已安装桌面端（免重编 Rust/NSIS）
+.\desktop\win\sync-win-hot.ps1
 ```
 
 ### 3. 手机一键连接电脑

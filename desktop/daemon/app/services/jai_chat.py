@@ -784,8 +784,22 @@ class JaiChatEngine:
         if name == "file_search":
             query = str(args.get("query") or "").strip()
             kind = str(args.get("kind") or "all").strip().lower()
+            source = str(args.get("source") or "").strip()
+            dedupe = True if args.get("dedupe") is None else bool(args.get("dedupe"))
+            cluster_versions = (
+                True
+                if args.get("cluster_versions") is None
+                else bool(args.get("cluster_versions"))
+            )
             limit = max(1, min(int(args.get("limit") or 10), 30))
-            res = self.desktop.media_files.search_files(query=query, kind=kind, limit=limit)
+            res = self.desktop.media_files.search_files(
+                query=query,
+                kind=kind,
+                limit=limit,
+                source=source,
+                dedupe=dedupe,
+                cluster_versions=cluster_versions,
+            )
             items = res.get("items") or []
             enriched: List[Dict[str, Any]] = []
             for item in items:
@@ -800,7 +814,15 @@ class JaiChatEngine:
                     except Exception:
                         pass
                 enriched.append(row)
-            return {"query": query, "kind": kind, "count": len(enriched), "items": enriched}
+            return {
+                "query": query,
+                "kind": kind,
+                "count": len(enriched),
+                "elapsed_ms": res.get("elapsed_ms", 0),
+                "parsed_labels": res.get("parsed_labels", []),
+                "items": enriched,
+                "hits": enriched,
+            }
 
         if name == "cleanup_scan":
             min_age_days = int(args.get("min_age_days") if args.get("min_age_days") is not None else 30)

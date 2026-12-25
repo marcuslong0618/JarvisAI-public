@@ -342,7 +342,7 @@ export default function App() {
                       justifyContent: "space-between",
                       display: "flex",
                       alignItems: "center",
-                      gap: 6,
+                      gap: 8,
                       padding: "8px 10px",
                       borderRadius: 10,
                       border: "1px solid var(--border)",
@@ -351,14 +351,15 @@ export default function App() {
                     onClick={() => openSettingsTab("cloud")}
                     title="管理账号与积分额度"
                   >
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0, gap: 3 }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", flex: 1, minWidth: 0, gap: 4 }}>
                       <span
                         style={{
+                          width: "100%",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
+                          textAlign: "left",
                           fontSize: 12,
-                          maxWidth: 112,
                         }}
                       >
                         {cloudStatus.email}

@@ -25,6 +25,10 @@ import type {
   EmbeddedJmeImportReport,
   EmbeddedJmeList,
   EmbeddedJmeStatus,
+  FastIndexStatus,
+  FastSearchResponse,
+  FileActionResponse,
+  FileDiffResponse,
   Health,
   JmeBackupFile,
   MemoryItem,
@@ -43,6 +47,7 @@ import type {
   Provider,
   ProviderList,
   RemoteProject,
+  SearchRootItem,
   RemoteProjectList,
   RunSnapshot,
   RunStatus,
@@ -874,6 +879,80 @@ export class ApiClient {
     })();
 
     return () => controller.abort();
+  }
+
+  // ------------------------------------------------------------------ fast file search V2
+  searchFiles(params: {
+    q?: string;
+    kind?: string;
+    limit?: number;
+    source?: string;
+    dedupe?: boolean;
+    cluster_versions?: boolean;
+  }): Promise<FastSearchResponse> {
+    return this.request<FastSearchResponse>("/files/search", {
+      query: {
+        q: params.q ?? "",
+        kind: params.kind ?? "all",
+        limit: params.limit ?? 30,
+        source: params.source ?? "",
+        dedupe: params.dedupe ?? true,
+        cluster_versions: params.cluster_versions ?? true,
+      },
+    });
+  }
+
+  fileRoots(): Promise<{ roots: SearchRootItem[] }> {
+    return this.request<{ roots: SearchRootItem[] }>("/files/roots");
+  }
+
+  addFileRoot(path: string): Promise<{ ok: boolean; message: string; roots: SearchRootItem[] }> {
+    return this.request("/files/roots/add", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+  }
+
+  removeFileRoot(path: string): Promise<{ ok: boolean; message: string; roots: SearchRootItem[] }> {
+    return this.request("/files/roots/remove", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+  }
+
+  rescanFileRoots(): Promise<{ ok: boolean; discovered: number; updated: number; elapsed_ms: number }> {
+    return this.request("/files/roots/rescan", { method: "POST", body: "{}" });
+  }
+
+  fileIndexStatus(): Promise<FastIndexStatus> {
+    return this.request<FastIndexStatus>("/files/index-status");
+  }
+
+  locateFile(path: string): Promise<FileActionResponse> {
+    return this.request<FileActionResponse>("/files/locate", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+  }
+
+  openFile(path: string): Promise<FileActionResponse> {
+    return this.request<FileActionResponse>("/files/open", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+  }
+
+  copyFile(path: string): Promise<FileActionResponse> {
+    return this.request<FileActionResponse>("/files/copy", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+  }
+
+  diffFiles(a: string, b: string): Promise<FileDiffResponse> {
+    return this.request<FileDiffResponse>("/files/diff", {
+      query: { a, b },
+    });
   }
 }
 

@@ -14,8 +14,10 @@ import type { UsageStats } from './openAICompatibleAdapter';
 
 export type StreamEvent =
   | { kind: 'delta'; content: string }
+  | { kind: 'reasoning_delta'; content: string }
   | { kind: 'usage'; usage: UsageStats }
   | { kind: 'finish'; reason: string }
+  | { kind: 'error'; code: string; message: string }
   /** AGENT-TOOLS-01：流式 tool_calls 分片；index 为归并键。 */
   | {
       kind: 'tool_call_delta';
@@ -81,6 +83,21 @@ export function createSseParser(): SseParser {
       return events;
     }
 
+    const errorValue = parsed.error;
+    if (typeof errorValue === 'object' && errorValue !== null) {
+      const errObj = errorValue as Record<string, unknown>;
+      const code =
+        typeof errObj.code === 'string' && errObj.code.length > 0
+          ? errObj.code
+          : 'upstream_error';
+      const message =
+        typeof errObj.message === 'string' && errObj.message.length > 0
+          ? errObj.message
+          : '云端上游返回错误';
+      events.push({ kind: 'error', code, message });
+      return events;
+    }
+
     const usageValue = parsed.usage;
     if (usageValue !== undefined && usageValue !== null) {
       events.push({ kind: 'usage', usage: normalizeRawUsage(usageValue) });
@@ -95,6 +112,10 @@ export function createSseParser(): SseParser {
       const content = delta?.content;
       if (typeof content === 'string' && content.length > 0) {
         events.push({ kind: 'delta', content });
+      }
+      const reasoningContent = delta?.reasoning_content;
+      if (typeof reasoningContent === 'string' && reasoningContent.length > 0) {
+        events.push({ kind: 'reasoning_delta', content: reasoningContent });
       }
       const toolCalls = delta?.tool_calls;
       if (Array.isArray(toolCalls)) {

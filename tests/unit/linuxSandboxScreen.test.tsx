@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SandboxCodingBar } from '@/components/chat/SandboxCodingBar';
 import { LinuxSandboxScreen } from '@/features/sandbox/LinuxSandboxScreen';
 import * as sandboxBridge from '@/services/sandbox/sandboxBridge';
+import { useSandboxStore } from '@/stores/sandboxStore';
 
 jest.mock('expo-router', () => ({
   router: {
@@ -12,18 +13,43 @@ jest.mock('expo-router', () => ({
   },
 }));
 
+jest.mock('@/services/sandbox/sandboxBridge', () => ({
+  MINI_LINUX_PLUGIN_PACKAGE: 'cn.trumpcard.jarvis.minilinux',
+  getSandboxStatus: jest.fn(),
+  listWorkspaceFiles: jest.fn(),
+  readWorkspaceFile: jest.fn(),
+  writeWorkspaceFile: jest.fn(),
+  execInPlugin: jest.fn(),
+  startAgentForegroundService: jest.fn(),
+  stopAgentForegroundService: jest.fn(),
+  subscribeAgentStopped: jest.fn(() => () => undefined),
+}));
+
 const SAFE_AREA_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
 describe('LinuxSandboxScreen & SandboxCodingBar', () => {
+  beforeEach(() => {
+    useSandboxStore.setState({
+      status: null,
+      files: [],
+      currentRelPath: '',
+      selectedFilePath: null,
+      selectedFileContent: null,
+      loading: false,
+      error: null,
+    });
+  });
+
   afterEach(() => {
-    jest.restoreAllMocks();
+    cleanup();
+    jest.clearAllMocks();
   });
 
   it('renders ABI, plugin install guide card, env.json runtimes and workspace files', async () => {
-    jest.spyOn(sandboxBridge, 'getSandboxStatus').mockResolvedValue({
+    (sandboxBridge.getSandboxStatus as jest.Mock).mockResolvedValue({
       supported: true,
       platform: 'android',
       primaryAbi: 'arm64-v8a',
@@ -43,7 +69,7 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
       },
       foregroundServiceRunning: false,
     });
-    jest.spyOn(sandboxBridge, 'listWorkspaceFiles').mockResolvedValue([
+    (sandboxBridge.listWorkspaceFiles as jest.Mock).mockResolvedValue([
       {
         name: 'demo.py',
         path: 'demo.py',
@@ -110,4 +136,44 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
     fireEvent.press(screen.getByTestId('sandbox-approval-abort'));
     expect(onAbort).toHaveBeenCalledTimes(1);
   });
+
+  it('renders clean iOS unsupported notice without Android APK install card', async () => {
+    (sandboxBridge.getSandboxStatus as jest.Mock).mockResolvedValue({
+      supported: false,
+      platform: 'ios',
+      primaryAbi: 'ios',
+      supportedAbis: [],
+      isEmulatorAbi: false,
+      pluginPackage: 'cn.trumpcard.jarvis.minilinux',
+      pluginInstalled: false,
+      pluginVersion: null,
+      workspacePath: '/workspace (仅 Android 原生工程可用)',
+      envConfig: {
+        schemaVersion: 1,
+        runtimes: {
+          python3: { available: false, version: null },
+          node: { available: false, version: null },
+          git: { available: false, version: null },
+        },
+      },
+      foregroundServiceRunning: false,
+    });
+    (sandboxBridge.listWorkspaceFiles as jest.Mock).mockResolvedValue([]);
+
+    await render(
+      <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>
+        <LinuxSandboxScreen />
+      </SafeAreaProvider>,
+    );
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('当前平台')).toBeTruthy();
+        expect(screen.getByText('iOS（仅 Android 支持本地沙盒）')).toBeTruthy();
+        expect(screen.getByTestId('sandbox-non-android-card')).toBeTruthy();
+        expect(screen.queryByTestId('sandbox-plugin-install-card')).toBeNull();
+      },
+      { timeout: 5000 },
+    );
+  }, 15_000);
 });

@@ -64,6 +64,7 @@
 | 2026-12-09 | **云端商业化 V1（闭源商业版，服务版本 1.0.0）**：新增独立 FastAPI 云服务（邮箱验证码注册登录 + JWT 双令牌/刷新轮换/会话吊销即时失效、积分额度与流水账本、CDK 兑换码、多设备记忆同步 `pull`/`push`）与 OpenAI 兼容 LLM 网关（`/v1/models`、`/v1/chat/completions` 含 SSE 流式；多上游渠道按优先级/权重加权调度、失败转移与冷却、单 Key 美元预算池自动熔断、缓存命中 token 单独计价、虚拟子密钥按模型授权）；上线 Vite 管理台「经营概览 / 渠道与预算池 / 虚拟子 Key / 用户与风控 / 兑换码 CDK / 模型定价与审计」6 大页与超管登录、合伙人 `RBAC`（`none` / `partner` / `super_admin`）、5 级会员身份（普通会员 / 内测专属 / 爱发电付费用户 / 核心股东 / 合作商）；桌面端新增「设置 → 账号与额度」与登录注册弹窗，登录后自动接入云端模型并在 JAI 对话中按积分计费，支持流水查询、CDK 兑换与账号注销（云端测试 20 passed） |
 | 2026-12-09 | **3.1.0（Windows 端功能对齐与四端全量发布）**：Windows 桌面端完整对齐 `v3.1.0`（`Videos / Pictures / Music` 默认目录探测、盘符根标签、`$RECYCLE.BIN` / `AppData` / `NTUSER.DAT` 过滤拦截、Win32 `SHFileOperationW` 回收站清理、`winget` 参数化安装、「设置 → 文件与管家 / 系统」平台动态适配、修复 `is_safe_project_path` Windows 临时目录判定）；构建内嵌 Python 运行时的 NSIS 安装包并通过 17899 烟测，正式集齐 **macOS（`.zip`）/ Windows（`.exe`）/ Android（`.apk` 即装即用）/ iOS（`.ipa` 自签即用）** 四端至 GitHub `v3.1.0` Release（附 `SHA256SUMS.txt`） |
 | 2026-12-14 ~ 12-25 | **3.2.1（极速文件搜索 V2、桌面端体验修复、官网与 Windows 秒级热更新）**：桌面端新增 `fast_search_index.py` 纯标准库 SQLite WAL + FTS5 搜索引擎（办公文档白名单、内部/敏感目录拉黑、独立只读连接、两阶段并发索引、中文 2-gram 正文穿透、GB2312 拼音首字母、自然时间/来源/格式词解析、同大小 SHA-256 跨软件去重与版本簇对比、`open/locate/copy/diff` 动作闭环），并在工作台新增「极速搜文件」黑白极简面板、`jai_chat` `file_search` 透传；修复桌面端对话区 Markdown 管道表格渲染、历史会话标题省略号与侧栏账户卡片防重叠；新增 Windows 秒级热更新脚本 `desktop/win/sync-win-hot.ps1`（改完前后端直同步已安装目录并重启，免重编 Rust/NSIS）；新增纯静态单色极简官网 `website/`（四端 `v3.1.0` 直链 + 自动系统识别 + `SHA256SUMS.txt`，可直发 Cloudflare Pages 绑定 `trumpcard.cn`） |
+| 2026-12-26 | **移动端 Android 主力化 Phase 1 与云同步/持久化稳定性修复**：完成 Expo Prebuild 原生工程骨架与纯 Apache-2.0 Kotlin 沙盒桥接/前台服务设计；手机端上线纯黑白 **「Linux 沙盒」** 管理页（`app/sandbox.tsx`，支持 Android ABI/插件状态检测与非 Android 平台友好降级提示）及对话页 **「随身编程沙盒」** 开关（接入 `linux_file_ops` / `linux_exec` 契约与 `L2/L3` 审批确认条、一键中止）；对齐移动端 `/v1/sync/push` 与 `/v1/sync/pull` 命名空间契约；修复 SQLite 对话持久化外键约束（`conversations.model_id` 与 `messages.conversation_id`）及 SSE 错误帧/`reasoning_content` 吞没问题 |
 
 ---
 
@@ -193,7 +194,7 @@ deliverables/         阶段交付与独立审计报告
 | **智能能力与执行层** | JAI（智能中枢）、JAR（统一安全执行与审批运行时，衔接桌面 Agent 桥接）、JCP、JPA、JMM、JVA |
 | **记忆基础设施层** | JME（双模统一接口 + 双向增量同步）、JMR（隐私/权限/治理）、JKG（派生知识图谱）、MCE（跨会话长期上下文） |
 
-### 默认开发顺序与当前进度（2026-12-09）
+### 默认开发顺序与当前进度（2026-12-26）
 
 | # | 项目 | 定位 | 优先级 | 当前状态 |
 |---|---|---|---|---|
@@ -203,7 +204,7 @@ deliverables/         阶段交付与独立审计报告
 | 4 | `SEC-CLOSURE-01` | 遗留安全债（`PB-1`/`WT-1`/`WT-2`/`JB-1`/`PB-7`）与公开仓隐私清理 | P0 | ✅ 已于 `v2.1.1` 清零 |
 | 5 | `JME-UNIFIED-01` | JME 双模统一记忆系统（桌面内置 + App 离线兜底 + 双向同步 + 旧库只读导入） | P0 | ✅ 已于 `v2.1.0` 落地 |
 | 6 | `DESKTOP-NATIVE-01` | 轻量化 Win/Mac 原生客户端（Tauri 2 + 内置 JME + CC Switch + 原生 Agent 会话） | P0 | ✅ 已升级至 **v3.1.0**（纯黑极简指挥中心、JAI 对话引擎、文件检索与 HTTP 206 流媒体、受控管家、macOS 权限引导页） |
-| 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 + 独立文件管理 | P0 | ✅ 已于 `v2.1.0` 落地，并在 `v3.1.0` 接入文件管理页、流媒体播放与第三方播放器拉起 |
+| 7 | `MOBILE-CONNECT-01` | Expo Go 单开关发现配对 + 首页「远程项目」原生 Agent 续聊 + 模型双向同步 + 独立文件管理 + Android 沙盒 Phase 1 | P0 | ✅ 已于 `v2.1.0` 落地，并在 `v3.1.0` 接入文件管理页与流媒体播放；2026-12-26 完成 Android 沙盒 Phase 1 UI/桥接骨架与云同步/持久化稳定性修复 |
 | 8 | `LINUX-HUB-01` | Linux 远程记忆服务端与多设备中继（支持外出 5G / Tailscale 跨网漫游） | P1 | ⏳ 下一阶段规划（闭源商业版已提供多设备记忆同步与网关 V1 作为前置） |
 | 9 | `JAI-01` | 智能中枢：快慢模型路由、自主三态联网、`web_search -> web_fetch` 两步深读、8 种声明式可视化、免 Key 工具套件（行情/天气/计算）与 `L0–L3` 审批验证 | P1 | ✅ 已于主线落地 |
 | 10 | `JAR-01` | 安全执行运行时：L0–L3 权限分级、幂等、审计、高风险人工确认 | P1 | ⏳ 规划中（`L0–L3` 分级与人工确认已在 `JAI-01` 率先落地，后续承接桌面桥接引擎） |

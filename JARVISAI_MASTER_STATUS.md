@@ -10,6 +10,20 @@
 
 ---
 
+## 2026-12-26 开发进度同步（移动端 Android 主力化 Phase 1 与稳定性修复）
+
+- **核心交付项**：
+  1. **Android 主力化 Phase 1 骨架**：完成 `app.json` 前台服务与通知权限对齐、`npx expo prebuild --platform android` 原生工程切出，以及纯 Apache-2.0 Kotlin 原生桥接 `JarvisSandboxModule` / `JarvisAgentForegroundService` 设计；移动端上线纯黑白「Linux 沙盒」管理页（`app/sandbox.tsx`、`LinuxSandboxScreen.tsx`，含单顶栏修复与 iOS 非 Android 平台友好降级卡片）及对话页「随身编程沙盒」开关与 `L2/L3` 审批确认条（`SandboxCodingBar.tsx`、`linux_file_ops` / `linux_exec`）。
+  2. **云同步契约对齐**：对齐 `src/services/auth/authClient.ts` 与 `app/account.tsx` 对 `/v1/sync/push`、`GET /v1/sync/pull` 的 `namespace`（`preferences`）与 `records` 结构。
+  3. **SQLite 持久化外键修复**：修复 `SqliteChatRepository`（`resolvePersistedModelId` 校验与 `ensureConversationExists` 事务前置保护）与 `chatStore.ts` `persistenceQueue`（跳过已删除会话的残留写入），消除 `Error code 19: FOREIGN KEY constraint failed`。
+  4. **SSE 流式错误与推理内容兜底**：升级 `sseParser.ts` 与 `authClient.ts` 的 `streamCloudChatCompletion`，识别 SSE `error` 事件、兼容 JSON 响应体并兜底 `reasoning_content`，避免错误响应被渲染为「这条消息没有内容」。
+- **验证情况**：
+  - `tests/unit/sandboxBridge.test.ts`、`tests/unit/linuxSandboxScreen.test.tsx`、`tests/unit/jarvisHubAuth.test.ts`、`tests/unit/chatForeignKeyGuard.test.ts`、`tests/db/chatPersistence.test.js`、`tests/unit/chatStore.test.ts` 全部通过；
+  - 改动文件 `npx tsc --noEmit` 0 个报错；
+  - 待后续项：本机 Android Studio SDK Manager 重装完整 NDK `27.1.12297006` 并启动模拟器完成 `./gradlew assembleDebug` 与 `adb install -r` 实机安装验收。
+
+---
+
 ## v3.2.1 里程碑同步（2026-12-25）
 
 - **核心交付项**：

@@ -285,17 +285,28 @@ describe('JarvisHubClient', () => {
         });
       }
       if (url.endsWith('/v1/sync/push')) {
+        const pushBody = JSON.parse(String(init?.body ?? '{}')) as {
+          namespace?: string;
+          records?: Array<{ record_key?: string; payload?: Record<string, unknown>; deleted?: boolean }>;
+        };
+        expect(pushBody.namespace).toBe('preferences');
+        expect(pushBody.records).toEqual([
+          {
+            record_key: 'mobile_preferences',
+            payload: { themePreference: 'dark' },
+            deleted: false,
+          },
+        ]);
         return jsonResponse({
-          synced: true,
-          last_sync_at: '2026-12-10T01:00:00Z',
+          namespace: 'preferences',
+          applied: 1,
           latest_seq: 2,
-          records: [],
         });
       }
       if (url.includes('/v1/sync/pull')) {
+        expect(url).toContain('namespace=preferences');
         return jsonResponse({
-          synced: true,
-          last_sync_at: '2026-12-10T01:00:00Z',
+          namespace: 'preferences',
           latest_seq: 2,
           records: [
             {
@@ -332,5 +343,49 @@ describe('JarvisHubClient', () => {
     expect(deleted.deleted).toBe(true);
     expect(await client.getAccessToken()).toBeNull();
     expect(client.getSnapshot().loggedIn).toBe(false);
+  });
+
+  it('throws AuthError on SSE error event and falls back to reasoning_content when content is empty', async () => {
+    const store = createMemoryStore();
+    await store.setItemAsync('jarvis.auth.accessToken', 'valid-token');
+
+    const errFetch = jest.fn(async () => {
+      return new Response(
+        'data: {"error":{"code":"upstream_error","message":"Model Not Exist"}}\n\ndata: [DONE]\n\n',
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      );
+    });
+    const errClient = new JarvisHubClient({
+      store,
+      fetchImpl: errFetch as unknown as typeof fetch,
+      initialBaseUrl: 'https://hub.example.com',
+    });
+    await expect(
+      errClient.streamCloudChatCompletion(
+        { model: 'cloud:deepseek-flash', messages: [{ role: 'user', content: 'hi' }] },
+        {},
+        { onDelta: () => {} },
+      ),
+    ).rejects.toThrow('Model Not Exist');
+
+    const reasoningFetch = jest.fn(async () => {
+      return new Response(
+        'data: {"choices":[{"delta":{"reasoning_content":"思考过程..."}}]}\n\ndata: [DONE]\n\n',
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      );
+    });
+    const reasoningClient = new JarvisHubClient({
+      store,
+      fetchImpl: reasoningFetch as unknown as typeof fetch,
+      initialBaseUrl: 'https://hub.example.com',
+    });
+    const deltas: string[] = [];
+    const res = await reasoningClient.streamCloudChatCompletion(
+      { model: 'cloud:deepseek-flash', messages: [{ role: 'user', content: 'hi' }] },
+      {},
+      { onDelta: (c) => deltas.push(c) },
+    );
+    expect(res.content).toBe('思考过程...');
+    expect(deltas.join('')).toBe('思考过程...');
   });
 });

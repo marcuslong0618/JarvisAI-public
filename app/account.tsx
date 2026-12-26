@@ -295,20 +295,25 @@ export default function AccountScreen() {
     setBusy(true);
     setFeedback(null);
     try {
-      await jarvisHubClient.syncPush([
-        {
-          record_key: 'mobile_preferences',
-          payload: {
-            themePreference,
-            selectedModelId: cloud.selectedModelId,
-            updatedAt: new Date().toISOString(),
+      await jarvisHubClient.syncPush(
+        [
+          {
+            record_key: 'mobile_preferences',
+            payload: {
+              themePreference,
+              selectedModelId: cloud.selectedModelId,
+              updatedAt: new Date().toISOString(),
+            },
+            deleted: false,
           },
-        },
-      ]);
-      const pulled = await jarvisHubClient.syncPull(0);
+        ],
+        'preferences',
+      );
+      const pulled = await jarvisHubClient.syncPull(0, 'preferences');
+      const pulledCount = pulled.records?.length ?? 0;
       setFeedback({
         kind: 'info',
-        message: `偏好云同步完成（同步记录 ${pulled.records.length} 条）。`,
+        message: `偏好云同步完成（同步记录 ${pulledCount} 条）。`,
       });
     } catch (error) {
       setFeedback({
@@ -428,7 +433,7 @@ export default function AccountScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               onChangeText={setBaseUrlInput}
-              placeholder="https://api.jarvisai.cn"
+              placeholder="https://api.trumpcard.cn"
               placeholderTextColor={theme.colors.textTertiary}
               style={[
                 styles.input,

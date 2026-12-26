@@ -493,11 +493,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       });
   };
 
+  const isConversationActive = (conversationId: Id): boolean =>
+    get().conversations.some((item) => item.id === conversationId);
+
   const persistMessageAppend = (
     message: ChatMessage,
     conversation: Conversation,
   ): void => {
     enqueuePersistence(async (repository) => {
+      if (!isConversationActive(conversation.id)) {
+        return;
+      }
       if (isChatPersistenceRepository(repository)) {
         await repository.appendMessageAndUpdateConversation(
           message,
@@ -516,6 +522,9 @@ export const useChatStore = create<ChatState>((set, get) => {
     conversation: Conversation,
   ): void => {
     enqueuePersistence(async (repository) => {
+      if (!isConversationActive(conversation.id)) {
+        return;
+      }
       if (isChatPersistenceRepository(repository)) {
         await repository.updateMessageAndConversation(message, conversation);
         return;
@@ -531,6 +540,9 @@ export const useChatStore = create<ChatState>((set, get) => {
     conversation: Conversation,
   ): void => {
     enqueuePersistence(async (repository) => {
+      if (!isConversationActive(conversation.id)) {
+        return;
+      }
       if (isChatPersistenceRepository(repository)) {
         await repository.deleteMessageAndUpdateConversation(
           messageId,
@@ -550,6 +562,9 @@ export const useChatStore = create<ChatState>((set, get) => {
     conversation: Conversation,
   ): void => {
     enqueuePersistence(async (repository) => {
+      if (!isConversationActive(conversationId)) {
+        return;
+      }
       if (isChatPersistenceRepository(repository)) {
         await repository.truncateMessagesFromAndUpdateConversation(
           conversationId,

@@ -88,16 +88,23 @@ export function LinuxSandboxScreen() {
   };
 
   const runtimes = status?.envConfig?.runtimes;
+  const isAndroidSupported = status ? status.supported && status.platform === 'android' : false;
+  const nonAndroidPlatformLabel =
+    status?.platform === 'ios'
+      ? 'iOS（仅 Android 支持本地沙盒）'
+      : `${status?.platform ?? '未知'}（仅 Android 支持本地沙盒）`;
 
   return (
     <Screen onBack={() => router.back()} scroll title="Linux 沙盒">
       <GroupedSection title="设备与架构">
         <Row
           icon={{ name: 'cpu', tone: 'blue' }}
-          title="设备主 ABI"
+          title={status && !isAndroidSupported ? '当前平台' : '设备主 ABI'}
           value={
             status
-              ? formatArchLabel(status.primaryAbi, status.isEmulatorAbi)
+              ? isAndroidSupported
+                ? formatArchLabel(status.primaryAbi, status.isEmulatorAbi)
+                : nonAndroidPlatformLabel
               : '检测中…'
           }
         />
@@ -105,28 +112,62 @@ export function LinuxSandboxScreen() {
           icon={{ name: 'terminal', tone: 'purple' }}
           title="沙盒引擎状态"
           value={
-            status?.supported
-              ? status.pluginInstalled
-                ? `已就绪${status.pluginVersion ? ` · v${status.pluginVersion}` : ''}`
-                : '仅工作区就绪（插件未安装）'
-              : '当前平台不可用'
+            status
+              ? isAndroidSupported
+                ? status.pluginInstalled
+                  ? `已就绪${status.pluginVersion ? ` · v${status.pluginVersion}` : ''}`
+                  : '仅工作区就绪（插件未安装）'
+                : '仅 Android 支持'
+              : '检测中…'
           }
         />
         <Row
           icon={{ name: 'bolt.fill', tone: 'green' }}
-          onPress={() => {
-            if (status?.foregroundServiceRunning) {
-              void stopForegroundTask();
-            } else {
-              void startForegroundTask('JarvisAI 随身编程沙盒运行中');
-            }
-          }}
+          onPress={
+            isAndroidSupported
+              ? () => {
+                  if (status?.foregroundServiceRunning) {
+                    void stopForegroundTask();
+                  } else {
+                    void startForegroundTask('JarvisAI 随身编程沙盒运行中');
+                  }
+                }
+              : undefined
+          }
           title="后台常驻执行服务"
-          value={status?.foregroundServiceRunning ? '运行中（点击停止）' : '未启动（点击测试）'}
+          value={
+            status
+              ? isAndroidSupported
+                ? status.foregroundServiceRunning
+                  ? '运行中（点击停止）'
+                  : '未启动（点击测试）'
+                : '仅 Android 支持'
+              : '检测中…'
+          }
         />
       </GroupedSection>
 
-      {status && !status.pluginInstalled ? (
+      {status && !isAndroidSupported ? (
+        <View
+          style={[
+            styles.guideCard,
+            {
+              backgroundColor: theme.colors.card,
+              borderColor: theme.colors.cardBorder,
+            },
+          ]}
+          testID="sandbox-non-android-card"
+        >
+          <Text style={[styles.guideTitle, { color: theme.colors.text }]}>
+            当前平台不支持本地沙盒
+          </Text>
+          <Text style={[styles.guideDesc, { color: theme.colors.textSecondary }]}>
+            本地 Mini-Linux 沙盒目前仅支持 Android（arm64-v8a / x86_64）；iOS 端可正常使用云端对话或连接桌面端执行任务。
+          </Text>
+        </View>
+      ) : null}
+
+      {status && isAndroidSupported && !status.pluginInstalled ? (
         <View
           style={[
             styles.guideCard,

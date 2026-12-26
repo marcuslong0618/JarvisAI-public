@@ -111,16 +111,35 @@ export class SqliteChatRepository implements ChatPersistenceRepository {
     return row === null ? null : mapConversation(row);
   }
 
-  async insertConversation(conversation: Conversation): Promise<void> {
+  private async resolvePersistedModelId(
+    modelId: string | null,
+  ): Promise<string | null> {
+    const normalized = asNullableText(modelId);
+    if (normalized === null) {
+      return null;
+    }
+    const row = await this.db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM models WHERE id = ? LIMIT 1',
+      [normalized],
+    );
+    return row === null ? null : row.id;
+  }
+
+  private async ensureConversationExists(
+    conversation: Conversation,
+  ): Promise<void> {
+    const persistedModelId = await this.resolvePersistedModelId(
+      conversation.modelId,
+    );
     await this.db.runAsync(
-      `INSERT INTO conversations
+      `INSERT OR IGNORE INTO conversations
         (id, title, model_id, ledger, memory_mode, is_archived,
          project_id, project_name, last_message_at, created_at, updated_at)
         VALUES (?, ?, ?, 'runtime', ?, 0, ?, ?, ?, ?, ?)`,
       [
         conversation.id,
         conversation.title,
-        conversation.modelId,
+        persistedModelId,
         conversation.memoryMode === 'off' ? 'off' : 'normal',
         asNullableText(conversation.projectId),
         asNullableText(conversation.projectName),
@@ -131,7 +150,14 @@ export class SqliteChatRepository implements ChatPersistenceRepository {
     );
   }
 
+  async insertConversation(conversation: Conversation): Promise<void> {
+    await this.ensureConversationExists(conversation);
+  }
+
   async updateConversation(conversation: Conversation): Promise<void> {
+    const persistedModelId = await this.resolvePersistedModelId(
+      conversation.modelId,
+    );
     await this.db.runAsync(
       `UPDATE conversations
         SET title = ?, model_id = ?, memory_mode = ?,
@@ -140,7 +166,7 @@ export class SqliteChatRepository implements ChatPersistenceRepository {
         WHERE id = ?`,
       [
         conversation.title,
-        conversation.modelId,
+        persistedModelId,
         conversation.memoryMode === 'off' ? 'off' : 'normal',
         asNullableText(conversation.projectId),
         asNullableText(conversation.projectName),
@@ -244,6 +270,7 @@ export class SqliteChatRepository implements ChatPersistenceRepository {
     conversation: Conversation,
   ): Promise<void> {
     await this.db.withTransactionAsync(async () => {
+      await this.ensureConversationExists(conversation);
       await this.insertMessage(message);
       await this.updateConversation(conversation);
     });

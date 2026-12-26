@@ -24,7 +24,7 @@ export const CLOUD_MODEL_PREFIX = 'cloud:';
 
 export const DEFAULT_JARVISHUB_URL =
   ((typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_JARVISHUB_URL) || '').trim() ||
-  'https://api.jarvisai.cn';
+  'https://api.trumpcard.cn';
 
 const ACCESS_TOKEN_KEY = 'jarvis.auth.accessToken';
 const REFRESH_TOKEN_KEY = 'jarvis.auth.refreshToken';
@@ -225,6 +225,8 @@ export interface CloudModel {
   description: string;
 }
 
+export type CloudSyncNamespace = 'preferences' | 'models_meta' | 'jme_delta' | 'nodes';
+
 export interface CloudSyncRecordInput {
   record_key: string;
   payload: Record<string, unknown>;
@@ -240,10 +242,12 @@ export interface CloudSyncRecord {
 }
 
 export interface CloudSyncResponse {
-  synced: boolean;
-  last_sync_at: string;
+  namespace?: CloudSyncNamespace | string;
+  synced?: boolean;
+  applied?: number;
+  last_sync_at?: string;
   latest_seq: number;
-  records: CloudSyncRecord[];
+  records?: CloudSyncRecord[];
 }
 
 export interface CloudSessionSnapshot {
@@ -503,7 +507,13 @@ export class JarvisHubClient {
       store.getItemAsync(ACCESS_TOKEN_KEY).catch(() => null),
     ]);
 
-    const baseUrl = savedUrl ? normalizeBaseUrl(savedUrl) : this.snapshot.baseUrl;
+    const normalizedSavedUrl = savedUrl ? normalizeBaseUrl(savedUrl) : null;
+    const baseUrl =
+      normalizedSavedUrl &&
+      normalizedSavedUrl !== 'https://hub.trumpcard.cn' &&
+      normalizedSavedUrl !== 'http://hub.trumpcard.cn'
+        ? normalizedSavedUrl
+        : this.snapshot.baseUrl;
     const selectedModelId = savedModel?.trim() || null;
 
     if (!accessToken) {
@@ -843,24 +853,40 @@ export class JarvisHubClient {
     return list;
   }
 
-  async syncPull(sinceSeq = 0): Promise<CloudSyncResponse> {
+  async syncPull(
+    sinceSeq = 0,
+    namespace: CloudSyncNamespace = 'preferences',
+  ): Promise<CloudSyncResponse> {
     const res = await this.authedJson<CloudSyncResponse>(
-      `/v1/sync/pull?since_seq=${encodeURIComponent(String(sinceSeq))}`,
+      `/v1/sync/pull?namespace=${encodeURIComponent(namespace)}&since_seq=${encodeURIComponent(String(sinceSeq))}`,
     );
-    if (res.last_sync_at) {
-      this.setSnapshot({ lastSyncAt: res.last_sync_at });
-    }
-    return res;
+    const records = Array.isArray(res.records) ? res.records : [];
+    const syncAt = res.last_sync_at || new Date().toISOString();
+    this.setSnapshot({ lastSyncAt: syncAt });
+    return {
+      ...res,
+      records,
+    };
   }
 
-  async syncPush(records: readonly CloudSyncRecordInput[]): Promise<CloudSyncResponse> {
+  async syncPush(
+    records: readonly CloudSyncRecordInput[],
+    namespace: CloudSyncNamespace = 'preferences',
+  ): Promise<CloudSyncResponse> {
+    const normalizedRecords = records.map((item) => ({
+      record_key: item.record_key,
+      payload: item.payload ?? {},
+      deleted: Boolean(item.deleted),
+    }));
     const res = await this.authedJson<CloudSyncResponse>('/v1/sync/push', {
       method: 'POST',
-      body: JSON.stringify({ records }),
+      body: JSON.stringify({
+        namespace,
+        records: normalizedRecords,
+      }),
     });
-    if (res.last_sync_at) {
-      this.setSnapshot({ lastSyncAt: res.last_sync_at });
-    }
+    const syncAt = res.last_sync_at || new Date().toISOString();
+    this.setSnapshot({ lastSyncAt: syncAt });
     return res;
   }
 
@@ -912,8 +938,55 @@ export class JarvisHubClient {
         throw mapHttpToAuthError(response.status, parsed.code, parsed.message);
       }
 
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (contentType.includes('application/json')) {
+        const jsonText = await response.text().catch(() => '');
+        let jsonData: Record<string, unknown> | null = null;
+        try {
+          jsonData = JSON.parse(jsonText) as Record<string, unknown>;
+        } catch {
+          jsonData = null;
+        }
+        if (jsonData?.error && typeof jsonData.error === 'object') {
+          const parsed = parseApiErrorPayload(502, jsonText);
+          throw mapHttpToAuthError(502, parsed.code, parsed.message);
+        }
+        const choices = Array.isArray(jsonData?.choices)
+          ? (jsonData.choices as Array<Record<string, unknown>>)
+          : [];
+        const msg = choices[0]?.message as Record<string, unknown> | undefined;
+        const textContent =
+          typeof msg?.content === 'string' && msg.content.length > 0
+            ? msg.content
+            : typeof msg?.reasoning_content === 'string'
+              ? msg.reasoning_content
+              : '';
+        if (textContent.length === 0) {
+          throw mapHttpToAuthError(
+            502,
+            'empty_response',
+            '云端模型未返回有效内容，请检查模型配置或稍后重试。',
+          );
+        }
+        handlers.onDelta(textContent);
+        void this.refreshQuotaSilent();
+        const rawUsage = jsonData?.usage as UsageStats | undefined;
+        return {
+          content: textContent,
+          finishReason:
+            typeof choices[0]?.finish_reason === 'string'
+              ? choices[0].finish_reason
+              : 'stop',
+          usage: rawUsage ? normalizeUsage(rawUsage) ?? rawUsage : null,
+          providerRequestId: response.headers.get('x-request-id'),
+          latencyMs: Date.now() - startedAt,
+          toolCalls: [],
+        };
+      }
+
       const parser = createSseParser();
       let accumulated = '';
+      let reasoningAccumulated = '';
       let finishReason: string | null = null;
       let usage: UsageStats | null = null;
       let sawDone = false;
@@ -923,6 +996,13 @@ export class JarvisHubClient {
           if (event.kind === 'delta') {
             accumulated += event.content;
             handlers.onDelta(event.content);
+          } else if (event.kind === 'reasoning_delta') {
+            reasoningAccumulated += event.content;
+          } else if (event.kind === 'error') {
+            if (event.code === 'insufficient_credits') {
+              throw new CloudInsufficientCreditsError(event.message);
+            }
+            throw mapHttpToAuthError(502, event.code, event.message);
           } else if (event.kind === 'finish') {
             finishReason = event.reason;
           } else if (event.kind === 'usage') {
@@ -950,6 +1030,19 @@ export class JarvisHubClient {
         const text = await response.text();
         consume(parser.push(text));
         consume(parser.end());
+      }
+
+      if (accumulated.length === 0 && reasoningAccumulated.length > 0) {
+        accumulated = reasoningAccumulated;
+        handlers.onDelta(reasoningAccumulated);
+      }
+
+      if (accumulated.length === 0) {
+        throw mapHttpToAuthError(
+          502,
+          'empty_response',
+          '云端模型未返回有效内容，请检查模型配置或稍后重试。',
+        );
       }
 
       // 每次云端对话结束后静默刷新剩余积分

@@ -10,10 +10,11 @@ import { formatCny } from "./hooks";
 import ChatPage from "./pages/ChatPage";
 import CostPage from "./pages/CostPage";
 import MemoryPage from "./pages/MemoryPage";
+import PluginsPage from "./pages/PluginsPage";
 import SettingsPage, { type SettingsTab, type ThemePreference } from "./pages/SettingsPage";
 import WorkbenchPage from "./pages/WorkbenchPage";
 
-type PageKey = "chat" | "workbench" | "memory" | "cost" | "settings";
+type PageKey = "chat" | "workbench" | "plugins" | "memory" | "cost" | "settings";
 
 const THEME_KEY = "jarvis.desktop.theme";
 
@@ -37,6 +38,13 @@ const PAGES: { key: PageKey; label: string; icon: string; title: string; subtitl
     icon: "⌘",
     title: "工作台",
     subtitle: "统一项目指挥中心 · 多 Agent 实时派发与 Git 变更摘要",
+  },
+  {
+    key: "plugins",
+    label: "插件",
+    icon: "⊞",
+    title: "插件市场",
+    subtitle: "开放 Agent 生态 · Skills / MCP / Hooks / Subagents",
   },
   {
     key: "memory",
@@ -301,7 +309,7 @@ export default function App() {
               <div className="brand-mark">J</div>
               <div className="brand-text">
                 <strong>Jarvis Desktop</strong>
-                <span>v{health?.version ?? "3.0.0"} · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
+                <span>v3.2.2 · {PLATFORM_LABEL[health?.platform ?? ""] ?? "桌面端"}</span>
               </div>
               <button
                 type="button"
@@ -407,16 +415,16 @@ export default function App() {
                 <span>{pairedCount > 0 ? `手机已连接 (${pairedCount})` : "等待连接"}</span>
               </div>
               <div className="status-cost">今日花费 {formatCny(todayCny)}</div>
-              <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
+              <div className="sidebar-footer-actions">
                 <button
                   className="btn btn-ghost btn-sm"
-                  style={{ padding: 0 }}
+                  style={{ padding: "2px 0" }}
                   onClick={() => handleChangeTheme(resolvedTheme === "dark" ? "light" : "dark")}
                 >
                   {resolvedTheme === "dark" ? "切换纯白" : "切换纯黑"}
                 </button>
-                <button className="btn btn-ghost btn-sm" style={{ padding: 0 }} onClick={signOut}>
-                  退出
+                <button className="btn btn-ghost btn-sm" style={{ padding: "2px 0" }} onClick={signOut}>
+                  退出登录
                 </button>
               </div>
             </div>
@@ -478,6 +486,7 @@ export default function App() {
             />
           )}
           {page === "workbench" && <WorkbenchPage />}
+          {page === "plugins" && <PluginsPage />}
           {page === "memory" && <MemoryPage />}
           {page === "cost" && <CostPage />}
           {page === "settings" && (

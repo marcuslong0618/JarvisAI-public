@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7890
 DEFAULT_JME_BASE_URL = "http://127.0.0.1:8000"
-DEFAULT_CLOUD_BASE_URL = "http://127.0.0.1:8787"
+DEFAULT_CLOUD_BASE_URL = "https://api.trumpcard.cn"
 DEFAULT_USD_TO_CNY = 7.20
 DEFAULT_BUDGET_DAILY_USD = 5.0
 DEFAULT_BUDGET_MONTHLY_USD = 100.0
@@ -275,6 +275,8 @@ class DesktopConfig:
         self.jai_default_model_id = str(self.jai_default_model_id or "").strip()[:128]
         self.jai_fast_model_id = str(self.jai_fast_model_id or "").strip()[:128]
         cloud_url = str(self.cloud_base_url or "").strip().rstrip("/")
+        if cloud_url in ("https://hub.trumpcard.cn", "http://hub.trumpcard.cn"):
+            cloud_url = DEFAULT_CLOUD_BASE_URL
         self.cloud_base_url = cloud_url if cloud_url.startswith(("http://", "https://")) else DEFAULT_CLOUD_BASE_URL
         if self.jai_web_search_mode not in ("auto", "force", "off"):
             self.jai_web_search_mode = "auto"

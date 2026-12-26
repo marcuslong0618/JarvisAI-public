@@ -600,11 +600,128 @@ export interface NativeSessionSummary {
   message_count?: number;
 }
 
+export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access";
+
 export interface ChatStep {
   id: string;
   title: string;
   status: "done" | "awaiting_approval" | "rejected" | "running";
   approval_id?: string;
+  tool?: string;
+  duration_ms?: number;
+  args_preview?: string;
+  result_preview?: string;
+}
+
+export interface CodexStatus {
+  available: boolean;
+  path: string | null;
+  source: string | null;
+  sandboxed: boolean;
+  version?: string | null;
+  install_hint?: string | null;
+  message?: string;
+  codex_home: string;
+  config_exists: boolean;
+}
+
+export interface CodexSyncResult {
+  codex_home: string;
+  config_path: string;
+  provider: {
+    provider_id: string;
+    name: string;
+    base_url: string;
+    model: string;
+    wire_api: string;
+  };
+  sandbox_mode: SandboxMode;
+  approval_policy: string;
+  mcp_servers: string[];
+}
+
+export interface WorkspaceDiffFile {
+  path: string;
+  status: "M" | "A" | "D" | "R" | "?";
+  added: number;
+  removed: number;
+}
+
+export interface WorkspaceDiffResponse {
+  workspace: string;
+  is_git_repo: boolean;
+  branch: string;
+  files: WorkspaceDiffFile[];
+  selected_file: string | null;
+  diff: string;
+}
+
+export interface PluginItem {
+  id: string;
+  name: string;
+  version: string;
+  kind: "skill" | "mcp_stdio" | "mcp_http";
+  description: string;
+  permission: string;
+  permissions: string[];
+  source: string;
+  author: string;
+  enabled?: boolean;
+  installed?: boolean;
+  config: Record<string, unknown>;
+  warnings?: string[];
+  original_name?: string;
+  last_test?: {
+    ok: boolean;
+    latency_ms: number;
+    tool_count: number;
+    error?: string | null;
+    tested_at: string;
+  };
+}
+
+export interface PluginTestResult {
+  ok: boolean;
+  kind: string;
+  latency_ms: number;
+  tools: { name: string; description: string }[];
+  message?: string;
+  error?: string | null;
+}
+
+export interface CodexImportResult {
+  found: boolean;
+  path: string;
+  candidates: PluginItem[];
+  dry_run: boolean;
+  imported: PluginItem[];
+  errors?: { id: string; error: string }[];
+  message?: string;
+  error?: string;
+}
+
+export interface SkillsCatalogResponse {
+  prompt: string;
+  total_skills: number;
+  included_skills: number;
+  used_bytes: number;
+  budget_bytes: number;
+  truncated: boolean;
+  skills: {
+    name: string;
+    slug: string;
+    description: string;
+    permission: string;
+    source: string;
+  }[];
+}
+
+export interface AgentsMdResponse {
+  sources: { path: string; name: string; chars: number }[];
+  combined: string;
+  truncated: boolean;
+  total_chars: number;
+  max_chars: number;
 }
 
 export interface ChatAttachmentInput {

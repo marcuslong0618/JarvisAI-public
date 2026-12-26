@@ -6,6 +6,9 @@ from typing import Any, Optional
 from .adapters.registry import AdapterRegistry
 from .audit import AuditLog
 from .config import ConfigStore
+from .codex import CodexAppServerBridge
+from .plugins import PluginRegistry, SkillsLoader
+from .plugins.executor import AgentExecutor
 from .services.bridge_engine import BridgeEngine
 from .services.cloud_account import CloudAccountService
 from .services.devices import DEVICES_FILENAME, DeviceRegistry
@@ -64,6 +67,10 @@ class DesktopApp:
         self.mac_ops = MacOpsService(self.store, audit=self.audit)
         self.mac_permissions = MacPermissionsService(self.store)
         self.cloud_account = CloudAccountService(self.store, transport=cloud_transport)
+        self.plugins = PluginRegistry(self.store.home)
+        self.skills = SkillsLoader(self.plugins.plugins_root, registry=self.plugins)
+        self.agent_executor = AgentExecutor(self)
+        self.codex_bridge = CodexAppServerBridge(self)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -191,6 +198,10 @@ class DesktopApp:
             pass
         try:
             self.mac_ops.shutdown()
+        except Exception:
+            pass
+        try:
+            self.codex_bridge.shutdown()
         except Exception:
             pass
         try:

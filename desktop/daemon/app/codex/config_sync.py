@@ -1,0 +1,191 @@
+"""Isolated ``CODEX_HOME`` configuration generator for Jarvis Desktop.
+
+Security invariants:
+- Writes exclusively to ``<store_home>/codex-home/config.toml`` (mode 0600 on POSIX).
+- Never modifies or writes to the user's ``~/.codex/config.toml``.
+- Never writes plaintext API keys or JWTs to ``config.toml`` — uses
+  ``env_key = "JARVIS_HUB_API_KEY"`` and injects the key strictly via subprocess memory env.
+- Automatically registers the built-in Jarvis MCP server (``[mcp_servers.jarvis_builtin]``).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..config import atomic_write_private
+from ..plugins.env_guard import is_forbidden_env_key
+
+DEFAULT_JARVIS_HUB_BASE_URL = "https://api.trumpcard.cn/v1"
+VALID_SANDBOX_MODES = ("read-only", "workspace-write", "danger-full-access")
+VALID_APPROVAL_POLICIES = ("untrusted", "on-request", "never")
+
+
+def codex_home_dir(store_home: Path) -> Path:
+    return Path(store_home) / "codex-home"
+
+
+def _toml_str(value: str) -> str:
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def _toml_list(values: List[str]) -> str:
+    return "[" + ", ".join(_toml_str(v) for v in values) + "]"
+
+
+def _resolve_provider_settings(desktop: Any, model_id: Optional[str] = None) -> Dict[str, str]:
+    """Derive non-secret provider metadata pointing at the local Responses proxy."""
+    clean_id = str(model_id or desktop.store.config.jai_default_model_id or "").strip()
+    port = int(getattr(desktop.store.config, "listen_port", 7890) or 7890)
+    local_proxy_base = f"http://127.0.0.1:{port}/api/v1/codex/responses-proxy"
+
+    model_name = "gpt-5"
+    if clean_id.startswith("cloud:"):
+        model_name = clean_id[len("cloud:") :].strip() or "gpt-5"
+    elif clean_id:
+        try:
+            rt = desktop.models.resolve_runtime_model(clean_id)
+            if isinstance(rt, dict) and rt.get("model_id"):
+                model_name = str(rt["model_id"])
+            else:
+                model_name = clean_id
+        except Exception:
+            model_name = clean_id
+
+    return {
+        "provider_id": "jarvishub",
+        "name": "JarvisHub",
+        "base_url": local_proxy_base,
+        "model": model_name,
+        "wire_api": "responses",
+    }
+
+
+def resolve_runtime_hub_key(desktop: Any, model_id: Optional[str] = None) -> str:
+    """Resolve the active JarvisHub JWT or BYOK API key strictly in memory (never written to disk)."""
+    clean_id = str(model_id or desktop.store.config.jai_default_model_id or "").strip()
+    if clean_id.startswith("cloud:"):
+        try:
+            cloud = getattr(desktop, "cloud_account", None)
+            if cloud is not None and hasattr(cloud, "get_valid_access_token"):
+                tok = cloud.get_valid_access_token()
+                if tok:
+                    return str(tok)
+        except Exception:
+            pass
+        return ""
+
+    try:
+        rt = desktop.models.resolve_runtime_model(clean_id or None)
+        if isinstance(rt, dict) and rt.get("api_key"):
+            return str(rt["api_key"])
+    except Exception:
+        pass
+    return ""
+
+
+def _render_mcp_section(server_id: str, entry: Dict[str, Any]) -> List[str]:
+    safe_id = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in server_id)
+    lines = [f"[mcp_servers.{safe_id}]"]
+    kind = str(entry.get("kind") or "")
+    cfg = entry.get("config") or {}
+    if kind == "mcp_stdio" and cfg.get("command"):
+        lines.append(f"command = {_toml_str(str(cfg['command']))}")
+        args = [str(a) for a in (cfg.get("args") or [])]
+        lines.append(f"args = {_toml_list(args)}")
+        env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+        safe_env = {str(k): str(v) for k, v in env.items() if not is_forbidden_env_key(str(k))}
+        if safe_env:
+            lines.append(f"[mcp_servers.{safe_id}.env]")
+            for k, v in sorted(safe_env.items()):
+                lines.append(f"{k} = {_toml_str(v)}")
+    elif kind == "mcp_http" and cfg.get("url"):
+        lines.append(f"url = {_toml_str(str(cfg['url']))}")
+    else:
+        return []
+    lines.append("")
+    return lines
+
+
+def sync_codex_config(
+    desktop: Any,
+    *,
+    sandbox_mode: str = "workspace-write",
+    approval_policy: str = "on-request",
+    model_id: Optional[str] = None,
+    include_builtin_mcp: bool = True,
+) -> Dict[str, Any]:
+    """Generate and atomically write ``<store_home>/codex-home/config.toml``."""
+    eff_sandbox = sandbox_mode if sandbox_mode in VALID_SANDBOX_MODES else "workspace-write"
+    eff_approval = approval_policy if approval_policy in VALID_APPROVAL_POLICIES else "on-request"
+    provider = _resolve_provider_settings(desktop, model_id=model_id)
+
+    home_dir = codex_home_dir(desktop.store.home)
+    home_dir.mkdir(parents=True, exist_ok=True)
+    config_path = home_dir / "config.toml"
+
+    lines: List[str] = [
+        "# Auto-generated by Jarvis Desktop (isolated CODEX_HOME).",
+        "# API keys and JWTs are NEVER persisted here — passed via JARVIS_HUB_API_KEY env.",
+        f"model = {_toml_str(provider['model'])}",
+        f"model_provider = {_toml_str(provider['provider_id'])}",
+        f"sandbox_mode = {_toml_str(eff_sandbox)}",
+        f"approval_policy = {_toml_str(eff_approval)}",
+        "",
+        f"[model_providers.{provider['provider_id']}]",
+        f"name = {_toml_str(provider['name'])}",
+        f"base_url = {_toml_str(provider['base_url'])}",
+        'env_key = "JARVIS_HUB_API_KEY"',
+        f"wire_api = {_toml_str(provider['wire_api'])}",
+        "",
+    ]
+
+    synced_mcp_ids: List[str] = []
+    if include_builtin_mcp:
+        daemon_root = str(Path(__file__).resolve().parents[2])
+        py_paths = [daemon_root]
+        try:
+            import fastapi
+
+            site_pkg = str(Path(fastapi.__file__).resolve().parents[1])
+            if site_pkg not in py_paths:
+                py_paths.append(site_pkg)
+        except Exception:
+            pass
+        lines.extend(
+            [
+                "[mcp_servers.jarvis_builtin]",
+                f"command = {_toml_str(sys.executable)}",
+                f"args = {_toml_list(['-m', 'app.codex.jarvis_mcp_server'])}",
+                "",
+                "[mcp_servers.jarvis_builtin.env]",
+                f"JARVIS_DESKTOP_HOME = {_toml_str(str(desktop.store.home))}",
+                f"PYTHONPATH = {_toml_str(os.pathsep.join(py_paths))}",
+                "",
+            ]
+        )
+        synced_mcp_ids.append("jarvis_builtin")
+
+    plugins_reg = getattr(desktop, "plugins", None)
+    if plugins_reg is not None:
+        for plugin in plugins_reg.list_installed(masked=False):
+            if not plugin.get("enabled", False):
+                continue
+            if plugin.get("kind") not in ("mcp_stdio", "mcp_http"):
+                continue
+            rendered = _render_mcp_section(str(plugin["id"]), plugin)
+            if rendered:
+                lines.extend(rendered)
+                synced_mcp_ids.append(str(plugin["id"]))
+
+    atomic_write_private(config_path, "\n".join(lines).rstrip() + "\n")
+    return {
+        "codex_home": str(home_dir),
+        "config_path": str(config_path),
+        "provider": provider,
+        "sandbox_mode": eff_sandbox,
+        "approval_policy": eff_approval,
+        "mcp_servers": synced_mcp_ids,
+    }

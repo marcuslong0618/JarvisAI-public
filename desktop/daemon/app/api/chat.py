@@ -104,6 +104,8 @@ async def send_chat(request: Request, payload: Optional[Dict[str, Any]] = None) 
         "reasoning_effort",
         "web_search_mode",
         "attachments",
+        "sandbox_mode",
+        "workspace_path",
     }
     if unknown:
         raise BadRequest("invalid_request", f"不支持字段: {sorted(unknown)}")
@@ -122,6 +124,8 @@ async def send_chat(request: Request, payload: Optional[Dict[str, Any]] = None) 
             reasoning_effort=body.get("reasoning_effort"),
             web_search_mode=body.get("web_search_mode"),
             attachments=attachments,
+            sandbox_mode=body.get("sandbox_mode"),
+            workspace_path=body.get("workspace_path"),
         ):
             encoded = json.dumps(data, ensure_ascii=False)
             yield f"event: {event_name}\ndata: {encoded}\n\n".encode("utf-8")

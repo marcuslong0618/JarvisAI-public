@@ -111,7 +111,7 @@ describe('Voice soft-off & AppDrawer monochrome account entry', () => {
     const loggedOutSnapshot: CloudSessionSnapshot = {
       hydrated: true,
       loggedIn: false,
-      baseUrl: 'https://api.jarvisai.cn',
+      baseUrl: 'https://api.trumpcard.cn',
       quota: null,
       models: [],
       selectedModelId: null,
@@ -152,7 +152,7 @@ describe('Voice soft-off & AppDrawer monochrome account entry', () => {
           cloudSession={{
             hydrated: true,
             loggedIn: true,
-            baseUrl: 'https://api.jarvisai.cn',
+            baseUrl: 'https://api.trumpcard.cn',
             quota: {
               user_id: 'u1',
               email: 'vip@jarvisai.cn',

@@ -52,7 +52,7 @@ export default function SettingsPage(props: {
 
   // 云端账号与额度状态
   const [cloudBaseUrlInput, setCloudBaseUrlInput] = useState(
-    props.cloudStatus?.cloud_base_url || "http://127.0.0.1:8787",
+    props.cloudStatus?.cloud_base_url || "https://api.trumpcard.cn",
   );
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
@@ -328,7 +328,7 @@ export default function SettingsPage(props: {
                   </Badge>
                   <span className="help">也可暂不登录，继续使用本地自带 API Key（BYOK）。</span>
                 </div>
-                <Field label="云端服务地址" hint="默认本地测试地址 http://127.0.0.1:8787，可切换为生产域名">
+                <Field label="云端服务地址" hint="默认官方域名 https://api.trumpcard.cn，可切换为私有部署或本地测试地址">
                   <div className="row" style={{ gap: 8 }}>
                     <input
                       type="url"
@@ -389,7 +389,7 @@ export default function SettingsPage(props: {
                         className="btn btn-primary btn-sm"
                         onClick={() =>
                           window.open(
-                            `${props.cloudStatus?.cloud_base_url || "http://127.0.0.1:8787"}/admin`,
+                            `${props.cloudStatus?.cloud_base_url || "https://api.trumpcard.cn"}/admin`,
                             "_blank",
                             "noopener,noreferrer",
                           )

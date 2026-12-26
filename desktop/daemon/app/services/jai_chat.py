@@ -37,13 +37,14 @@ import httpx
 from ..config import atomic_write_private
 from ..errors import ApiError, BadRequest, NotFound
 from ..security import redact_text
+from ..plugins.executor import DEFAULT_MAX_STEPS, normalize_sandbox_mode
 from .cc_switch import build_summary, resolve_db_path
 from .cloud_account import CloudInsufficientCreditsError
 
 LOGGER = logging.getLogger("jarvis.desktop.jai")
 
 CHAT_SESSIONS_FILENAME = "chat_sessions.json"
-MAX_STEPS = 5
+MAX_STEPS = DEFAULT_MAX_STEPS
 MAX_RETRIES = 2
 MAX_SESSIONS = 200
 MAX_MESSAGES_PER_SESSION = 200
@@ -450,6 +451,7 @@ class PendingApproval:
     permission: str
     summary: str
     args: Dict[str, Any]
+    source_thread: str = "main"
     event: asyncio.Event = field(default_factory=asyncio.Event)
     decision: Optional[str] = None
 
@@ -458,8 +460,12 @@ class PendingApproval:
 class JaiRun:
     run_id: str
     session_id: str
+    sandbox_mode: str = "workspace-write"
+    workspace_path: Optional[str] = None
+    source_thread: str = "main"
     cancelled: bool = False
     pending_approval: Optional[PendingApproval] = None
+    active_mcp_clients: List[Any] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- attachment parsing
@@ -672,13 +678,39 @@ class JaiChatEngine:
         if run is None:
             raise NotFound("run_not_found", "对话运行不存在或已结束")
         run.cancelled = True
+        for client in list(run.active_mcp_clients):
+            try:
+                client.abort()
+            except Exception:
+                pass
         if run.pending_approval is not None:
             run.pending_approval.decision = "reject"
             run.pending_approval.event.set()
         return {"run_id": run_id, "cancelled": True}
 
-    async def execute_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute an L0/L1/L2 tool with strict validation and safety guards."""
+    async def execute_tool(
+        self,
+        name: str,
+        args: Dict[str, Any],
+        *,
+        sandbox_mode: str = "workspace-write",
+        workspace_path: Optional[str] = None,
+        run: Optional[JaiRun] = None,
+    ) -> Dict[str, Any]:
+        """Execute a built-in, plugin, or MCP tool with strict validation and safety guards."""
+        if name.startswith("mcp:"):
+            parts = name.split(":", 2)
+            if len(parts) != 3 or not parts[1] or not parts[2]:
+                raise BadRequest("invalid_tool", f"非法 MCP 工具名: {name}")
+            executor = getattr(self.desktop, "agent_executor", None)
+            if executor is None:
+                raise BadRequest("plugin_unavailable", "插件执行器未初始化")
+            return await executor.call_mcp_tool(
+                parts[1],
+                parts[2],
+                args,
+                active_clients=run.active_mcp_clients if run is not None else None,
+            )
         if name not in TOOL_PERMISSIONS:
             raise BadRequest("unknown_tool", f"未知工具: {name}")
 
@@ -992,17 +1024,31 @@ class JaiChatEngine:
         reasoning_effort: Optional[str] = None,
         web_search_mode: Optional[str] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
+        sandbox_mode: Optional[str] = None,
+        workspace_path: Optional[str] = None,
     ) -> AsyncIterator[Tuple[str, Dict[str, Any]]]:
-        """Run the JAI-01 pipeline and yield ``(event_name, data_dict)`` SSE tuples."""
+        """Run the JAI-01 + v3.2.2 Agent pipeline and yield ``(event_name, data_dict)`` SSE tuples."""
         clean_msg = str(message or "").strip()
         raw_atts = attachments or []
         if not clean_msg and not raw_atts:
             raise BadRequest("invalid_request", "消息不能为空")
 
+        eff_sandbox = normalize_sandbox_mode(sandbox_mode)
         cfg = self.desktop.store.config
         eff_effort = reasoning_effort or cfg.jai_reasoning_effort or "medium"
         eff_web = web_search_mode or cfg.jai_web_search_mode or "auto"
         eff_model_id = (model_id or cfg.jai_default_model_id or "").strip()
+
+        executor = getattr(self.desktop, "agent_executor", None)
+        resolved_ws = executor.resolve_workspace(workspace_path) if executor is not None else None
+        plugin_ctx: Dict[str, Any] = {}
+        if executor is not None:
+            try:
+                plugin_ctx = executor.build_context_injection(message=clean_msg, workspace=resolved_ws)
+            except Exception:
+                plugin_ctx = {}
+
+        source_thread = "main"
 
         sessions: ChatSessionStore = self.desktop.chat_sessions
         if session_id:
@@ -1043,13 +1089,30 @@ class JaiChatEngine:
         )
 
         run_id = f"jai_{uuid.uuid4().hex[:14]}"
-        run = JaiRun(run_id=run_id, session_id=session_id)
+        run = JaiRun(
+            run_id=run_id,
+            session_id=session_id,
+            sandbox_mode=eff_sandbox,
+            workspace_path=str(resolved_ws) if resolved_ws is not None else None,
+            source_thread=source_thread,
+        )
         with self._lock:
             self._runs[run_id] = run
 
         steps: List[Dict[str, Any]] = []
         try:
-            yield ("session", {"run_id": run_id, "session_id": session_id})
+            yield ("session", {"run_id": run_id, "session_id": session_id, "sandbox_mode": eff_sandbox, "source_thread": source_thread})
+
+            # Fast path for /skills slash command
+            if plugin_ctx.get("skills_command") and executor is not None:
+                listing = executor.format_skills_listing(workspace=resolved_ws)
+                st_sk = {"id": "skills", "title": "列出可用 Agent Skills", "status": "done", "tool": "skills_catalog", "source_thread": source_thread}
+                steps.append(st_sk)
+                yield ("step", {"run_id": run_id, "step": st_sk})
+                yield ("delta", {"run_id": run_id, "text": listing})
+                saved_msg = sessions.append_message(session_id, "assistant", listing, steps=steps, route="skills", model_id=eff_model_id)
+                yield ("done", {"run_id": run_id, "session_id": session_id, "message": saved_msg, "steps": steps, "route": "skills"})
+                return
 
             # 1. 意图分流（快模型优先）
             is_cloud_model = eff_model_id.startswith("cloud:")
@@ -1095,7 +1158,18 @@ class JaiChatEngine:
                 except Exception:
                     pass
 
-            step_route = {"id": "route", "title": f"意图分流：{route}", "status": "done"}
+            for loaded_sk in plugin_ctx.get("loaded_skills") or []:
+                st_ls = {
+                    "id": f"skill_{loaded_sk['slug']}",
+                    "title": f"按需加载 Skill：${loaded_sk['slug']}",
+                    "status": "done",
+                    "tool": "skill_load",
+                    "source_thread": source_thread,
+                }
+                steps.append(st_ls)
+                yield ("step", {"run_id": run_id, "step": st_ls})
+
+            step_route = {"id": "route", "title": f"意图分流：{route}", "status": "done", "source_thread": source_thread}
             steps.append(step_route)
             yield ("route", {"run_id": run_id, "route": route, "step": step_route})
 
@@ -1106,20 +1180,38 @@ class JaiChatEngine:
             tool_observations: List[Dict[str, Any]] = []
             step_budget = 0
 
-            # 2. 按路由执行有界步骤（MAX_STEPS = 5）
+            # 2. 按路由执行有界步骤（MAX_STEPS = 8）
             if route == "memory_qa" and step_budget < MAX_STEPS:
                 step_budget += 1
-                mem_res = await self.execute_tool("memory_search", {"query": clean_msg, "limit": 6})
+                t0 = asyncio.get_event_loop().time()
+                mem_res = await self.execute_tool("memory_search", {"query": clean_msg, "limit": 6}, sandbox_mode=eff_sandbox, workspace_path=run.workspace_path, run=run)
+                dt_ms = int((asyncio.get_event_loop().time() - t0) * 1000)
                 tool_observations.append({"tool": "memory_search", "result": mem_res})
-                st = {"id": f"s{step_budget}", "title": f"检索 JME 记忆（命中 {mem_res.get('count', 0)} 条）", "status": "done"}
+                st = {
+                    "id": f"s{step_budget}",
+                    "title": f"检索 JME 记忆（命中 {mem_res.get('count', 0)} 条）",
+                    "status": "done",
+                    "tool": "memory_search",
+                    "duration_ms": dt_ms,
+                    "source_thread": source_thread,
+                }
                 steps.append(st)
                 yield ("step", {"run_id": run_id, "step": st})
 
                 if any(k in clean_msg for k in ("记住", "存一下", "记下来", "写入记忆")):
                     step_budget += 1
-                    write_res = await self.execute_tool("memory_write", {"content": clean_msg, "memory_type": "EPISODIC"})
+                    t0 = asyncio.get_event_loop().time()
+                    write_res = await self.execute_tool("memory_write", {"content": clean_msg, "memory_type": "EPISODIC"}, sandbox_mode=eff_sandbox, workspace_path=run.workspace_path, run=run)
+                    dt_ms = int((asyncio.get_event_loop().time() - t0) * 1000)
                     tool_observations.append({"tool": "memory_write", "result": write_res})
-                    st_w = {"id": f"s{step_budget}", "title": "已脱敏写入 JME 记忆", "status": "done"}
+                    st_w = {
+                        "id": f"s{step_budget}",
+                        "title": "已脱敏写入 JME 记忆",
+                        "status": "done",
+                        "tool": "memory_write",
+                        "duration_ms": dt_ms,
+                        "source_thread": source_thread,
+                    }
                     steps.append(st_w)
                     yield ("step", {"run_id": run_id, "step": st_w})
 
@@ -1141,6 +1233,7 @@ class JaiChatEngine:
                             permission=perm,
                             summary=f"请求执行 {perm} 工具 `{tname}`",
                             args=targs,
+                            source_thread=source_thread,
                         )
                         run.pending_approval = pending
                         st_wait = {
@@ -1148,6 +1241,8 @@ class JaiChatEngine:
                             "title": f"等待人工批准 {tname} ({perm})",
                             "status": "awaiting_approval",
                             "approval_id": approval_id,
+                            "tool": tname,
+                            "source_thread": source_thread,
                         }
                         steps.append(st_wait)
                         yield (
@@ -1159,6 +1254,7 @@ class JaiChatEngine:
                                 "permission": perm,
                                 "summary": pending.summary,
                                 "args": targs,
+                                "source_thread": source_thread,
                             },
                         )
                         try:
@@ -1177,9 +1273,20 @@ class JaiChatEngine:
                         yield ("step", {"run_id": run_id, "step": st_wait})
 
                     step_budget += 1
-                    res = await self._execute_with_retry(tname, targs)
+                    t0 = asyncio.get_event_loop().time()
+                    res = await self._execute_with_retry(tname, targs, sandbox_mode=eff_sandbox, workspace_path=run.workspace_path, run=run)
+                    dt_ms = int((asyncio.get_event_loop().time() - t0) * 1000)
                     tool_observations.append({"tool": tname, "result": res})
-                    st_t = {"id": f"s{step_budget}", "title": f"调用 {tname}", "status": "done"}
+                    st_t = {
+                        "id": f"s{step_budget}",
+                        "title": f"调用 {tname}",
+                        "status": "done",
+                        "tool": tname,
+                        "duration_ms": dt_ms,
+                        "args_preview": json.dumps(targs, ensure_ascii=False)[:400],
+                        "result_preview": json.dumps(res, ensure_ascii=False)[:700],
+                        "source_thread": source_thread,
+                    }
                     steps.append(st_t)
                     yield ("step", {"run_id": run_id, "step": st_t})
 
@@ -1192,9 +1299,18 @@ class JaiChatEngine:
                             if not url:
                                 continue
                             step_budget += 1
-                            fetched = await self._execute_with_retry("web_fetch", {"url": url})
+                            t0f = asyncio.get_event_loop().time()
+                            fetched = await self._execute_with_retry("web_fetch", {"url": url}, sandbox_mode=eff_sandbox, workspace_path=run.workspace_path, run=run)
+                            dt_f = int((asyncio.get_event_loop().time() - t0f) * 1000)
                             tool_observations.append({"tool": "web_fetch", "url": url, "result": fetched})
-                            st_f = {"id": f"s{step_budget}", "title": f"深读网页 {hit.get('title', '')[:24]}", "status": "done"}
+                            st_f = {
+                                "id": f"s{step_budget}",
+                                "title": f"深读网页 {hit.get('title', '')[:24]}",
+                                "status": "done",
+                                "tool": "web_fetch",
+                                "duration_ms": dt_f,
+                                "source_thread": source_thread,
+                            }
                             steps.append(st_f)
                             yield ("step", {"run_id": run_id, "step": st_f})
 
@@ -1218,6 +1334,7 @@ class JaiChatEngine:
                     doc_texts=doc_texts,
                     image_urls=image_urls,
                     tool_observations=tool_observations,
+                    plugin_ctx=plugin_ctx,
                 )
                 chunks: List[str] = []
                 async for piece in self.desktop.cloud_account.stream_chat_completion(
@@ -1239,6 +1356,7 @@ class JaiChatEngine:
                     doc_texts=doc_texts,
                     image_urls=image_urls,
                     tool_observations=tool_observations,
+                    plugin_ctx=plugin_ctx,
                 )
                 answer_text = await self._call_llm_with_retry(main_model, llm_messages)
                 # 流式分片输出 delta
@@ -1336,11 +1454,25 @@ class JaiChatEngine:
 
         return calls[:MAX_STEPS]
 
-    async def _execute_with_retry(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    async def _execute_with_retry(
+        self,
+        name: str,
+        args: Dict[str, Any],
+        *,
+        sandbox_mode: str = "workspace-write",
+        workspace_path: Optional[str] = None,
+        run: Optional[JaiRun] = None,
+    ) -> Dict[str, Any]:
         last_err = ""
         for _ in range(MAX_RETRIES):
             try:
-                return await self.execute_tool(name, args)
+                return await self.execute_tool(
+                    name,
+                    args,
+                    sandbox_mode=sandbox_mode,
+                    workspace_path=workspace_path,
+                    run=run,
+                )
             except BadRequest as exc:
                 return {"error": exc.message}
             except Exception as exc:
@@ -1365,8 +1497,18 @@ class JaiChatEngine:
         doc_texts: List[str],
         image_urls: List[str],
         tool_observations: List[Dict[str, Any]],
+        plugin_ctx: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         sys_parts = ["你是 Jarvis Desktop 的桌面智能助手。", TALK_NORMAL_SYSTEM]
+        if isinstance(plugin_ctx, dict):
+            agents_md = (plugin_ctx.get("agents_md") or {}).get("combined")
+            if agents_md:
+                sys_parts.append(f"[项目规范 AGENTS.md]\n{agents_md}")
+            skills_prompt = (plugin_ctx.get("skills_catalog") or {}).get("prompt")
+            if skills_prompt:
+                sys_parts.append(skills_prompt)
+            for sk in plugin_ctx.get("loaded_skills") or []:
+                sys_parts.append(f"[已激活 Skill: ${sk['slug']}]\n{sk['body']}")
         if route != "direct_chat":
             sys_parts.append(
                 "当需要展示结构化指标、对比、折线/柱状图或待办清单时，可使用 ```jarvis-viz JSON 块"

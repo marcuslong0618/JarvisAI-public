@@ -7,9 +7,13 @@ import type {
   ChatStep,
   CloudModel,
   CloudStatus,
+  CodexStatus,
   ModelEntry,
+  SandboxMode,
+  WorkspaceSetting,
 } from "../api/types";
 import { useApp } from "../context";
+import CodexWorkbench from "../components/CodexWorkbench";
 import { Banner, MonochromeSelect, type SelectOption } from "../components/ui";
 import MarkdownContent from "../components/viz/MarkdownContent";
 import type { SettingsTab } from "./SettingsPage";
@@ -24,7 +28,14 @@ interface PendingChatApproval {
   permission: string;
   summary: string;
   args: Record<string, unknown>;
+  isCodex?: boolean;
 }
+
+const SANDBOX_OPTIONS: { value: SandboxMode; label: string; hint: string }[] = [
+  { value: "read-only", label: "只读", hint: "禁止写入文件" },
+  { value: "workspace-write", label: "工作区可写", hint: "默认安全模式" },
+  { value: "danger-full-access", label: "完全访问", hint: "谨慎使用" },
+];
 
 const SUGGESTIONS = [
   "总结我最近的 JME 记忆和待办事项",
@@ -71,6 +82,13 @@ export default function ChatPage({
   const [modelId, setModelId] = useState("");
   const [effort, setEffort] = useState("medium");
   const [webMode, setWebMode] = useState("auto");
+  const [sandboxMode, setSandboxMode] = useState<SandboxMode>("workspace-write");
+  const [agentMode, setAgentMode] = useState(false);
+  const [codexStatus, setCodexStatus] = useState<CodexStatus | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceSetting[]>([]);
+  const [selectedWorkspace, setSelectedWorkspace] = useState("");
+  const [codexDiff, setCodexDiff] = useState("");
+  const [codexThreadId, setCodexThreadId] = useState<string | null>(null);
   const [insufficientCreditsMsg, setInsufficientCreditsMsg] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
@@ -141,7 +159,15 @@ export default function ChatPage({
         if (cfg.jai_default_model_id) setModelId(cfg.jai_default_model_id);
         if (cfg.jai_reasoning_effort) setEffort(cfg.jai_reasoning_effort);
         if (cfg.jai_web_search_mode) setWebMode(cfg.jai_web_search_mode);
+        const wsList = cfg.allowed_workspaces || [];
+        setWorkspaces(wsList);
+        if (wsList.length > 0) setSelectedWorkspace((prev) => prev || wsList[0].path);
       })
+      .catch(() => {});
+
+    client
+      .codexStatus()
+      .then((st) => setCodexStatus(st))
       .catch(() => {});
   }, [client, refreshCloudModels]);
 
@@ -382,11 +408,89 @@ export default function ChatPage({
       setStreaming(true);
       setStreamText("");
       setStreamSteps([]);
+      setCodexDiff("");
       setPendingApproval(null);
       setInsufficientCreditsMsg(null);
 
       let collectedText = "";
       let resolvedSid = activeId;
+
+      if (agentMode) {
+        if (!selectedWorkspace) {
+          notify("error", "请先在「设置 / 工作台」添加并选择一个白名单工作区");
+          setStreaming(false);
+          return;
+        }
+        abortRef.current = client.streamCodexTurn(
+          {
+            workspace_path: selectedWorkspace,
+            message: text,
+            sandbox_mode: sandboxMode,
+            approval_policy: "on-request",
+            model_id: modelId || undefined,
+            thread_id: codexThreadId || undefined,
+          },
+          {
+            onEvent: ({ type, data }) => {
+              if (type === "session") {
+                if (data.run_id) setStreamRunId(String(data.run_id));
+              } else if (type === "tool_call") {
+                const phase = String(data.phase || "tool");
+                const item = (data.item as Record<string, unknown>) || {};
+                const title = String(item.type || item.name || phase);
+                const sid = String(item.id || `${phase}_${Date.now()}`);
+                setStreamSteps((prev) => [
+                  ...prev.slice(-19),
+                  { id: sid, title: `Codex · ${title}`, status: phase === "item/completed" ? "done" : "running" },
+                ]);
+              } else if (type === "diff") {
+                setCodexDiff(String(data.diff || ""));
+              } else if (type === "approval_required") {
+                setPendingApproval({
+                  run_id: String(data.run_id || ""),
+                  approval_id: String(data.approval_id || ""),
+                  tool: String(data.method || "codex_approval"),
+                  permission: "L2",
+                  summary: String(data.summary || "Codex 请求人工审批"),
+                  args: (data.params as Record<string, unknown>) || {},
+                  isCodex: true,
+                });
+              } else if (type === "delta") {
+                collectedText += String(data.text || "");
+                setStreamText(collectedText);
+              } else if (type === "done") {
+                if (data.thread_id) setCodexThreadId(String(data.thread_id));
+                setStreaming(false);
+                setStreamRunId(null);
+                setPendingApproval(null);
+                const assistantMsg: ChatMessage = {
+                  id: `cdx_${Date.now()}`,
+                  role: "assistant",
+                  content: collectedText || (data.interrupted ? "已中止本轮执行。" : "已完成。"),
+                  created_at: new Date().toISOString(),
+                };
+                setActiveSession((prev) =>
+                  prev ? { ...prev, messages: [...prev.messages, assistantMsg] } : prev,
+                );
+                setStreamText("");
+              } else if (type === "error") {
+                notify("error", String(data.message || "Codex 引擎执行失败"));
+                setStreaming(false);
+                setStreamRunId(null);
+                setPendingApproval(null);
+              }
+            },
+            onDone: () => setStreaming(false),
+            onError: (err) => {
+              notify("error", err.message);
+              setStreaming(false);
+              setStreamRunId(null);
+              setPendingApproval(null);
+            },
+          },
+        );
+        return;
+      }
 
       abortRef.current = client.streamChatSend(
         {
@@ -396,6 +500,7 @@ export default function ChatPage({
           reasoning_effort: effort,
           web_search_mode: webMode,
           attachments: sentAtts,
+          sandbox_mode: sandboxMode,
         },
         {
           onEvent: ({ type, data }) => {
@@ -428,6 +533,7 @@ export default function ChatPage({
                 permission: String(data.permission || "L2"),
                 summary: String(data.summary || "需要人工审批"),
                 args: (data.args as Record<string, unknown>) || {},
+                isCodex: false,
               });
             } else if (type === "delta") {
               const chunk = String(data.text || "");
@@ -476,9 +582,11 @@ export default function ChatPage({
     },
     [
       activeId,
+      agentMode,
       attachments,
       autoSpeak,
       client,
+      codexThreadId,
       draft,
       effort,
       loadSessionDetail,
@@ -487,6 +595,8 @@ export default function ChatPage({
       notify,
       onCloudChanged,
       searchQ,
+      sandboxMode,
+      selectedWorkspace,
       speakText,
       streaming,
       webMode,
@@ -497,7 +607,15 @@ export default function ChatPage({
     async (decision: "approve" | "reject") => {
       if (!pendingApproval) return;
       try {
-        await client.approveChatRun(pendingApproval.run_id, pendingApproval.approval_id, decision);
+        if (pendingApproval.isCodex) {
+          await client.approveCodexTurn(
+            pendingApproval.run_id,
+            pendingApproval.approval_id,
+            decision === "approve" ? "approve" : "decline",
+          );
+        } else {
+          await client.approveChatRun(pendingApproval.run_id, pendingApproval.approval_id, decision);
+        }
         setPendingApproval(null);
       } catch (err) {
         notify("error", (err as Error).message);
@@ -508,17 +626,29 @@ export default function ChatPage({
 
   const handleStop = useCallback(async () => {
     if (streamRunId) {
-      try {
-        await client.cancelChatRun(streamRunId);
-      } catch {
-        /* ignore */
+      if (agentMode || streamRunId.startsWith("cdx_")) {
+        try {
+          await client.interruptCodexTurn(streamRunId);
+        } catch {
+          /* ignore */
+        }
+      } else {
+        try {
+          await client.abortPluginRun(streamRunId);
+        } catch {
+          try {
+            await client.cancelChatRun(streamRunId);
+          } catch {
+            /* ignore */
+          }
+        }
       }
     }
     abortRef.current?.();
     setStreaming(false);
     setStreamRunId(null);
     setPendingApproval(null);
-  }, [client, streamRunId]);
+  }, [agentMode, client, streamRunId]);
 
   const handleRenameSession = useCallback(
     async (item: ChatSessionSummary) => {
@@ -560,6 +690,27 @@ export default function ChatPage({
   );
 
   const messages = activeSession?.messages ?? [];
+
+  if (agentMode) {
+    return (
+      <CodexWorkbench
+        theme={theme}
+        workspaces={workspaces}
+        selectedWorkspace={selectedWorkspace}
+        onSelectWorkspace={setSelectedWorkspace}
+        sandboxMode={sandboxMode}
+        onChangeSandboxMode={setSandboxMode}
+        modelId={modelId}
+        modelOptions={modelOptions}
+        onChangeModelId={setModelId}
+        effort={effort}
+        effortOptions={EFFORT_OPTIONS}
+        onChangeEffort={setEffort}
+        codexStatus={codexStatus}
+        onExitAgentMode={() => setAgentMode(false)}
+      />
+    );
+  }
 
   return (
     <div
@@ -686,6 +837,14 @@ export default function ChatPage({
               }}
               ariaLabel="联网策略"
             />
+            <button
+              type="button"
+              className={`sandbox-pill ${agentMode ? "is-active" : ""}`}
+              title="Jarvis Agent 引擎（Powered by OpenAI Codex Open-Source Core）"
+              onClick={() => setAgentMode((v) => !v)}
+            >
+              {agentMode ? "Agent 模式 · Codex" : "Agent 模式"}
+            </button>
           </div>
           <div style={{ width: 64 }} />
         </header>
@@ -762,9 +921,21 @@ export default function ChatPage({
                         {expandedSteps[msg.id] && (
                           <div className="jai-trace-list">
                             {msg.steps.map((st) => (
-                              <div key={st.id} className="jai-trace-row">
-                                <span className="jai-trace-dot" />
-                                <span>{st.title}</span>
+                              <div key={st.id} className="jai-trace-item">
+                                <div className="jai-trace-row">
+                                  <span className="jai-trace-dot" />
+                                  <span>{st.title}</span>
+                                  {typeof st.duration_ms === "number" && (
+                                    <span className="jai-trace-meta">{st.duration_ms}ms</span>
+                                  )}
+                                </div>
+                                {(st.args_preview || st.result_preview) && (
+                                  <details className="jai-trace-details">
+                                    <summary>查看入参 / 输出</summary>
+                                    {st.args_preview && <pre className="jai-trace-pre">{st.args_preview}</pre>}
+                                    {st.result_preview && <pre className="jai-trace-pre">{st.result_preview}</pre>}
+                                  </details>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -799,16 +970,38 @@ export default function ChatPage({
                   {streamSteps.length > 0 && (
                     <div className="jai-trace-card">
                       <div className="jai-trace-toggle">
-                        <span>JAI 正在执行 · {streamSteps.length} 步</span>
+                        <span>Agent 正在执行 · {streamSteps.length} 步</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ padding: "2px 8px" }}
+                          onClick={() => void handleStop()}
+                        >
+                          中止
+                        </button>
                       </div>
                       <div className="jai-trace-list">
                         {streamSteps.map((st) => (
                           <div key={st.id} className="jai-trace-row">
                             <span className="jai-trace-dot is-live" />
                             <span>{st.title}</span>
+                            {typeof st.duration_ms === "number" && (
+                              <span className="jai-trace-meta">{st.duration_ms}ms</span>
+                            )}
                           </div>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {codexDiff && (
+                    <div className="jai-trace-card">
+                      <div className="jai-trace-toggle">
+                        <span>Codex Diff 预览</span>
+                      </div>
+                      <pre className="jai-trace-pre" style={{ margin: "0 12px 10px" }}>
+                        {codexDiff}
+                      </pre>
                     </div>
                   )}
 
@@ -878,6 +1071,39 @@ export default function ChatPage({
         </div>
 
         <footer className="chat-composer-wrap">
+          {agentMode && codexStatus && !codexStatus.available && (
+            <div style={{ marginBottom: 8 }}>
+              <Banner kind="warn">
+                未检测到 OpenAI Codex 开源核心二进制（<code>sandboxed: false</code>），请先运行{" "}
+                <code>{codexStatus.install_hint || "node desktop/scripts/fetch-codex-bin.mjs"}</code>。
+              </Banner>
+            </div>
+          )}
+          <div className="sandbox-pill-bar" role="group" aria-label="沙箱模式">
+            <span className="sandbox-pill-label">沙箱</span>
+            {SANDBOX_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                title={opt.hint}
+                className={`sandbox-pill ${sandboxMode === opt.value ? "is-active" : ""}`}
+                onClick={() => setSandboxMode(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+            {agentMode && workspaces.length > 0 && (
+              <div style={{ marginLeft: "auto" }}>
+                <MonochromeSelect
+                  compact
+                  value={selectedWorkspace}
+                  options={workspaces.map((w) => ({ value: w.path, label: w.name, hint: w.path }))}
+                  onChange={(v) => setSelectedWorkspace(v)}
+                  ariaLabel="选择白名单工作区"
+                />
+              </div>
+            )}
+          </div>
           {attachments.length > 0 && (
             <div className="chat-pending-atts">
               {attachments.map((att, idx) => (

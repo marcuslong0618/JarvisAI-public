@@ -27,7 +27,7 @@ export default function CloudAuthModal(props: {
   const [error, setError] = useState<string | null>(null);
 
   const [showConn, setShowConn] = useState(false);
-  const [baseUrl, setBaseUrl] = useState(props.initialBaseUrl || "http://127.0.0.1:8787");
+  const [baseUrl, setBaseUrl] = useState(props.initialBaseUrl || "https://api.trumpcard.cn");
   const [savingUrl, setSavingUrl] = useState(false);
 
   useEffect(() => {

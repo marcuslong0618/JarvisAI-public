@@ -7,6 +7,7 @@
  * and `Last-Event-ID` can be set for reconnect-resume.
  */
 import type {
+  AgentsMdResponse,
   BridgeApp,
   BriefingReport,
   ChatAttachmentInput,
@@ -19,6 +20,9 @@ import type {
   CloudSendOtpResponse,
   CloudStatus,
   CloudSyncResult,
+  CodexImportResult,
+  CodexStatus,
+  CodexSyncResult,
   CostLogs,
   CostSummary,
   DiscoveryDevices,
@@ -43,10 +47,13 @@ import type {
   PairingQr,
   PairingStatus,
   PermissionsStatus,
+  PluginItem,
+  PluginTestResult,
   ProjectGitDiff,
   Provider,
   ProviderList,
   RemoteProject,
+  SandboxMode,
   SearchRootItem,
   RemoteProjectList,
   RunSnapshot,
@@ -56,7 +63,9 @@ import type {
   SessionDetail,
   SessionSummary,
   Settings,
+  SkillsCatalogResponse,
   SyncPayload,
+  WorkspaceDiffResponse,
   WorkspaceInfo,
 } from "./types";
 
@@ -648,6 +657,8 @@ export class ApiClient {
       reasoning_effort?: string;
       web_search_mode?: string;
       attachments?: ChatAttachmentInput[];
+      sandbox_mode?: SandboxMode;
+      workspace_path?: string;
     },
     options: {
       onEvent: (event: { id?: number; type: string; data: Record<string, unknown> }) => void;
@@ -953,6 +964,194 @@ export class ApiClient {
     return this.request<FileDiffResponse>("/files/diff", {
       query: { a, b },
     });
+  }
+
+  // ------------------------------------------------------------------ plugins & Codex ecosystem
+  pluginsMarketplace(): Promise<{ items: PluginItem[]; count: number }> {
+    return this.request("/plugins/marketplace");
+  }
+
+  pluginsInstalled(): Promise<{ items: PluginItem[]; count: number }> {
+    return this.request("/plugins/installed");
+  }
+
+  installPlugin(payload: {
+    manifest: Record<string, unknown>;
+    skill_content?: string;
+  }): Promise<{ plugin: PluginItem }> {
+    return this.request("/plugins/install", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  togglePlugin(pluginId: string, enabled?: boolean): Promise<{ plugin: PluginItem }> {
+    return this.request(`/plugins/${encodeURIComponent(pluginId)}/toggle`, {
+      method: "POST",
+      body: JSON.stringify(enabled === undefined ? {} : { enabled }),
+    });
+  }
+
+  testPlugin(pluginId: string): Promise<PluginTestResult> {
+    return this.request(`/plugins/${encodeURIComponent(pluginId)}/test`, {
+      method: "POST",
+      body: "{}",
+    });
+  }
+
+  uninstallPlugin(pluginId: string): Promise<{ deleted: boolean; id: string }> {
+    return this.request(`/plugins/${encodeURIComponent(pluginId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  importCodexConfig(payload: {
+    config_path?: string;
+    selected_ids?: string[];
+    dry_run?: boolean;
+  }): Promise<CodexImportResult> {
+    return this.request("/plugins/import-codex", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  abortPluginRun(runId: string): Promise<{ run_id: string; cancelled: boolean }> {
+    return this.request(`/plugins/runs/${encodeURIComponent(runId)}/abort`, {
+      method: "POST",
+      body: "{}",
+    });
+  }
+
+  approvePluginRun(
+    runId: string,
+    approvalId: string,
+    decision: "approve" | "reject",
+  ): Promise<{ run_id: string; approval_id: string; decision: string }> {
+    return this.request(`/plugins/runs/${encodeURIComponent(runId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ approval_id: approvalId, decision }),
+    });
+  }
+
+  pluginSkills(workspacePath = ""): Promise<SkillsCatalogResponse> {
+    return this.request("/plugins/skills", {
+      query: { workspace_path: workspacePath },
+    });
+  }
+
+  pluginAgentsMd(workspacePath = ""): Promise<AgentsMdResponse> {
+    return this.request("/plugins/agents-md", {
+      query: { workspace_path: workspacePath },
+    });
+  }
+
+  // ------------------------------------------------------------------ true Codex sidecar
+  codexStatus(): Promise<CodexStatus> {
+    return this.request<CodexStatus>("/codex/status");
+  }
+
+  codexWorkspaceDiff(workspacePath: string, file = ""): Promise<WorkspaceDiffResponse> {
+    return this.request<WorkspaceDiffResponse>("/codex/workspace-diff", {
+      query: { workspace_path: workspacePath, file },
+    });
+  }
+
+  codexSyncConfig(payload: {
+    sandbox_mode?: SandboxMode;
+    approval_policy?: "untrusted" | "on-request" | "never";
+    model_id?: string;
+  }): Promise<CodexSyncResult> {
+    return this.request<CodexSyncResult>("/codex/config/sync", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  approveCodexTurn(
+    runId: string,
+    approvalId: string,
+    decision: "approve" | "decline",
+  ): Promise<{ run_id: string; approval_id: string; decision: string }> {
+    return this.request(`/codex/turns/${encodeURIComponent(runId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ approval_id: approvalId, decision }),
+    });
+  }
+
+  interruptCodexTurn(runId: string): Promise<{ run_id: string; interrupted: boolean }> {
+    return this.request(`/codex/turns/${encodeURIComponent(runId)}/interrupt`, {
+      method: "POST",
+      body: "{}",
+    });
+  }
+
+  streamCodexTurn(
+    body: {
+      workspace_path: string;
+      message: string;
+      sandbox_mode?: SandboxMode;
+      approval_policy?: "untrusted" | "on-request" | "never";
+      model_id?: string;
+      thread_id?: string;
+    },
+    options: {
+      onEvent: (event: { id?: number; type: string; data: Record<string, unknown> }) => void;
+      onDone?: () => void;
+      onError?: (error: ApiError) => void;
+    },
+  ): () => void {
+    const controller = new AbortController();
+    const token = getToken();
+    const headers: Record<string, string> = {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    void (async () => {
+      try {
+        const response = await fetch(`${API}/codex/turns`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        if (response.status === 401) {
+          this.onUnauthorized?.();
+          throw new ApiError(401, "unauthorized", "令牌无效或已过期");
+        }
+        if (!response.ok || !response.body) {
+          throw new ApiError(response.status, "stream_failed", `Codex 事件流打开失败（HTTP ${response.status}）`);
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const frame = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            const parsed = parseFrame(frame);
+            if (parsed) options.onEvent(parsed);
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+        options.onDone?.();
+      } catch (error) {
+        if ((error as Error).name === "AbortError") return;
+        options.onError?.(
+          error instanceof ApiError
+            ? error
+            : new ApiError(0, "stream_failed", (error as Error).message),
+        );
+      }
+    })();
+
+    return () => controller.abort();
   }
 }
 

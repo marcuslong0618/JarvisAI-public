@@ -1,0 +1,73 @@
+[
+  {
+    "id": "code-review-skill",
+    "name": "代码审查专家",
+    "version": "1.0.0",
+    "kind": "skill",
+    "description": "按缺陷、安全边界、回归风险与可维护性四维输出结构化 PR / Diff 审查意见。",
+    "permission": "L0",
+    "permissions": ["L0", "read-only"],
+    "author": "JarvisAI",
+    "source": "marketplace",
+    "config": { "entry": "SKILL.md" },
+    "skill_content": "---\nname: code-review-skill\ndescription: 结构化审查代码改动，聚焦 Bug、安全边界、回归与简洁度。\npermission: L0\n---\n\n# 代码审查规范\n\n1. 先定位高风险缺陷（空指针、竞态、边界越界、资源泄漏、密钥硬编码）。\n2. 核验路径穿越、符号链接、注入与未授权访问。\n3. 给出最小可落地的修复建议，附精确文件与行号。\n4. 明确标注已验证项与未覆盖的测试缺口。\n"
+  },
+  {
+    "id": "git-commit-skill",
+    "name": "规范提交助手",
+    "version": "1.0.0",
+    "kind": "skill",
+    "description": "根据工作区改动生成 Conventional Commits 风格提交信息与变更摘要。",
+    "permission": "L0",
+    "permissions": ["L0", "read-only"],
+    "author": "JarvisAI",
+    "source": "marketplace",
+    "config": { "entry": "SKILL.md" },
+    "skill_content": "---\nname: git-commit-skill\ndescription: 生成 Conventional Commits 提交消息与简洁变更清单。\npermission: L0\n---\n\n# 规范提交模板\n\n- 标题格式：`<type>(<scope>): <简明摘要>`（不超过 72 字符）。\n- 常用 type：`feat`、`fix`、`refactor`、`docs`、`test`、`chore`、`security`。\n- 正文列出关键行为变化与验证命令结果。\n"
+  },
+  {
+    "id": "arch-audit-skill",
+    "name": "安全与架构审计",
+    "version": "1.0.0",
+    "kind": "skill",
+    "description": "执行白盒安全核验（环境变量白名单、SSRF、路径隔离、许可证归属与回归边界）。",
+    "permission": "L0",
+    "permissions": ["L0", "read-only"],
+    "author": "JarvisAI",
+    "source": "marketplace",
+    "config": { "entry": "SKILL.md" },
+    "skill_content": "---\nname: arch-audit-skill\ndescription: 执行白盒安全检查与发布前门禁核验。\npermission: L0\n---\n\n# 白盒审计清单\n\n1. 子进程强制 `shell=False` / `create_subprocess_exec` 与 env 白名单。\n2. 所有外部 HTTP 强制 SSRF 校验与 `allowed_hosts` 限制。\n3. 落盘与补丁应用必须阻止 `..` 穿越及符号链接逃逸。\n4. 核验第三方开源许可文本与文件头版权声明。\n"
+  },
+  {
+    "id": "mcp-filesystem-ro",
+    "name": "本地只读文档 MCP",
+    "version": "1.0.0",
+    "kind": "mcp_stdio",
+    "description": "通过 stdio 挂载受限只读文件系统 MCP 模板（启动前可自定义路径与参数）。",
+    "permission": "L1",
+    "permissions": ["L1", "read-only", "subprocess"],
+    "author": "JarvisAI",
+    "source": "marketplace",
+    "config": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "env": {}
+    }
+  },
+  {
+    "id": "mcp-fetch-safe",
+    "name": "受控网页抓取 MCP",
+    "version": "1.0.0",
+    "kind": "mcp_http",
+    "description": "Streamable HTTP MCP 模板，默认启用 SSRF 防护与 allowed_hosts 白名单限制。",
+    "permission": "L2",
+    "permissions": ["L2", "network"],
+    "author": "JarvisAI",
+    "source": "marketplace",
+    "config": {
+      "url": "https://example.com/mcp",
+      "allowed_hosts": ["example.com"],
+      "allow_localhost": false
+    }
+  }
+]

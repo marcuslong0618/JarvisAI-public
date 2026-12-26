@@ -35,7 +35,7 @@ import type { Id } from '@/types/jarvis-contracts';
  * - 底部悬浮双按钮：左下高对比单色胶囊「✎ 聊天」 + 右下圆形头像按钮（直达设置页）
  */
 
-export type DrawerNavTarget = 'remote' | 'files' | 'memory' | 'jkg' | 'budget' | 'settings';
+export type DrawerNavTarget = 'remote' | 'files' | 'sandbox' | 'memory' | 'jkg' | 'budget' | 'settings';
 
 export interface AppDrawerProps {
   visible: boolean;
@@ -59,6 +59,7 @@ const NAV_ITEMS: readonly {
   symbol:
     | 'folder'
     | 'externaldrive'
+    | 'terminal'
     | 'brain'
     | 'point.3.connected.trianglepath.dotted'
     | 'yensign.circle';
@@ -66,6 +67,7 @@ const NAV_ITEMS: readonly {
 }[] = [
   { key: 'remote', label: '远程项目', symbol: 'folder', fallback: '⌘' },
   { key: 'files', label: '文件管理', symbol: 'externaldrive', fallback: '▤' },
+  { key: 'sandbox', label: 'Linux 沙盒', symbol: 'terminal', fallback: '>_ ' },
   { key: 'memory', label: '记忆', symbol: 'brain', fallback: '◎' },
   {
     key: 'jkg',

@@ -16,6 +16,10 @@ import {
   type ToolExecutionResult,
 } from '@/types/tools';
 import { redact } from '@/utils/redact';
+import {
+  executeLinuxExec,
+  executeLinuxFileOps,
+} from '@/services/sandbox/sandboxTools';
 import type { RiskLevel } from './types';
 
 /**
@@ -44,6 +48,8 @@ export const TOOL_RISK_LEVELS: Readonly<Record<string, RiskLevel>> = {
   download_file: 'L2',
   cleanup_execute: 'L3',
   install_software: 'L3',
+  linux_file_ops: 'L2',
+  linux_exec: 'L3',
 };
 
 const DESTRUCTIVE_TASK_PATTERN =
@@ -100,6 +106,8 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
   cleanup_execute: '清理电脑垃圾',
   download_file: '电脑下载文件',
   install_software: '安装电脑软件',
+  linux_file_ops: '沙盒文件操作',
+  linux_exec: '沙盒命令执行',
 };
 
 export function jaiToolLabelFor(name: string): string {
@@ -695,6 +703,42 @@ export function createDefaultJaiToolRegistry(
       }
       const pkg = String(args.package ?? '').trim();
       return deps.installDesktopSoftware({ package: pkg }, context);
+    },
+  });
+
+  // 16. linux_file_ops (L2) — 移动端私有持久化工作区 /workspace 文件读写（强制人工审批）
+  registry.register({
+    name: 'linux_file_ops',
+    label: '沙盒文件操作',
+    description: '读写或列出移动端沙盒私有持久化工作区（/workspace）文件（受控操作，必须经人工批准）。',
+    riskLevel: 'L2',
+    allowedArgKeys: ['action', 'path', 'content'],
+    requiredArgKeys: ['action'],
+    timeoutMs: 15_000,
+    async execute(args, context) {
+      const result = await executeLinuxFileOps(args, context);
+      return {
+        ...result,
+        content: sanitizeUntrustedToolOutput(result.content),
+      };
+    },
+  });
+
+  // 17. linux_exec (L3) — 移动端 Mini-Linux 插件命令执行（高危强制人工审批）
+  registry.register({
+    name: 'linux_exec',
+    label: '沙盒命令执行',
+    description: '在移动端 Mini-Linux 沙盒插件中执行 Shell 命令（高危操作，必须经人工批准）。',
+    riskLevel: 'L3',
+    allowedArgKeys: ['command', 'cwd'],
+    requiredArgKeys: ['command'],
+    timeoutMs: 60_000,
+    async execute(args, context) {
+      const result = await executeLinuxExec(args, context);
+      return {
+        ...result,
+        content: sanitizeUntrustedToolOutput(result.content),
+      };
     },
   });
 

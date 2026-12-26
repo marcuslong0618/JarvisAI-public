@@ -255,6 +255,11 @@ export default function SettingsScreen() {
           onPress={() => setWebSearchOpen(true)}
           title="联网搜索"
         />
+        <Row
+          icon={{ name: 'terminal', tone: 'purple' }}
+          onPress={() => router.push('/sandbox')}
+          title="Linux 沙盒"
+        />
       </GroupedSection>
 
       {user !== null ? (

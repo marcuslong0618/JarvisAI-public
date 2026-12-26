@@ -23,6 +23,7 @@ import { ImagePreviewModal } from '@/components/AttachmentBar';
 import { VoiceModeModal } from '@/components/VoiceModeModal';
 import { CaptureNoticeBar } from '@/components/chat/CaptureNoticeBar';
 import { ChatComposer, type ChatComposerHandle } from '@/components/chat/ChatComposer';
+import { SandboxCodingBar } from '@/components/chat/SandboxCodingBar';
 import { ChatHeader } from '@/components/chat/ChatHeader';
 import { ChatList } from '@/components/chat/ChatList';
 import { ProjectPickerSheet } from '@/components/chat/ProjectPickerSheet';
@@ -43,6 +44,11 @@ import { useJmeStore } from '@/stores/jmeStore';
 import { useJmrStore } from '@/stores/jmrStore';
 import { useRemoteSessionStore } from '@/stores/remoteSessionStore';
 import { useVoiceStore } from '@/stores/voiceStore';
+import { useSandboxStore } from '@/stores/sandboxStore';
+import {
+  stopAgentForegroundService,
+  subscribeAgentStopped,
+} from '@/services/sandbox/sandboxBridge';
 import {
   pickDocument,
   pickFromCamera,
@@ -102,9 +108,17 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     (state) => state.togglePinConversation,
   );
   const authUser = useAuthStore((state) => state.user);
+  const codingModeEnabled = useSandboxStore((state) => state.codingModeEnabled);
+  const setCodingModeEnabled = useSandboxStore((state) => state.setCodingModeEnabled);
   const toolTraces = useChatStore((state) => state.toolTraces);
   const jaiTraces = useChatStore((state) => state.jaiTraces);
   const resolveJaiApproval = useChatStore((state) => state.resolveJaiApproval);
+
+  useEffect(() => {
+    return subscribeAgentStopped(() => {
+      stopGeneration();
+    });
+  }, [stopGeneration]);
   const lastChatError = useChatStore((state) => state.lastChatError);
   const clearChatError = useChatStore((state) => state.clearChatError);
   const memoryNotes = useChatStore((state) => state.memoryNotes);
@@ -264,6 +278,9 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         return;
       case 'files':
         router.push('/files');
+        return;
+      case 'sandbox':
+        router.push('/sandbox');
         return;
       case 'memory':
         router.navigate('/(tabs)/memory');
@@ -801,6 +818,29 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             }
             onDismiss={clearCaptureNotice}
             onPress={() => router.push('/jme')}
+          />
+        ) : null}
+
+        {isHydrated && !remoteMode ? (
+          <SandboxCodingBar
+            enabled={codingModeEnabled}
+            isRunning={isGenerating || isSending}
+            onAbort={() => {
+              stopGeneration();
+              void stopAgentForegroundService();
+            }}
+            onApprove={(requestId) => {
+              resolveJaiApproval(requestId, 'approve');
+            }}
+            onOpenManager={() => router.push('/sandbox')}
+            onReject={(requestId) => {
+              resolveJaiApproval(requestId, 'reject');
+            }}
+            onToggle={setCodingModeEnabled}
+            pendingApproval={
+              Object.values(jaiTraces).find((t) => t.pendingApproval !== null)
+                ?.pendingApproval ?? null
+            }
           />
         ) : null}
 

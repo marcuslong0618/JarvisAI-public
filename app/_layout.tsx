@@ -5,8 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PairingConfirmModal } from '@/components/pairing/PairingConfirmModal';
 import { AndroidUpdateModal } from '@/components/updates/AndroidUpdateModal';
+import { AnnouncementModal } from '@/components/announcements/AnnouncementModal';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { jarvisHubClient } from '@/services/auth/authClient';
+import { useAnnouncementStore } from '@/stores/announcementStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useDesktopLinkStore } from '@/stores/desktopLinkStore';
@@ -41,6 +43,7 @@ export default function RootLayout() {
   useEffect(() => {
     void jarvisHubClient.hydrate();
     void useAuthStore.getState().hydrate();
+    void useAnnouncementStore.getState().refreshSilently();
 
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
@@ -48,6 +51,7 @@ export default function RootLayout() {
       if ((prev === 'background' || prev === 'inactive') && nextState === 'active') {
         void jarvisHubClient.hydrate();
         void useAuthStore.getState().hydrate();
+        void useAnnouncementStore.getState().refreshSilently();
       }
     });
     return () => {
@@ -94,6 +98,7 @@ export default function RootLayout() {
       */}
       <PairingConfirmModal />
       <AndroidUpdateModal />
+      <AnnouncementModal />
     </SafeAreaProvider>
   );
 }

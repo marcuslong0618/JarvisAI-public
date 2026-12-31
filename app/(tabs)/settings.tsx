@@ -29,6 +29,8 @@ import { useProviderStore } from '@/stores/providerStore';
 import { useVoiceStore } from '@/stores/voiceStore';
 import { getSecureStorageName } from '@/utils/platformStorageLabel';
 import { useAndroidUpdateStore } from '@/stores/androidUpdateStore';
+import { useAnnouncementStore } from '@/stores/announcementStore';
+import { filterUnreadAnnouncements } from '@/services/announcements/announcementService';
 import type { SpeechRatePreset } from '@/services/voice/voiceSettings';
 import type { WebSearchMode } from '@/services/jai/types';
 import { getAppInfo } from '@/services/appInfo';
@@ -68,6 +70,15 @@ export default function SettingsScreen() {
   const theme = useColorTheme();
   const appInfo = getAppInfo();
   const androidHasUpdate = useAndroidUpdateStore((s) => s.hasAvailableUpdate);
+  const announcementItems = useAnnouncementStore((s) => s.items);
+  const announcementReadIds = useAnnouncementStore((s) => s.readIds);
+  const openAllAnnouncements = useAnnouncementStore(
+    (s) => s.openAllAnnouncements,
+  );
+  const unreadAnnouncementCount = filterUnreadAnnouncements(
+    announcementItems,
+    announcementReadIds,
+  ).length;
 
   const user = useAuthStore((state) => state.user);
   const authStatus = useAuthStore((state) => state.status);
@@ -256,6 +267,24 @@ export default function SettingsScreen() {
           icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
           title="开源许可"
           onPress={() => router.push('/licenses')}
+        />
+        <Row
+          icon={{ name: 'megaphone.fill', tone: 'blue' }}
+          onPress={() => void openAllAnnouncements()}
+          right={
+            unreadAnnouncementCount > 0 ? (
+              <View style={styles.updateDotRow}>
+                <View
+                  accessibilityLabel="有未读系统公告"
+                  style={[
+                    styles.announcementUnreadDot,
+                    { backgroundColor: theme.colors.text },
+                  ]}
+                />
+              </View>
+            ) : undefined
+          }
+          title="系统公告"
         />
         <Row
           icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
@@ -709,6 +738,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   updateDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  announcementUnreadDot: {
     width: 8,
     height: 8,
     borderRadius: 4,

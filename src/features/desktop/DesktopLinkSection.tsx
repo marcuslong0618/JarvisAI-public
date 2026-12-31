@@ -97,7 +97,7 @@ export function DesktopLinkSection() {
           ? '已配对的手机只能读写记忆、项目与成本；改设置、注册工作区、导入数据库仍需在电脑端完成。'
           : '打开后手机会在同一 Wi-Fi 内搜索电脑端。找到之后，电脑端会推来一串 6 位数字，请与电脑屏幕上的数字核对一致再允许。'
       }
-      title="接受服务端连接"
+      title="设备互联"
     >
       <View style={styles.toggleRow}>
         <View style={styles.toggleText}>
@@ -109,13 +109,16 @@ export function DesktopLinkSection() {
           </Text>
         </View>
         {busy ? (
-          <ActivityIndicator color={theme.colors.accent} />
+          <ActivityIndicator color={theme.colors.text} />
         ) : (
           <Switch
             accessibilityLabel="允许电脑端连接本机"
             disabled={busy}
+            ios_backgroundColor={theme.colors.bgSecondary}
             onValueChange={(next) => void toggle(next)}
             testID="desktop-link-switch"
+            thumbColor={theme.colors.bg}
+            trackColor={{ false: theme.colors.bgSecondary, true: theme.colors.text }}
             value={enabled}
           />
         )}

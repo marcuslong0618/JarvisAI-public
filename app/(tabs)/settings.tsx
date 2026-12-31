@@ -26,22 +26,18 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useJkgStore } from '@/stores/jkgStore';
 import { usePersonaStore } from '@/stores/personaStore';
 import { useProviderStore } from '@/stores/providerStore';
-import { useVoiceStore } from '@/stores/voiceStore';
 import { getSecureStorageName } from '@/utils/platformStorageLabel';
 import { useAndroidUpdateStore } from '@/stores/androidUpdateStore';
 import { useAnnouncementStore } from '@/stores/announcementStore';
 import { filterUnreadAnnouncements } from '@/services/announcements/announcementService';
-import type { SpeechRatePreset } from '@/services/voice/voiceSettings';
 import type { WebSearchMode } from '@/services/jai/types';
 import { getAppInfo } from '@/services/appInfo';
 import { WebSearchSettingsModal } from '@/features/settings/WebSearchSettingsModal';
 
 /**
- * 设置页（按产品截图重排）。
+ * 设置页（极简黑白灰分组排版）。
  *
- * 结构：头部账户卡 → 账户 / 权限 / 通知 / 外观 / 语言
- *      → 成本 / 记忆 / 关于 / 帮助 → 退出登录。
- * 所有二级入口只指向真实存在的页面；未接入的能力显示「未配置」，不伪造数据。
+ * 结构：顶部账号区 → 通用与外观 → AI 与核心能力 → 设备互联 → 支持与关于 → 退出登录。
  */
 
 const LANGUAGE_LABEL = '简体中文';
@@ -51,14 +47,6 @@ const THEME_OPTIONS: SegmentedControlOption<ThemePreference>[] = [
   { label: '浅色', value: 'light' },
   { label: '深色', value: 'dark' },
 ];
-
-const SPEECH_RATE_OPTIONS: SegmentedControlOption<SpeechRatePreset>[] = [
-  { label: '慢', value: 'slow' },
-  { label: '正常', value: 'normal' },
-  { label: '快', value: 'fast' },
-];
-
-const STT_MODEL_OPTIONS = ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe'] as const;
 
 const WEB_SEARCH_MODE_OPTIONS: SegmentedControlOption<WebSearchMode>[] = [
   { label: '自动', value: 'auto' },
@@ -103,18 +91,13 @@ export default function SettingsScreen() {
   const jkgPhase = useJkgStore((state) => state.phase);
   const [webSearchOpen, setWebSearchOpen] = useState(false);
   const [jaiModelPickerOpen, setJaiModelPickerOpen] = useState(false);
-  const [sttPickerOpen, setSttPickerOpen] = useState(false);
   const [helpFeedbackOpen, setHelpFeedbackOpen] = useState(false);
-  const voiceSettings = useVoiceStore((state) => state.settings);
-  const hydrateVoice = useVoiceStore((state) => state.hydrate);
-  const updateVoiceSettings = useVoiceStore((state) => state.updateSettings);
 
   useEffect(() => {
     void authHydrate();
     void hydratePersonas();
     void hydrateProviders();
-    void hydrateVoice();
-  }, [authHydrate, hydratePersonas, hydrateProviders, hydrateVoice]);
+  }, [authHydrate, hydratePersonas, hydrateProviders]);
 
   const personaName =
     personas.find((persona) => persona.id === activePersonaId)?.name ?? null;
@@ -172,7 +155,7 @@ export default function SettingsScreen() {
           </Text>
           <Text style={[styles.id, { color: theme.colors.textSecondary }]}>
             {user !== null
-              ? `ID: ${user.id}`
+              ? (user.email ?? '点击管理账户与安全')
               : authHydrating
                 ? '正在读取本地凭据'
                 : '登录后可同步账户设置'}
@@ -185,55 +168,130 @@ export default function SettingsScreen() {
         />
       </Pressable>
 
-      <GroupedSection>
+      <GroupedSection title="通用与外观">
         <Row
-          icon={{ name: 'lock.shield.fill', tone: 'blue' }}
           onPress={() => router.push('/account')}
           title="账户与安全"
         />
+        <View style={styles.themeRow}>
+          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>外观主题</Text>
+          <View style={styles.segmentRight}>
+            <SegmentedControl
+              onChange={setThemePreference}
+              options={THEME_OPTIONS}
+              value={themePreference}
+            />
+          </View>
+        </View>
+        <Row
+          title="语言设置"
+          value={LANGUAGE_LABEL}
+        />
         {canUserAccessAdmin(user) ? (
           <Row
-            icon={{ name: 'checkmark.seal.fill', tone: 'purple' }}
             onPress={() => router.push('/users')}
             title="权限管理"
           />
         ) : null}
       </GroupedSection>
 
-      <GroupedSection>
+      <GroupedSection title="AI 与核心能力">
         <Row
-          icon={{ name: 'bell.fill', tone: 'blue' }}
-          title="通知设置"
-          value="未配置"
+          onPress={() => router.push('/personas')}
+          title="当前人格"
+          value={personaName ?? '未设置'}
+        />
+        <Row
+          onPress={() => router.push('/providers')}
+          title="Provider 管理"
         />
         <View style={styles.themeRow}>
-          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>外观与主题</Text>
-          <SegmentedControl
-            onChange={setThemePreference}
-            options={THEME_OPTIONS}
-            value={themePreference}
+          <Text style={[styles.themeLabel, { color: theme.colors.text, flex: 1 }]}>
+            启用智能中枢（JAI）
+          </Text>
+          <Switch
+            ios_backgroundColor={theme.colors.bgSecondary}
+            onValueChange={setJaiEnabled}
+            testID="settings-jai-enabled"
+            thumbColor={theme.colors.bg}
+            trackColor={{ false: theme.colors.bgSecondary, true: theme.colors.text }}
+            value={jaiEnabled}
           />
         </View>
         <Row
-          icon={{ name: 'globe', tone: 'purple' }}
-          title="语言设置"
-          value={LANGUAGE_LABEL}
+          onPress={() => setJaiModelPickerOpen(true)}
+          title="轻量推理模型"
+          value={fastModelLabel}
         />
-      </GroupedSection>
-
-      <GroupedSection>
+        <View style={styles.themeRow} testID="settings-jai-web-search">
+          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
+            自动联网
+          </Text>
+          <View style={styles.segmentRight}>
+            <SegmentedControl
+              onChange={setWebSearchMode}
+              options={WEB_SEARCH_MODE_OPTIONS}
+              value={webSearchMode}
+            />
+          </View>
+        </View>
         <Row
-          icon={{ name: 'dollarsign.circle.fill', tone: 'green' }}
-          onPress={() => router.navigate('/(tabs)/budget')}
-          title="成本控制设置"
-        />
-        <Row
-          icon={{ name: 'books.vertical.fill', tone: 'purple' }}
           onPress={() => router.navigate('/(tabs)/memory')}
           title="记忆"
         />
         <Row
-          icon={{ name: 'info.circle.fill', tone: 'blue' }}
+          onPress={() => router.push('/jkg')}
+          title="知识图谱"
+          value={JKG_LABEL[jkgPhase]}
+        />
+        <Row
+          onPress={() => setWebSearchOpen(true)}
+          title="联网搜索"
+        />
+        <Row
+          onPress={() => router.push('/sandbox')}
+          title="Linux 沙盒"
+        />
+        <Row
+          onPress={() => router.navigate('/(tabs)/budget')}
+          title="成本控制设置"
+        />
+      </GroupedSection>
+
+      <DesktopLinkSection />
+
+      <GroupedSection title="支持与关于">
+        <Row
+          onPress={() => void openAllAnnouncements()}
+          right={
+            unreadAnnouncementCount > 0 ? (
+              <View style={styles.updateDotRow}>
+                <View
+                  accessibilityLabel="有未读系统公告"
+                  style={[
+                    styles.announcementUnreadDot,
+                    { backgroundColor: theme.colors.text },
+                  ]}
+                />
+              </View>
+            ) : undefined
+          }
+          title="系统公告"
+        />
+        <Row
+          onPress={() => setHelpFeedbackOpen(true)}
+          title="帮助与反馈"
+        />
+        <Row
+          onPress={showPrivacy}
+          title="隐私说明"
+          value="查看"
+        />
+        <Row
+          onPress={() => router.push('/licenses')}
+          title="开源许可"
+        />
+        <Row
           onPress={() => router.push('/about')}
           right={
             Platform.OS === 'android' && androidHasUpdate ? (
@@ -263,64 +321,6 @@ export default function SettingsScreen() {
               : (appInfo.version ?? '未提供')
           }
         />
-        <Row
-          icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
-          title="开源许可"
-          onPress={() => router.push('/licenses')}
-        />
-        <Row
-          icon={{ name: 'megaphone.fill', tone: 'blue' }}
-          onPress={() => void openAllAnnouncements()}
-          right={
-            unreadAnnouncementCount > 0 ? (
-              <View style={styles.updateDotRow}>
-                <View
-                  accessibilityLabel="有未读系统公告"
-                  style={[
-                    styles.announcementUnreadDot,
-                    { backgroundColor: theme.colors.text },
-                  ]}
-                />
-              </View>
-            ) : undefined
-          }
-          title="系统公告"
-        />
-        <Row
-          icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
-          onPress={() => setHelpFeedbackOpen(true)}
-          title="帮助与反馈"
-        />
-      </GroupedSection>
-
-      <GroupedSection>
-        <Row
-          icon={{ name: 'person.crop.circle', tone: 'purple' }}
-          onPress={() => router.push('/personas')}
-          title="当前人格"
-          value={personaName ?? '未设置'}
-        />
-        <Row
-          icon={{ name: 'server.rack', tone: 'blue' }}
-          onPress={() => router.push('/providers')}
-          title="Provider 管理"
-        />
-        <Row
-          icon={{ name: 'point.3.connected.trianglepath.dotted', tone: 'teal' }}
-          onPress={() => router.push('/jkg')}
-          title="知识图谱"
-          value={JKG_LABEL[jkgPhase]}
-        />
-        <Row
-          icon={{ name: 'globe', tone: 'blue' }}
-          onPress={() => setWebSearchOpen(true)}
-          title="联网搜索"
-        />
-        <Row
-          icon={{ name: 'terminal', tone: 'purple' }}
-          onPress={() => router.push('/sandbox')}
-          title="Linux 沙盒"
-        />
       </GroupedSection>
 
       {user !== null ? (
@@ -334,250 +334,10 @@ export default function SettingsScreen() {
         </View>
       ) : null}
 
-      <GroupedSection title="智能中枢（JAI）">
-        <View style={styles.themeRow}>
-          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
-            启用智能中枢（JAI）
-          </Text>
-          <Switch
-            onValueChange={setJaiEnabled}
-            testID="settings-jai-enabled"
-            value={jaiEnabled}
-          />
-        </View>
-        <Row
-          icon={{ name: 'hare.fill', tone: 'teal' }}
-          onPress={() => setJaiModelPickerOpen(true)}
-          title="轻量推理模型（省钱路由）"
-          value={fastModelLabel}
-        />
-        <View style={styles.themeRow} testID="settings-jai-web-search">
-          <Text style={[styles.themeLabel, { color: theme.colors.text }]}>
-            自动联网
-          </Text>
-          <View style={{ flex: 1 }}>
-            <SegmentedControl
-              onChange={setWebSearchMode}
-              options={WEB_SEARCH_MODE_OPTIONS}
-              value={webSearchMode}
-            />
-          </View>
-        </View>
-      </GroupedSection>
-
-      <GroupedSection footer="语音功能暂已下线，当前版本不可使用。" title="语音交互">
-        <View style={[styles.themeRow, { opacity: 0.48 }]} pointerEvents="none">
-          <Text style={[styles.themeLabel, { color: theme.colors.textTertiary, flex: 1 }]}>
-            语音模式下自动播报回复
-          </Text>
-          <View
-            style={[
-              styles.comingSoonPill,
-              {
-                backgroundColor: theme.colors.controlBg,
-                borderColor: theme.colors.separator,
-              },
-            ]}
-          >
-            <Text style={[styles.comingSoonText, { color: theme.colors.textSecondary }]}>
-              已下线
-            </Text>
-          </View>
-          <Switch
-            disabled
-            onValueChange={() => {}}
-            testID="settings-voice-autospeak"
-            value={false}
-          />
-        </View>
-        <Row
-          disabled
-          icon={{ name: 'waveform', tone: 'blue' }}
-          right={
-            <View
-              style={[
-                styles.comingSoonPill,
-                {
-                  backgroundColor: theme.colors.controlBg,
-                  borderColor: theme.colors.separator,
-                },
-              ]}
-            >
-              <Text style={[styles.comingSoonText, { color: theme.colors.textSecondary }]}>
-                已下线
-              </Text>
-            </View>
-          }
-          subtitle="语音功能暂已下线"
-          title="语音转文字（STT）服务"
-        />
-        <View style={[styles.themeRow, { opacity: 0.48 }]} pointerEvents="none">
-          <Text style={[styles.themeLabel, { color: theme.colors.textTertiary }]}>
-            播报语速
-          </Text>
-          <View style={{ flex: 1 }}>
-            <SegmentedControl
-              disabled
-              onChange={() => {}}
-              options={SPEECH_RATE_OPTIONS}
-              value={voiceSettings.speechRate}
-            />
-          </View>
-          <View
-            style={[
-              styles.comingSoonPill,
-              {
-                backgroundColor: theme.colors.controlBg,
-                borderColor: theme.colors.separator,
-              },
-            ]}
-          >
-            <Text style={[styles.comingSoonText, { color: theme.colors.textSecondary }]}>
-              已下线
-            </Text>
-          </View>
-        </View>
-      </GroupedSection>
-
-      <GroupedSection title="高级">
-        <Row
-          disabled
-          icon={{ name: 'lock.slash.fill', tone: 'orange' }}
-          right={
-            <View
-              style={[
-                styles.comingSoonPill,
-                {
-                  backgroundColor: theme.colors.controlBg,
-                  borderColor: theme.colors.separator,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.comingSoonText,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                待上线
-              </Text>
-            </View>
-          }
-          subtitle="该功能暂未开放"
-          title="破甲模式"
-        />
-        <Row
-          icon={{ name: 'hand.raised.fill', tone: 'red' }}
-          onPress={showPrivacy}
-          title="隐私说明"
-          value="查看"
-        />
-      </GroupedSection>
-
-      <DesktopLinkSection />
-
       <WebSearchSettingsModal
         onClose={() => setWebSearchOpen(false)}
         visible={webSearchOpen}
       />
-
-      <Modal
-        animationType="slide"
-        onRequestClose={() => setSttPickerOpen(false)}
-        transparent
-        visible={sttPickerOpen}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: theme.colors.bgElevated },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-              选择语音转文字（STT）服务
-            </Text>
-            <ScrollView style={styles.modalList}>
-              <Pressable
-                onPress={() => {
-                  void updateVoiceSettings({ sttProviderId: null });
-                }}
-                style={[
-                  styles.modalItem,
-                  {
-                    borderBottomColor: theme.colors.separator,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                  },
-                ]}
-              >
-                <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
-                  自动选择已启用服务商
-                </Text>
-                {voiceSettings.sttProviderId === null ? (
-                  <Text style={{ color: theme.colors.accent }}>✓</Text>
-                ) : null}
-              </Pressable>
-              {providers
-                .filter((p) => p.enabled)
-                .map((provider) => (
-                  <Pressable
-                    key={provider.id}
-                    onPress={() => {
-                      void updateVoiceSettings({ sttProviderId: provider.id });
-                    }}
-                    style={[
-                      styles.modalItem,
-                      {
-                        borderBottomColor: theme.colors.separator,
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
-                      {provider.name}
-                    </Text>
-                    {voiceSettings.sttProviderId === provider.id ? (
-                      <Text style={{ color: theme.colors.accent }}>✓</Text>
-                    ) : null}
-                  </Pressable>
-                ))}
-              <Text style={[styles.modalTitle, { color: theme.colors.textSecondary, marginTop: spacing.md, fontSize: 13 }]}>
-                STT 模型
-              </Text>
-              {STT_MODEL_OPTIONS.map((modelName) => (
-                <Pressable
-                  key={modelName}
-                  onPress={() => {
-                    void updateVoiceSettings({ sttModel: modelName });
-                  }}
-                  style={[
-                    styles.modalItem,
-                    {
-                      borderBottomColor: theme.colors.separator,
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                    },
-                  ]}
-                >
-                  <Text style={[styles.modalItemText, { color: theme.colors.text }]}>
-                    {modelName}
-                  </Text>
-                  {voiceSettings.sttModel === modelName ? (
-                    <Text style={{ color: theme.colors.accent }}>✓</Text>
-                  ) : null}
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Button
-              onPress={() => setSttPickerOpen(false)}
-              title="完成"
-              variant="secondary"
-            />
-          </View>
-        </View>
-      </Modal>
 
       <Modal
         animationType="slide"
@@ -684,19 +444,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.md,
-    minHeight: 56,
+    minHeight: 50,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  comingSoonPill: {
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  comingSoonText: {
-    ...typography.caption,
-    fontWeight: '600',
+  segmentRight: {
+    flex: 1,
+    alignItems: 'flex-end',
   },
   themeLabel: {
     ...typography.body,
@@ -705,6 +459,7 @@ const styles = StyleSheet.create({
   logoutWrap: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
+    paddingBottom: spacing.xxl + spacing.lg,
   },
   modalBackdrop: {
     backgroundColor: 'rgba(0,0,0,0.45)',

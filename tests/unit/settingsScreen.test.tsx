@@ -59,17 +59,22 @@ describe('settings screen', () => {
     expect(screen.queryByText('user_001')).toBeNull();
     expect(screen.queryByText('ID: user_001')).toBeNull();
 
-    // 按截图分组：账户 / 权限 / 通知 / 外观 / 语言 / 成本 / 记忆 / 关于 / 帮助。
+    // 极简黑白灰分组：通用与外观 / AI 与核心能力 / 设备互联 / 支持与关于。
+    expect(screen.getByText('通用与外观')).toBeTruthy();
+    expect(screen.getByText('AI 与核心能力')).toBeTruthy();
+    expect(screen.getByText('支持与关于')).toBeTruthy();
     expect(screen.getByText('账户与安全')).toBeTruthy();
     // 未登录态按 canUserAccessAdmin(user) 隐藏管理员入口
     expect(screen.queryByText('权限管理')).toBeNull();
-    expect(screen.getByText('通知设置')).toBeTruthy();
-    expect(screen.getByText('外观与主题')).toBeTruthy();
+    // 无效占位项已隐藏
+    expect(screen.queryByText('通知设置')).toBeNull();
+    expect(screen.queryByText('破甲模式')).toBeNull();
+    expect(screen.queryByText('语音交互')).toBeNull();
+    expect(screen.getByText('外观主题')).toBeTruthy();
     expect(screen.getByText('语言设置')).toBeTruthy();
     expect(screen.getByText('成本控制设置')).toBeTruthy();
-    // 导航行改了名字（「记忆管理」→「记忆」），但它仍然指向同一个真实页面。
     expect(screen.getAllByText('记忆').length).toBeGreaterThan(0);
-    expect(screen.getByText('帮助与支持')).toBeTruthy();
+    expect(screen.getByText('帮助与反馈')).toBeTruthy();
 
     // 未登录时不显示退出登录。
     expect(screen.queryByText('退出登录')).toBeNull();

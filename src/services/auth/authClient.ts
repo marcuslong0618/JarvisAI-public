@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import {
   createSseParser,
 } from '@/services/providers/sseParser';
@@ -11,6 +12,7 @@ import {
 } from '@/services/providers/openAICompatibleAdapter';
 import type { OpenAIToolDefinition } from '@/types/tools';
 import type { SecureKeyValueStore } from '@/services/security/apiKeyStore';
+import { ensureValidDeviceFingerprint } from '@/services/auth/deviceFingerprint';
 import { useProviderStore } from '@/stores/providerStore';
 import { redact } from '@/utils/redact';
 import {
@@ -919,6 +921,7 @@ export class JarvisHubClient {
     deviceFingerprint?: string;
     platform?: string;
   }): Promise<CloudQuota> {
+    const deviceFingerprint = await ensureValidDeviceFingerprint(input.deviceFingerprint);
     const res = await this.publicJson<{
       access_token: string;
       refresh_token?: string;
@@ -928,9 +931,8 @@ export class JarvisHubClient {
       body: JSON.stringify({
         email: input.email.trim(),
         code: input.code.trim(),
-        ...(input.deviceFingerprint
-          ? { deviceFingerprint: input.deviceFingerprint }
-          : {}),
+        deviceFingerprint,
+        device_fingerprint: deviceFingerprint,
         platform: input.platform ?? 'mobile',
       }),
     });
@@ -997,7 +999,10 @@ export class JarvisHubClient {
     otp_code: string;
     password: string;
     nickname?: string;
+    deviceFingerprint?: string;
+    platform?: string;
   }): Promise<CloudQuota> {
+    const deviceFingerprint = await ensureValidDeviceFingerprint(input.deviceFingerprint);
     const res = await this.publicJson<{
       access_token: string;
       refresh_token?: string;
@@ -1008,6 +1013,8 @@ export class JarvisHubClient {
         email: input.email.trim(),
         otp_code: input.otp_code.trim(),
         password: input.password,
+        device_fingerprint: deviceFingerprint,
+        platform: input.platform ?? Platform.OS,
         ...(input.nickname?.trim() ? { nickname: input.nickname.trim() } : {}),
       }),
     });

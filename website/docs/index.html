@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JarvisAI 文档中心</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-subtle: #f7f7f8;
+      --bg-elevated: #ffffff;
+      --bg-code: #141416;
+      --text: #111113;
+      --text-secondary: #52525b;
+      --text-muted: #71717a;
+      --text-code: #f4f4f5;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --pill-bg: #111113;
+      --pill-text: #ffffff;
+      --pill-soft: #f1f1f3;
+      --pill-soft-text: #18181b;
+      --accent-soft: #f4f4f5;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 9999px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0c0c0e;
+      --bg-subtle: #141417;
+      --bg-elevated: #18181c;
+      --bg-code: #09090b;
+      --text: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --text-muted: #8e8e98;
+      --text-code: #f4f4f5;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --pill-bg: #f4f4f5;
+      --pill-text: #09090b;
+      --pill-soft: #222226;
+      --pill-soft-text: #f4f4f5;
+      --accent-soft: #1e1e22;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-name {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-soft);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .main-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--pill-bg);
+      color: var(--pill-text);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 11px;
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 185px;
+      padding: 7px 12px 7px 32px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.16s ease, width 0.2s ease;
+    }
+
+    .search-input:focus {
+      border-color: var(--text);
+      width: 225px;
+    }
+
+    .icon-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .icon-pill:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+    }
+
+    .icon-pill svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    /* Mobile Sub-bar */
+    .mobile-tabs-bar {
+      display: none;
+      padding: 0 16px 12px;
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Main Layout */
+    .layout {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 78px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .toc-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 8px 10px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toc-link {
+      display: block;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-link:hover {
+      background: var(--bg-subtle);
+      color: var(--text);
+    }
+
+    .toc-link.active {
+      background: var(--pill-soft);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .sidebar-card {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .sidebar-card strong {
+      display: block;
+      color: var(--text);
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .sidebar-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .mini-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      transition: border-color 0.15s ease;
+    }
+
+    .mini-pill:hover {
+      border-color: var(--text);
+    }
+
+    /* Content */
+    .content {
+      min-width: 0;
+    }
+
+    .doc-panel {
+      display: none;
+    }
+
+    .doc-panel.active {
+      display: block;
+    }
+
+    .hero {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 680px;
+    }
+
+    .section {
+      margin-bottom: 36px;
+      scroll-margin-top: 84px;
+    }
+
+    .section h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+
+    .section p {
+      margin: 0 0 14px;
+      font-size: 14.5px;
+      color: var(--text-secondary);
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      padding: 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      box-shadow: var(--shadow);
+    }
+
+    .card-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 15.5px;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .kv-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kv-item {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .kv-item span {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .kv-item code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .callout {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      margin: 14px 0;
+    }
+
+    .callout strong {
+      color: var(--text);
+    }
+
+    /* Endpoints */
+    .endpoint-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      margin-bottom: 10px;
+    }
+
+    .method-badge {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .method-badge.soft {
+      background: var(--pill-soft);
+      color: var(--pill-soft-text);
+      border: 1px solid var(--border);
+    }
+
+    .endpoint-path {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .endpoint-desc {
+      margin-top: 4px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Code Tabs */
+    .code-shell {
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--bg-code);
+      color: var(--text-code);
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid #27272a;
+      background: #18181b;
+      flex-wrap: wrap;
+    }
+
+    .code-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .code-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: #a1a1aa;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .code-tab:hover {
+      color: #ffffff;
+    }
+
+    .code-tab.active {
+      background: #f4f4f5;
+      color: #09090b;
+    }
+
+    .copy-btn {
+      border: 1px solid #3f3f46;
+      background: #27272a;
+      color: #f4f4f5;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: #3f3f46;
+    }
+
+    .code-pre {
+      margin: 0;
+      padding: 16px 18px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    td {
+      color: var(--text-secondary);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    td code, p code, li code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: var(--pill-soft);
+      color: var(--text);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    /* Accordion FAQ */
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      overflow: hidden;
+    }
+
+    .faq-q {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 600;
+      text-align: left;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .faq-q span.plus {
+      font-size: 18px;
+      line-height: 1;
+      color: var(--text-muted);
+      transition: transform 0.16s ease;
+    }
+
+    .faq-item.open .faq-q span.plus {
+      transform: rotate(45deg);
+    }
+
+    .faq-a {
+      display: none;
+      padding: 0 16px 15px;
+      font-size: 13.8px;
+      color: var(--text-secondary);
+    }
+
+    .faq-item.open .faq-a {
+      display: block;
+    }
+
+    /* Steps */
+    .step-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .step-item {
+      display: flex;
+      gap: 14px;
+      padding: 15px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+    }
+
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .step-body strong {
+      display: block;
+      font-size: 14.5px;
+      margin-bottom: 3px;
+    }
+
+    .step-body p {
+      margin: 0;
+      font-size: 13.5px;
+    }
+
+    /* Search Result Banner */
+    .search-status {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 18px;
+    }
+
+    .search-status.visible {
+      display: flex;
+    }
+
+    .clear-search-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+    }
+
+    .hidden-by-search {
+      display: none !important;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 60;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .topbar-inner .main-tabs {
+        display: none;
+      }
+
+      .mobile-tabs-bar {
+        display: block;
+      }
+
+      .mobile-tabs-bar .main-tabs {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .mobile-tabs-bar .tab-btn {
+        flex: 1;
+        text-align: center;
+      }
+
+      .search-input {
+        width: 130px;
+      }
+
+      .search-input:focus {
+        width: 165px;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        gap: 20px;
+        padding-top: 18px;
+      }
+
+      .sidebar {
+        position: static;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 16px;
+      }
+
+      .toc-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .toc-link {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        padding: 5px 12px;
+        font-size: 12.5px;
+      }
+
+      .sidebar-card {
+        display: none;
+      }
+
+      .card-grid,
+      .kv-list {
+        grid-template-columns: 1fr;
+      }
+
+      .hero h1 {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">J</span>
+        <span class="brand-name">JarvisAI</span>
+        <span class="brand-tag">Docs</span>
+      </div>
+
+      <nav class="main-tabs" aria-label="文档板块">
+        <button type="button" class="tab-btn active" data-tab="help">使用帮助</button>
+        <button type="button" class="tab-btn" data-tab="api">开放 API</button>
+        <button type="button" class="tab-btn" data-tab="dev">App 开发</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="searchInput" class="search-input" type="search" placeholder="搜索文档内容..." aria-label="搜索文档内容" />
+        </div>
+        <button type="button" id="themeToggle" class="icon-pill" aria-label="切换深浅色主题">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span id="themeText">深色</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-tabs-bar">
+      <nav class="main-tabs" aria-label="移动端文档板块">
+        <button type="button" class="tab-btn active" data-tab="help">使用帮助</button>
+        <button type="button" class="tab-btn" data-tab="api">开放 API</button>
+        <button type="button" class="tab-btn" data-tab="dev">App 开发</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div>
+        <div class="toc-title">本页目录</div>
+        <ul id="tocList" class="toc-list"></ul>
+      </div>
+
+      <div class="sidebar-card">
+        <strong>快速入口</strong>
+        <div>文档中心地址为 <code>trumpcard.cn/docs</code>，随时查阅使用说明、开放 API 与开源开发指南。</div>
+        <div class="sidebar-links">
+          <a class="mini-pill" href="https://trumpcard.cn" target="_blank" rel="noopener">官网</a>
+          <a class="mini-pill" href="https://console.trumpcard.cn" target="_blank" rel="noopener">控制台</a>
+          <a class="mini-pill" href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="searchStatus" class="search-status">
+        <span id="searchStatusText"></span>
+        <button type="button" id="clearSearchBtn" class="clear-search-btn">清除筛选</button>
+      </div>
+
+      <!-- TAB 1: HELP -->
+      <section id="panel-help" class="doc-panel active" data-panel="help">
+        <div class="hero">
+          <span class="eyebrow">trumpcard.cn/docs#help</span>
+          <h1>使用帮助与常见问题</h1>
+          <p>覆盖 JarvisAI 客户端快速上手、模型与额度管理、常见网络及登录问题排查，以及应用内反馈入口说明。</p>
+        </div>
+
+        <div class="section" id="help-start" data-toc="快速上手" data-search="快速上手 下载 登录 账户与安全 账户与额度 模型 思考强度 附件 长文本 成本控制">
+          <h2>快速上手</h2>
+          <ol class="step-list">
+            <li class="step-item">
+              <span class="step-num">1</span>
+              <div class="step-body">
+                <strong>登录或注册 JarvisHub 账号</strong>
+                <p>打开 App 底部「设置」→「账户与安全」进入「账户与额度」，支持密码或邮箱验证码登录，默认连接官方云端 <code>https://api.trumpcard.cn</code>。登录成功后会自动拉取可用模型列表，并支持 CDK 兑换码充值与云端偏好同步。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">2</span>
+              <div class="step-body">
+                <strong>选择模型、思考强度与长文本附件</strong>
+                <p>在「聊天」页输入区可直接切换当前模型，并按模型能力调节思考强度（<code>默认</code> / <code>低</code> / <code>中</code> / <code>高</code>）；粘贴超过 4000 字符的长文本时会自动折叠为本地文本附件胶囊，避免撑爆输入框。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">3</span>
+              <div class="step-body">
+                <strong>管理预算与消耗明细</strong>
+                <p>在底部「成本控制」页（或「设置」→「成本控制设置」）可查看积分消耗明细与趋势，自定义月度预算上限和提醒阈值，避免误消耗额度。</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="section" id="help-network" data-toc="网络与登录排查" data-search="4G SSLHandshakeException 连接重置 掉登录 网络排查 切后台 Provider BYOK">
+          <h2>网络与登录排查</h2>
+          <div class="faq-list">
+            <div class="faq-item open">
+              <button type="button" class="faq-q">
+                <span>4G 移动网络下偶发连接中断或 TLS 握手失败怎么办？</span>
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a">
+                部分移动网络在弱信号或基站切换时会重置 TLS 连接。客户端已内置自动短退避重试；若仍提示网络波动，可先重试一次、开关飞行模式或切换 Wi-Fi。如果持续复现，可在 App「设置」→「帮助与支持 / 帮助与反馈」或官方 QQ 群反馈，并附上 App 版本与系统信息以便定位。
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>切后台或重新打开软件时，为什么偶尔闪一下未登录？</span>
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a">
+                客户端会在启动时从系统安全存储还原本地凭证，并在网络抖动时避免误清登录态。如果遇到需要重新登录，通常是凭证已过期或在其它设备主动下线，重新登录即可恢复云端配置。
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <button type="button" class="faq-q">
+                <span>如何配置自己的第三方 OpenAI 兼容服务（BYOK）？</span>
+                <span class="plus">+</span>
+              </button>
+              <div class="faq-a">
+                在「设置」→「Provider 管理」中可添加或编辑自定义服务商地址与个人 API Key；也可以在「账户与额度」中填写自定义云端服务器地址。所有密钥仅写入设备本地安全存储（Android Keystore / iOS Keychain）。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section" id="help-feedback" data-toc="反馈与社区" data-search="帮助与支持 帮助与反馈 Bug 提交 QQ群 678591767 社区 Issue">
+          <h2>反馈渠道与官方社区</h2>
+          <div class="card-grid">
+            <div class="card">
+              <div class="card-label">问题反馈</div>
+              <h3>提交 Bug 与功能建议</h3>
+              <p>可在 App「设置」→「帮助与支持 / 帮助与反馈」入口（持续接入中）提交问题，或直接在 <a href="https://github.com/marcuslong0618/JarvisAI-public/issues" target="_blank" rel="noopener"><code>GitHub Issues</code></a> 附上复现步骤与版本信息。</p>
+            </div>
+            <div class="card">
+              <div class="card-label">社区交流</div>
+              <h3>官方 QQ 交流群</h3>
+              <p>版本通知、内测交流与使用答疑可在官方 QQ 群 <code>678591767</code> 参与，公开代码讨论也可前往 GitHub Discussions。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: OPEN API -->
+      <section id="panel-api" class="doc-panel" data-panel="api">
+        <div class="hero">
+          <span class="eyebrow">trumpcard.cn/docs#api</span>
+          <h1>开放 API 接入指南</h1>
+          <p>通过「开放 API Key / 外接 API 到第三方工具」，你可以在 Cherry Studio、Chatbox、Cline、Cursor 或自有脚本中以标准 OpenAI 协议调用 JarvisHub 模型能力。</p>
+        </div>
+
+        <div class="section" id="api-base" data-toc="基础配置" data-search="open.trumpcard.cn Base URL Bearer API Key 控制台 申请">
+          <h2>基础接入信息</h2>
+          <div class="kv-list">
+            <div class="kv-item">
+              <span>Base URL</span>
+              <code>https://open.trumpcard.cn/v1</code>
+            </div>
+            <div class="kv-item">
+              <span>鉴权请求头</span>
+              <code>Authorization: Bearer jv-live-...</code>
+            </div>
+            <div class="kv-item">
+              <span>协议格式</span>
+              <code>OpenAI Compatible / SSE</code>
+            </div>
+          </div>
+          <div class="callout">
+            <strong>如何获取开放 API Key：</strong>登录 <a href="https://console.trumpcard.cn" target="_blank" rel="noopener"><code>console.trumpcard.cn</code></a> 提交「开放 API Key」开通申请。审核通过后可在控制台创建并管理密钥（明文仅展示一次，请妥善保存；若申请未通过，控制台会直接展示具体拒绝原因）。
+          </div>
+        </div>
+
+        <div class="section" id="api-endpoints" data-toc="公开接口" data-search="v1/models v1/chat/completions stream reasoning_effort 接口列表">
+          <h2>公开接口一览</h2>
+          <div class="endpoint-row">
+            <span class="method-badge soft">GET</span>
+            <div>
+              <div class="endpoint-path">/v1/models</div>
+              <div class="endpoint-desc">返回当前账号可调用的实时模型列表。建议始终以该接口或控制台页面为准，不在代码中硬编码易变模型名。</div>
+            </div>
+          </div>
+          <div class="endpoint-row">
+            <span class="method-badge">POST</span>
+            <div>
+              <div class="endpoint-path">/v1/chat/completions</div>
+              <div class="endpoint-desc">标准对话补全接口，支持 <code>stream: true</code> 流式输出、多轮 <code>messages</code>、工具调用（Function Calling）以及支持推理模型的 <code>reasoning_effort</code> 参数。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section" id="api-examples" data-toc="调用示例" data-search="curl Python Node.js OpenAI SDK Cherry Studio Chatbox Cline Cursor">
+          <h2>调用示例与第三方客户端</h2>
+          <div class="code-shell">
+            <div class="code-header">
+              <div class="code-tabs" role="tablist">
+                <button type="button" class="code-tab active" data-lang="curl">cURL</button>
+                <button type="button" class="code-tab" data-lang="python">Python</button>
+                <button type="button" class="code-tab" data-lang="node">Node.js</button>
+                <button type="button" class="code-tab" data-lang="clients">第三方客户端</button>
+              </div>
+              <button type="button" id="copyCodeBtn" class="copy-btn">复制代码</button>
+            </div>
+            <pre id="codeBlock" class="code-pre"></pre>
+          </div>
+        </div>
+
+        <div class="section" id="api-errors" data-toc="状态码说明" data-search="400 401 402 403 429 500 502 错误码 排查">
+          <h2>常见状态码说明</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>状态码</th>
+                  <th>常见原因</th>
+                  <th>处理建议</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>400</code></td>
+                  <td>请求参数不兼容（例如部分模型不支持自定义 <code>temperature</code>）或 JSON 格式错误</td>
+                  <td>检查请求体字段，或移除非默认采样参数后重试</td>
+                </tr>
+                <tr>
+                  <td><code>401</code></td>
+                  <td>开放 API Key 无效、格式错误或已被吊销</td>
+                  <td>前往控制台确认密钥状态，必要时重新创建</td>
+                </tr>
+                <tr>
+                  <td><code>402</code></td>
+                  <td>账号可用积分余额不足</td>
+                  <td>登录控制台查看剩余额度与消耗记录</td>
+                </tr>
+                <tr>
+                  <td><code>403</code></td>
+                  <td>开放 API 权限尚未通过审批或已被吊销</td>
+                  <td>登录控制台查看审批状态与具体说明，符合条件可重新提交申请</td>
+                </tr>
+                <tr>
+                  <td><code>429</code></td>
+                  <td>触发并发或单位时间频率限制</td>
+                  <td>降低并发频率，增加指数退避重试</td>
+                </tr>
+                <tr>
+                  <td><code>500 / 502</code></td>
+                  <td>模型服务临时波动</td>
+                  <td>稍候 1–3 秒重试，持续异常请通过反馈渠道联系我们</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: APP DEV -->
+      <section id="panel-dev" class="doc-panel" data-panel="dev">
+        <div class="hero">
+          <span class="eyebrow">trumpcard.cn/docs#dev</span>
+          <h1>App 开发与开源贡献</h1>
+          <p>JarvisAI 客户端采用开放核心（Open-Core）架构：客户端源码以 <code>Apache-2.0</code> 协议开源，欢迎二次开发、多端适配（如鸿蒙 / 桌面端）与社区 PR。</p>
+        </div>
+
+        <div class="section" id="dev-arch" data-toc="架构与仓库" data-search="Apache-2.0 GPLv2 架构 JarvisAI-public jarvis-minilinux-plugin 开源 目录">
+          <h2>仓库结构与核心目录</h2>
+          <div class="card-grid">
+            <div class="card">
+              <div class="card-label">主客户端 · Apache-2.0</div>
+              <h3><a href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener">JarvisAI-public</a></h3>
+              <p>基于 Expo（<code>~58.1</code>）/ React Native（<code>0.88</code>）/ TypeScript（<code>~6.0</code>）/ Zustand（<code>5.1</code>）构建的跨端客户端与桌面端统一开源仓，含对话引擎、SSE 流式解析、工具时序修复、长文本附件、成本控制与极简黑白灰组件。</p>
+            </div>
+            <div class="card">
+              <div class="card-label">独立插件 · GPLv2</div>
+              <h3><a href="https://github.com/marcuslong0618/jarvis-minilinux-plugin" target="_blank" rel="noopener">jarvis-minilinux-plugin</a></h3>
+              <p>Android <code>arm64-v8a</code> 独立插件仓库（PRoot + Alpine Linux），以松耦合 AIDL 桥接方式为主客户端提供本地命令行与沙箱扩展能力。</p>
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>核心目录</th>
+                  <th>职责速览</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>app/</code></td>
+                  <td>Expo Router 移动端页面路由（底部 Tab <code>聊天 / 记忆 / 成本控制 / 设置</code> 及 <code>account</code>、<code>providers</code>、<code>personas</code>、<code>files</code>、<code>sandbox</code> 等二级页）</td>
+                </tr>
+                <tr>
+                  <td><code>src/features/</code></td>
+                  <td>按业务域组织的功能模块（对话、设置、服务商、人格、记忆与知识图谱、桌面配对与沙盒）</td>
+                </tr>
+                <tr>
+                  <td><code>src/services/</code></td>
+                  <td>核心服务层（<code>ai/</code> 流式对话与工具修复、<code>auth/</code> 云端会话、<code>multimodal/</code> 附件、<code>database/</code> SQLite、<code>security/</code> 安全存储、<code>updates/</code> 等）</td>
+                </tr>
+                <tr>
+                  <td><code>src/stores/</code> &amp; <code>src/components/</code></td>
+                  <td>Zustand 全局状态管理与极简黑白灰 UI / 可视化组件库</td>
+                </tr>
+                <tr>
+                  <td><code>desktop/</code></td>
+                  <td>macOS / Windows 轻量化桌面端（Tauri 2 原生外壳、Python 本地守护进程与 React 控制台）</td>
+                </tr>
+                <tr>
+                  <td><code>tests/</code></td>
+                  <td>Jest 单元、集成与数据库测试套件</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            <strong>前后端解耦说明：</strong>开源客户端仅通过标准 HTTPS / SSE 接口与云端通信，不依赖私有服务端代码。你可以直接对接官方云端，也可以接入自建 OpenAI 兼容后端。
+          </div>
+        </div>
+
+        <div class="section" id="dev-setup" data-toc="本地运行" data-search="git clone npm install typecheck check:secrets expo start 本地调试 测试 运行命令">
+          <h2>本地环境与运行命令</h2>
+          <p>建议环境：Node.js 20+、npm、Git；如需运行或打包原生端，按平台准备 Android Studio / Xcode（桌面端另需 Python 3.13 与 Rust 工具链）。</p>
+          <div class="code-shell">
+            <div class="code-header">
+              <div class="code-tabs" role="tablist">
+                <button type="button" class="code-tab active" data-dev-cmd="setup">安装与测试</button>
+                <button type="button" class="code-tab" data-dev-cmd="run">启动与调试</button>
+              </div>
+              <button type="button" id="copyDevBtn" class="copy-btn">复制命令</button>
+            </div>
+            <pre id="devCodeBlock" class="code-pre"></pre>
+          </div>
+          <p style="margin-top: 10px;">上述脚本与仓库根目录 <code>package.json</code> 保持同步，桌面端构建脚本见 <code>README.md</code>。</p>
+        </div>
+
+        <div class="section" id="dev-porting" data-toc="多端适配清单" data-search="鸿蒙 HarmonyOS 桌面端 多端适配 SecureStore SSE 工作区 桥接">
+          <h2>多端适配核心能力清单</h2>
+          <p>如果你正在将 JarvisAI 移植到鸿蒙（推荐独立目录隔离，遵循 <code>Apache-2.0</code>）、桌面端或其他原生平台，只需对齐以下 4 个核心适配层即可跑通完整体验：</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>适配层</th>
+                  <th>职责说明</th>
+                  <th>接口对齐要点</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>网络与 SSE 流</strong></td>
+                  <td>发起云端或自定义 OpenAI 兼容请求并逐块读取流式响应</td>
+                  <td>支持手动取消（Abort）、TLS 抖动退避重试、<code>reasoning_content</code> 解析与单飞 Token 刷新</td>
+                </tr>
+                <tr>
+                  <td><strong>安全存储与本地库</strong></td>
+                  <td>持久化登录凭证、自定义 API Key、本地会话与记忆数据</td>
+                  <td>密钥仅写入系统级 Keystore / Keychain / SecureStore，严禁落明文日志或普通 SQLite 表</td>
+                </tr>
+                <tr>
+                  <td><strong>会话与工具修复</strong></td>
+                  <td>维护多轮消息结构、<code>tool_calls</code> / <code>tool</code> 回执时序修复与出站脱敏</td>
+                  <td>复用或对齐 <code>src/services/ai/</code> 协议语义与 4000 字符长文本附件折叠行为</td>
+                </tr>
+                <tr>
+                  <td><strong>本地工作区与沙盒（可选）</strong></td>
+                  <td>文件读写、HTML/可视化卡片预览、远程桌面桥接或命令行执行</td>
+                  <td>按目标平台能力渐进增强，保留操作确认闸门，无沙箱环境平滑降级</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section" id="dev-pr" data-toc="提 PR 指南" data-search="Pull Request PR 贡献 规范 协议 Apache-2.0 GPLv2 激励">
+          <h2>提交 PR 与开源协议</h2>
+          <ol class="step-list">
+            <li class="step-item">
+              <span class="step-num">1</span>
+              <div class="step-body">
+                <strong>确认改动范围与分支命名</strong>
+                <p>从 <code>main</code> 拉取聚焦分支（如 <code>feat/简短描述</code> 或 <code>fix/简短描述</code>）；大型特性或鸿蒙等多端移植建议先开 Issue 对齐目录隔离与接口设计。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">2</span>
+              <div class="step-body">
+                <strong>通过本地质量与安全门禁</strong>
+                <p>提 PR 前请确保 <code>npm run typecheck</code>、<code>npm test</code> 与 <code>npm run check:secrets</code> 全部通过；保持极简黑白灰 UI 风格，严禁提交个人 API Key、证书或本机绝对路径。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">3</span>
+              <div class="step-body">
+                <strong>开源协议与贡献者鸣谢</strong>
+                <p>主客户端代码与文档采用 <code>Apache-2.0</code> 协议（提交 PR 即按 Apache-2.0 授权），独立安卓沙盒插件采用 <code>GPLv2</code> 协议；品牌标识与云端商业服务保留所有权利（见仓库 <code>NOTICE</code>）。合入贡献将纳入鸣谢名单并按规范发放社区权益。</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const CODE_SNIPPETS = {
+        curl: `curl https://open.trumpcard.cn/v1/chat/completions \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer jv-live-your-api-key" \\
+  -d '{
+    "model": "<从 /v1/models 获取的模型名>",
+    "messages": [
+      { "role": "user", "content": "用三句话介绍 JarvisAI" }
+    ],
+    "stream": true
+  }'`,
+        python: `from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://open.trumpcard.cn/v1",
+    api_key="jv-live-your-api-key",
+)
+
+stream = client.chat.completions.create(
+    model="<从 /v1/models 获取的模型名>",
+    messages=[{"role": "user", "content": "用三句话介绍 JarvisAI"}],
+    stream=True,
+)
+
+for chunk in stream:
+    delta = chunk.choices[0].delta.content
+    if delta:
+        print(delta, end="", flush=True)`,
+        node: `import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "https://open.trumpcard.cn/v1",
+  apiKey: process.env.JARVIS_API_KEY,
+});
+
+const stream = await client.chat.completions.create({
+  model: "<从 /v1/models 获取的模型名>",
+  messages: [{ role: "user", content: "用三句话介绍 JarvisAI" }],
+  stream: true,
+});
+
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
+}`,
+        clients: `适用客户端：Cherry Studio / Chatbox / Cline / Cursor / Open WebUI
+
+1. 协议类型：选择「OpenAI 兼容（OpenAI Compatible）」
+2. API 地址：https://open.trumpcard.cn/v1
+3. API 密钥：填写控制台生成的 jv-live-... 开放 API Key
+4. 模型列表：点击客户端内的「获取模型」自动拉取 /v1/models`
+      };
+
+      const DEV_SNIPPETS = {
+        setup: `git clone https://github.com/marcuslong0618/JarvisAI-public.git
+cd JarvisAI-public
+npm install
+npm run typecheck
+npm test
+npm run check:secrets`,
+        run: `# 启动 Expo 开发服务器（配合 Expo Go 扫码）
+npm start
+
+# 运行原生端或 Web 预览
+npm run android
+npm run ios
+npm run web`
+      };
+
+      const state = {
+        tab: "help",
+        lang: "curl",
+        devCmd: "setup",
+        query: "",
+        theme: "light"
+      };
+
+      const tabBtns = document.querySelectorAll(".tab-btn");
+      const panels = document.querySelectorAll(".doc-panel");
+      const tocList = document.getElementById("tocList");
+      const codeTabs = document.querySelectorAll(".code-tab[data-lang]");
+      const devCodeTabs = document.querySelectorAll(".code-tab[data-dev-cmd]");
+      const codeBlock = document.getElementById("codeBlock");
+      const copyCodeBtn = document.getElementById("copyCodeBtn");
+      const copyDevBtn = document.getElementById("copyDevBtn");
+      const devCodeBlock = document.getElementById("devCodeBlock");
+      const searchInput = document.getElementById("searchInput");
+      const searchStatus = document.getElementById("searchStatus");
+      const searchStatusText = document.getElementById("searchStatusText");
+      const clearSearchBtn = document.getElementById("clearSearchBtn");
+      const themeToggle = document.getElementById("themeToggle");
+      const themeText = document.getElementById("themeText");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast("已复制到剪贴板"),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("已复制到剪贴板");
+        } catch (e) {
+          showToast("复制失败，请手动选中复制");
+        }
+        document.body.removeChild(ta);
+      }
+
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        themeText.textContent = theme === "dark" ? "浅色" : "深色";
+        try {
+          localStorage.setItem("jarvis_docs_theme", theme);
+        } catch (e) {}
+      }
+
+      function renderToc() {
+        const activePanel = document.querySelector(`.doc-panel[data-panel="${state.tab}"]`);
+        if (!activePanel) return;
+        const sections = activePanel.querySelectorAll(".section:not(.hidden-by-search)");
+        tocList.innerHTML = "";
+        sections.forEach((sec, idx) => {
+          const li = document.createElement("li");
+          const a = document.createElement("a");
+          a.className = "toc-link" + (idx === 0 ? " active" : "");
+          a.href = "#" + sec.id;
+          a.textContent = sec.getAttribute("data-toc") || sec.querySelector("h2")?.textContent || "";
+          a.addEventListener("click", (e) => {
+            e.preventDefault();
+            tocList.querySelectorAll(".toc-link").forEach((l) => l.classList.remove("active"));
+            a.classList.add("active");
+            sec.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          li.appendChild(a);
+          tocList.appendChild(li);
+        });
+      }
+
+      function renderCode() {
+        codeBlock.textContent = CODE_SNIPPETS[state.lang] || CODE_SNIPPETS.curl;
+        codeTabs.forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-lang") === state.lang);
+        });
+      }
+
+      function renderDevCode() {
+        devCodeBlock.textContent = DEV_SNIPPETS[state.devCmd] || DEV_SNIPPETS.setup;
+        devCodeTabs.forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-dev-cmd") === state.devCmd);
+        });
+      }
+
+      function switchTab(tab, keepScroll) {
+        if (!["help", "api", "dev"].includes(tab)) return;
+        state.tab = tab;
+        tabBtns.forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === tab);
+        });
+        panels.forEach((panel) => {
+          panel.classList.toggle("active", panel.getAttribute("data-panel") === tab);
+        });
+        applySearchFilter();
+        if (!keepScroll) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+
+      function applySearchFilter() {
+        const q = state.query.trim().toLowerCase();
+        const activePanel = document.querySelector(`.doc-panel[data-panel="${state.tab}"]`);
+        if (!activePanel) return;
+
+        const sections = activePanel.querySelectorAll(".section");
+        if (!q) {
+          sections.forEach((s) => s.classList.remove("hidden-by-search"));
+          searchStatus.classList.remove("visible");
+          renderToc();
+          return;
+        }
+
+        let matchInActive = 0;
+        sections.forEach((s) => {
+          const hay = ((s.getAttribute("data-search") || "") + " " + s.textContent).toLowerCase();
+          const hit = hay.includes(q);
+          s.classList.toggle("hidden-by-search", !hit);
+          if (hit) matchInActive++;
+        });
+
+        if (matchInActive === 0) {
+          // Check if another tab has a match and switch automatically
+          for (const candidate of ["help", "api", "dev"]) {
+            if (candidate === state.tab) continue;
+            const p = document.querySelector(`.doc-panel[data-panel="${candidate}"]`);
+            const secs = p.querySelectorAll(".section");
+            let found = false;
+            secs.forEach((s) => {
+              const hay = ((s.getAttribute("data-search") || "") + " " + s.textContent).toLowerCase();
+              if (hay.includes(q)) found = true;
+            });
+            if (found) {
+              state.tab = candidate;
+              tabBtns.forEach((btn) => btn.classList.toggle("active", btn.getAttribute("data-tab") === candidate));
+              panels.forEach((panel) => panel.classList.toggle("active", panel.getAttribute("data-panel") === candidate));
+              applySearchFilter();
+              return;
+            }
+          }
+        }
+
+        searchStatusText.textContent =
+          matchInActive > 0
+            ? `在当前板块找到 ${matchInActive} 处匹配「${state.query.trim()}」`
+            : `未找到包含「${state.query.trim()}」的文档章节`;
+        searchStatus.classList.add("visible");
+        renderToc();
+      }
+
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
+      codeTabs.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.lang = btn.getAttribute("data-lang");
+          renderCode();
+        });
+      });
+
+      devCodeTabs.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.devCmd = btn.getAttribute("data-dev-cmd");
+          renderDevCode();
+        });
+      });
+
+      copyCodeBtn.addEventListener("click", () => copyText(codeBlock.textContent));
+      copyDevBtn.addEventListener("click", () => copyText(devCodeBlock.textContent));
+
+      document.querySelectorAll(".faq-q").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          btn.closest(".faq-item").classList.toggle("open");
+        });
+      });
+
+      searchInput.addEventListener("input", (e) => {
+        state.query = e.target.value;
+        applySearchFilter();
+      });
+
+      clearSearchBtn.addEventListener("click", () => {
+        state.query = "";
+        searchInput.value = "";
+        applySearchFilter();
+      });
+
+      themeToggle.addEventListener("click", () => {
+        applyTheme(state.theme === "dark" ? "light" : "dark");
+      });
+
+      // Init theme & hash
+      let savedTheme = "light";
+      try {
+        savedTheme = localStorage.getItem("jarvis_docs_theme") || "light";
+      } catch (e) {}
+      applyTheme(savedTheme);
+
+      const initialHash = (window.location.hash || "").replace("#", "");
+      if (["help", "api", "dev"].includes(initialHash)) {
+        state.tab = initialHash;
+      }
+      renderCode();
+      renderDevCode();
+      switchTab(state.tab, true);
+    })();
+  </script>
+</body>
+</html>

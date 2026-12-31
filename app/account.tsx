@@ -620,7 +620,15 @@ export default function AccountScreen() {
           </View>
         </GroupedSection>
 
-        {!cloud.loggedIn || !quota ? (
+        {cloud.authHydrating ? (
+          <GroupedSection title="账户状态">
+            <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+              <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>
+                正在恢复本地登录态…
+              </Text>
+            </View>
+          </GroupedSection>
+        ) : !cloud.loggedIn || !quota ? (
           <GroupedSection
             footer="登录成功后将自动拉取云端可用模型；若未配置本地 BYOK Key，将自动默认选中首个云端模型。"
             title="登录 / 注册"

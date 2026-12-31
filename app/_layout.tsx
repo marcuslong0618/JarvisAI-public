@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PairingConfirmModal } from '@/components/pairing/PairingConfirmModal';
 import { AndroidUpdateModal } from '@/components/updates/AndroidUpdateModal';
 import { useColorTheme } from '@/hooks/useColorTheme';
+import { jarvisHubClient } from '@/services/auth/authClient';
+import { useAuthStore } from '@/stores/authStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useDesktopLinkStore } from '@/stores/desktopLinkStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -32,6 +35,25 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrateDesktopLink();
   }, [hydrateDesktopLink]);
+
+  // 启动时还原云端登录态，并监听切回前台时做单飞静默校验（网络波动不掉登录）
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+  useEffect(() => {
+    void jarvisHubClient.hydrate();
+    void useAuthStore.getState().hydrate();
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
+      if ((prev === 'background' || prev === 'inactive') && nextState === 'active') {
+        void jarvisHubClient.hydrate();
+        void useAuthStore.getState().hydrate();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     void confirmAndroidOtaBootSuccess();

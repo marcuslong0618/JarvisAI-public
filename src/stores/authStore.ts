@@ -29,6 +29,8 @@ type AuthStatus = 'idle' | 'loading' | 'signedIn' | 'signedOut';
 
 type AuthState = {
   status: AuthStatus;
+  /** 本地登录态是否仍在还原中；为 true 时 UI 不得闪烁「未登录」。 */
+  authHydrating: boolean;
   user: AuthUser | null;
   /** 最近一次操作的用户可读错误；无错误为 null。 */
   error: string | null;
@@ -85,57 +87,92 @@ async function clearTokens() {
   await SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => undefined);
 }
 
+let authHydrateInFlight: Promise<void> | null = null;
+
+function isDefinitiveAuthFailure(error: unknown): boolean {
+  if (!(error instanceof AuthError)) {
+    return false;
+  }
+  return (
+    error.httpStatus === 401 ||
+    error.httpStatus === 403 ||
+    error.code === 'UNAUTHORIZED' ||
+    error.code === 'FORBIDDEN'
+  );
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'idle',
+  authHydrating: true,
   user: null,
   error: null,
 
   hydrate: async () => {
-    if (get().status !== 'idle') {
+    if (authHydrateInFlight !== null) {
+      return authHydrateInFlight;
+    }
+    if (get().status === 'signedIn' && !get().authHydrating) {
       return;
     }
-    try {
-      const token = await SecureStore.getItemAsync(TOKEN_KEY);
-      if (token === null) {
-        useProviderStore.getState().clearCloudModels();
-        set({ status: 'signedOut', user: null });
-        return;
+    authHydrateInFlight = (async () => {
+      set({ authHydrating: true });
+      try {
+        const [token, refreshToken] = await Promise.all([
+          SecureStore.getItemAsync(TOKEN_KEY).catch(() => null),
+          SecureStore.getItemAsync(REFRESH_KEY).catch(() => null),
+        ]);
+        if (token === null && refreshToken === null) {
+          useProviderStore.getState().clearCloudModels();
+          set({ status: 'signedOut', authHydrating: false, user: null });
+          return;
+        }
+        const user = await authClient.me(token ?? '');
+        await jarvisHubClient.listCloudModels().catch(() => []);
+        set({ status: 'signedIn', authHydrating: false, user });
+      } catch (error) {
+        logger.warn('Auth hydrate failed', {
+          code: error instanceof AuthError ? error.code : 'UNKNOWN',
+        });
+        if (isDefinitiveAuthFailure(error)) {
+          await clearTokens();
+          useProviderStore.getState().clearCloudModels();
+          set({ status: 'signedOut', authHydrating: false, user: null });
+        } else {
+          // 网络抖动、超时或 5xx 绝不清空本地登录态
+          set((prev) => ({
+            status: prev.user ? 'signedIn' : 'idle',
+            authHydrating: false,
+          }));
+        }
+      } finally {
+        authHydrateInFlight = null;
       }
-      const user = await authClient.me(token);
-      await jarvisHubClient.listCloudModels().catch(() => []);
-      set({ status: 'signedIn', user });
-    } catch (error) {
-      logger.warn('Auth hydrate failed', {
-        code: error instanceof AuthError ? error.code : 'UNKNOWN',
-      });
-      await clearTokens();
-      useProviderStore.getState().clearCloudModels();
-      set({ status: 'signedOut', user: null });
-    }
+    })();
+    return authHydrateInFlight;
   },
 
   register: async (input) => {
-    set({ status: 'loading', error: null });
+    set({ status: 'loading', authHydrating: false, error: null });
     try {
       const session = await authClient.register(input);
       await saveTokens(session.accessToken, session.refreshToken);
-      set({ status: 'signedIn', user: session.user });
+      set({ status: 'signedIn', authHydrating: false, user: session.user });
       return true;
     } catch (error) {
-      set({ status: 'signedOut', error: describe(error) });
+      set({ status: 'signedOut', authHydrating: false, error: describe(error) });
       return false;
     }
   },
 
   login: async (input) => {
-    set({ status: 'loading', error: null });
+    set({ status: 'loading', authHydrating: false, error: null });
     try {
       const session = await authClient.login(input);
       await saveTokens(session.accessToken, session.refreshToken);
-      set({ status: 'signedIn', user: session.user });
+      set({ status: 'signedIn', authHydrating: false, user: session.user });
       return true;
     } catch (error) {
-      set({ status: 'signedOut', error: describe(error) });
+      set({ status: 'signedOut', authHydrating: false, error: describe(error) });
       return false;
     }
   },

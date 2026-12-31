@@ -19,6 +19,7 @@ import { DesktopLinkSection } from '@/features/desktop/DesktopLinkSection';
 import { spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import { canUserAccessAdmin } from '@/services/auth/authClient';
+import { HelpFeedbackModal } from '@/components/settings/HelpFeedbackModal';
 import { useAuthStore } from '@/stores/authStore';
 import { useChatStore } from '@/stores/chatStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -70,6 +71,7 @@ export default function SettingsScreen() {
 
   const user = useAuthStore((state) => state.user);
   const authStatus = useAuthStore((state) => state.status);
+  const authHydrating = useAuthStore((state) => state.authHydrating);
   const authHydrate = useAuthStore((state) => state.hydrate);
   const logout = useAuthStore((state) => state.logout);
 
@@ -91,6 +93,7 @@ export default function SettingsScreen() {
   const [webSearchOpen, setWebSearchOpen] = useState(false);
   const [jaiModelPickerOpen, setJaiModelPickerOpen] = useState(false);
   const [sttPickerOpen, setSttPickerOpen] = useState(false);
+  const [helpFeedbackOpen, setHelpFeedbackOpen] = useState(false);
   const voiceSettings = useVoiceStore((state) => state.settings);
   const hydrateVoice = useVoiceStore((state) => state.hydrate);
   const updateVoiceSettings = useVoiceStore((state) => state.updateSettings);
@@ -153,10 +156,15 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.profileText}>
           <Text style={[styles.name, { color: theme.colors.text }]}>
-            {user?.name ?? (authStatus === 'loading' ? '…' : '未登录')}
+            {user?.name ??
+              (authHydrating || authStatus === 'loading' ? '正在恢复登录态…' : '未登录')}
           </Text>
           <Text style={[styles.id, { color: theme.colors.textSecondary }]}>
-            {user !== null ? `ID: ${user.id}` : '登录后可同步账户设置'}
+            {user !== null
+              ? `ID: ${user.id}`
+              : authHydrating
+                ? '正在读取本地凭据'
+                : '登录后可同步账户设置'}
           </Text>
         </View>
         <SymbolView
@@ -251,8 +259,8 @@ export default function SettingsScreen() {
         />
         <Row
           icon={{ name: 'questionmark.circle.fill', tone: 'blue' }}
-          title="帮助与支持"
-          value="未配置"
+          onPress={() => setHelpFeedbackOpen(true)}
+          title="帮助与反馈"
         />
       </GroupedSection>
 
@@ -599,6 +607,10 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
+      <HelpFeedbackModal
+        onClose={() => setHelpFeedbackOpen(false)}
+        visible={helpFeedbackOpen}
+      />
     </Screen>
   );
 }

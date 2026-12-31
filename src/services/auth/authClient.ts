@@ -13,6 +13,11 @@ import type { OpenAIToolDefinition } from '@/types/tools';
 import type { SecureKeyValueStore } from '@/services/security/apiKeyStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { redact } from '@/utils/redact';
+import {
+  DEFAULT_RETRY_DELAYS_MS,
+  fetchWithRetry,
+  mapNetworkErrorMessage,
+} from '@/services/auth/networkErrors';
 
 /**
  * JarvisHub 云端账户与网关客户端（100% Expo Go 兼容）。
@@ -258,12 +263,38 @@ export interface CloudSyncResponse {
 
 export interface CloudSessionSnapshot {
   hydrated: boolean;
+  /** 正在从本地安全存储还原登录态（期间 UI 不得闪烁「未登录」）。 */
+  authHydrating?: boolean;
   loggedIn: boolean;
   baseUrl: string;
   quota: CloudQuota | null;
   models: readonly CloudModel[];
   selectedModelId: string | null;
   lastSyncAt: string | null;
+}
+
+export type FeedbackCategory = 'bug' | 'suggestion' | 'account' | 'other';
+
+export interface FeedbackClientMeta {
+  app_version?: string;
+  ota_version?: string;
+  platform?: string;
+  os_version?: string;
+  device_model?: string;
+}
+
+export interface SubmitFeedbackInput {
+  category: FeedbackCategory;
+  content: string;
+  contact?: string;
+  client_meta?: FeedbackClientMeta;
+}
+
+export interface SubmitFeedbackResponse {
+  id: string;
+  category: FeedbackCategory;
+  status: string;
+  created_at: string;
 }
 
 export interface CloudChatStreamRequest {
@@ -487,21 +518,39 @@ export interface JarvisHubClientOptions {
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   store?: SecureKeyValueStore;
   initialBaseUrl?: string;
+  retryDelaysMs?: readonly number[];
+}
+
+function isDefinitiveRefreshInvalidation(error: unknown): boolean {
+  if (!(error instanceof AuthError)) {
+    return false;
+  }
+  return (
+    error.httpStatus === 401 ||
+    error.httpStatus === 403 ||
+    error.code === 'UNAUTHORIZED' ||
+    error.code === 'FORBIDDEN'
+  );
 }
 
 export class JarvisHubClient {
   private readonly fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+  private readonly retryDelaysMs: readonly number[];
   private storeOverride?: SecureKeyValueStore;
+  private hydrateInFlight: Promise<CloudSessionSnapshot> | null = null;
   private refreshInFlight: Promise<string | null> | null = null;
+  private lastRefreshTransientError: AuthError | null = null;
   private listeners = new Set<() => void>();
 
   private snapshot: CloudSessionSnapshot;
 
   constructor(options: JarvisHubClientOptions = {}) {
     this.fetchImpl = options.fetchImpl;
+    this.retryDelaysMs = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
     this.storeOverride = options.store;
     this.snapshot = {
       hydrated: false,
+      authHydrating: true,
       loggedIn: false,
       baseUrl: normalizeBaseUrl(options.initialBaseUrl ?? DEFAULT_JARVISHUB_URL),
       quota: null,
@@ -520,10 +569,13 @@ export class JarvisHubClient {
   }
 
   private resolveFetch(url: string, init?: RequestInit): Promise<Response> {
-    if (this.fetchImpl !== undefined) {
-      return this.fetchImpl(url, init);
-    }
-    return globalThis.fetch(url, init);
+    const baseFetch =
+      this.fetchImpl !== undefined
+        ? this.fetchImpl
+        : (u: string, i?: RequestInit) => globalThis.fetch(u, i);
+    return fetchWithRetry(baseFetch, url, init, {
+      retryDelaysMs: this.retryDelaysMs,
+    });
   }
 
   private emit(): void {
@@ -596,48 +648,67 @@ export class JarvisHubClient {
   }
 
   async hydrate(): Promise<CloudSessionSnapshot> {
-    const store = await this.getStore();
-    const [savedUrl, savedModel, accessToken] = await Promise.all([
-      store.getItemAsync(CLOUD_BASE_URL_KEY).catch(() => null),
-      store.getItemAsync(CLOUD_SELECTED_MODEL_KEY).catch(() => null),
-      store.getItemAsync(ACCESS_TOKEN_KEY).catch(() => null),
-    ]);
+    if (this.hydrateInFlight !== null) {
+      return this.hydrateInFlight;
+    }
+    this.hydrateInFlight = (async () => {
+      if (!this.snapshot.hydrated) {
+        this.setSnapshot({ authHydrating: true });
+      }
+      const store = await this.getStore();
+      const [savedUrl, savedModel, accessToken, refreshToken] = await Promise.all([
+        store.getItemAsync(CLOUD_BASE_URL_KEY).catch(() => null),
+        store.getItemAsync(CLOUD_SELECTED_MODEL_KEY).catch(() => null),
+        store.getItemAsync(ACCESS_TOKEN_KEY).catch(() => null),
+        store.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null),
+      ]);
 
-    const normalizedSavedUrl = savedUrl ? normalizeBaseUrl(savedUrl) : null;
-    const baseUrl =
-      normalizedSavedUrl &&
-      normalizedSavedUrl !== 'https://hub.trumpcard.cn' &&
-      normalizedSavedUrl !== 'http://hub.trumpcard.cn'
-        ? normalizedSavedUrl
-        : this.snapshot.baseUrl;
-    const selectedModelId = savedModel?.trim() || null;
+      const normalizedSavedUrl = savedUrl ? normalizeBaseUrl(savedUrl) : null;
+      const baseUrl =
+        normalizedSavedUrl &&
+        normalizedSavedUrl !== 'https://hub.trumpcard.cn' &&
+        normalizedSavedUrl !== 'http://hub.trumpcard.cn'
+          ? normalizedSavedUrl
+          : this.snapshot.baseUrl;
+      const selectedModelId = savedModel?.trim() || null;
 
-    if (!accessToken) {
-      useProviderStore.getState().clearCloudModels();
+      if (!accessToken && !refreshToken) {
+        useProviderStore.getState().clearCloudModels();
+        this.setSnapshot({
+          hydrated: true,
+          authHydrating: false,
+          loggedIn: false,
+          baseUrl,
+          quota: null,
+          models: [],
+          selectedModelId,
+        });
+        return this.snapshot;
+      }
+
       this.setSnapshot({
         hydrated: true,
-        loggedIn: false,
+        authHydrating: false,
+        loggedIn: true,
         baseUrl,
-        quota: null,
-        models: [],
         selectedModelId,
       });
+
+      try {
+        if (!accessToken && refreshToken) {
+          await this.refreshAccessToken();
+        }
+        if (this.snapshot.loggedIn) {
+          await Promise.all([this.getQuota(), this.listCloudModels()]);
+        }
+      } catch {
+        // 网络抖动或超时绝不清空本地登录态；仅服务端明确返回 401/403 时由 refreshAccessToken 退出登录
+      }
       return this.snapshot;
-    }
-
-    this.setSnapshot({
-      hydrated: true,
-      loggedIn: true,
-      baseUrl,
-      selectedModelId,
+    })().finally(() => {
+      this.hydrateInFlight = null;
     });
-
-    try {
-      await Promise.all([this.getQuota(), this.listCloudModels()]);
-    } catch {
-      // hydrate 失败不阻断启动；若 token 已彻底失效，refreshAccessToken 会清理登录态
-    }
-    return this.snapshot;
+    return this.hydrateInFlight;
   }
 
   private buildUrl(path: string): string {
@@ -657,10 +728,7 @@ export class JarvisHubClient {
         },
       });
     } catch (error) {
-      throw new AuthError(
-        'NETWORK',
-        `无法连接 JarvisHub 服务器：${error instanceof Error ? redact(error.message) : '网络错误'}`,
-      );
+      throw new AuthError('NETWORK', mapNetworkErrorMessage(error));
     }
 
     const text = await response.text();
@@ -673,17 +741,20 @@ export class JarvisHubClient {
 
   /**
    * 单飞无感续签：并发 401 只发起一次 `/v1/auth/refresh`。
+   * 仅当服务端明确返回 401/403 确认 Refresh Token 失效时才清空本地登录态；
+   * 网络抖动、超时或 5xx 绝不清空本地 Token。
    */
   async refreshAccessToken(): Promise<string | null> {
     if (this.refreshInFlight !== null) {
       return this.refreshInFlight;
     }
+    this.lastRefreshTransientError = null;
     this.refreshInFlight = (async () => {
       const refreshToken = await this.getRefreshToken();
       if (!refreshToken) {
         await this.clearTokens();
         useProviderStore.getState().clearCloudModels();
-        this.setSnapshot({ loggedIn: false, quota: null, models: [] });
+        this.setSnapshot({ loggedIn: false, authHydrating: false, quota: null, models: [] });
         return null;
       }
       try {
@@ -698,11 +769,19 @@ export class JarvisHubClient {
           throw new AuthError('UNAUTHORIZED', '续签未返回有效令牌', 401);
         }
         await this.saveTokens(res.access_token, res.refresh_token ?? refreshToken);
+        this.setSnapshot({ loggedIn: true, authHydrating: false });
         return res.access_token;
-      } catch {
-        await this.clearTokens();
-        useProviderStore.getState().clearCloudModels();
-        this.setSnapshot({ loggedIn: false, quota: null, models: [] });
+      } catch (error) {
+        if (isDefinitiveRefreshInvalidation(error)) {
+          await this.clearTokens();
+          useProviderStore.getState().clearCloudModels();
+          this.setSnapshot({ loggedIn: false, authHydrating: false, quota: null, models: [] });
+          return null;
+        }
+        this.lastRefreshTransientError =
+          error instanceof AuthError
+            ? error
+            : new AuthError('NETWORK', mapNetworkErrorMessage(error));
         return null;
       } finally {
         this.refreshInFlight = null;
@@ -716,7 +795,16 @@ export class JarvisHubClient {
     init?: RequestInit,
     allowRetry = true,
   ): Promise<Response> {
-    const token = await this.getAccessToken();
+    let token = await this.getAccessToken();
+    if (!token) {
+      const refreshToken = await this.getRefreshToken();
+      if (refreshToken && allowRetry) {
+        token = await this.refreshAccessToken();
+        if (!token && this.lastRefreshTransientError) {
+          throw this.lastRefreshTransientError;
+        }
+      }
+    }
     if (!token) {
       throw new AuthError('UNAUTHORIZED', '请先登录 JarvisHub 账号。', 401);
     }
@@ -739,10 +827,7 @@ export class JarvisHubClient {
           headers,
         });
       } catch (error) {
-        throw new AuthError(
-          'NETWORK',
-          `无法连接 JarvisHub 服务器：${error instanceof Error ? redact(error.message) : '网络错误'}`,
-        );
+        throw new AuthError('NETWORK', mapNetworkErrorMessage(error));
       }
     };
 
@@ -751,9 +836,42 @@ export class JarvisHubClient {
       const nextToken = await this.refreshAccessToken();
       if (nextToken) {
         response = await doFetch(nextToken);
+      } else if (this.lastRefreshTransientError) {
+        throw this.lastRefreshTransientError;
       }
     }
     return response;
+  }
+
+  /**
+   * 提交用户反馈（POST /v1/feedback）：已登录自动携带 Bearer Token，未登录同样支持提交。
+   */
+  async submitFeedback(input: SubmitFeedbackInput): Promise<SubmitFeedbackResponse> {
+    const token = await this.getAccessToken();
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      Object.defineProperty(headers, 'Authorization', {
+        value: `Bearer ${token}`,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return this.publicJson<SubmitFeedbackResponse>('/v1/feedback', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        category: input.category,
+        content: input.content.trim(),
+        ...(input.contact && input.contact.trim()
+          ? { contact: input.contact.trim() }
+          : {}),
+        ...(input.client_meta ? { client_meta: input.client_meta } : {}),
+      }),
+    });
   }
 
   private async authedJson<T>(path: string, init?: RequestInit): Promise<T> {

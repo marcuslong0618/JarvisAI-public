@@ -55,6 +55,12 @@
 - **贡献代码**：Fork 后拉分支提 PR，流程与硬性约束见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - **许可与隐私**：本仓库的开源代码与文档采用 [Apache-2.0](LICENSE)；闭源云端商业服务、个人记忆数据与 JarvisAI 品牌不在许可范围内、保留所有权利（见 [NOTICE](NOTICE)）；隐私政策见 [PRIVACY.md](PRIVACY.md)。
 
+### 社区移植
+
+- **HarmonyOS（鸿蒙）移植**：[kaikii98/jarvis-harmony-sandbox](https://github.com/kaikii98/jarvis-harmony-sandbox) — Expo SDK 57 / RN 0.86 经 RNOH 适配，包名 `com.jarvisai.harmony`，业务层对齐上游 `ebffc93`。真机（HUAWEI Pura 70 Pro）已验证：启动、SSE 逐字、中文记忆检索、局域网配对、SecureStore 读回；本地工作台五段（项目/文件/编辑/终端/变更）+ 红绿 Diff + 长任务流式取消；键盘 RESIZE 根治、WebView HTML 预览；busybox dlopen 进程内沙盒（echo/ls/cat/sh 四命令 exit=0，execve/自签名/childProcessManager 三条路线实测不可用）；libgit2 本地版（init/暂存/提交/日志通，无网络 push）；CPython 3.12.15 嵌入（六条验证前五 exit=0，ssl 预期失败，无 ssl/pip）；语音输入（Core Speech Kit，点 mic 转文字进输入框）；linux_exec/linux_file_ops 普通聊天工具注册。
+  - 限制如实：进程内执行无子进程隔离、命令崩溃可能带崩 App、超时只能放弃等待；无 Node/npm（Hermes JS 沙盒替代）、无 pip 二进制包；分发需对方注册华为开发者联盟账号、电脑无线连接自动签名安装（调试签名 HAP 不能直接侧载）。
+  - 许可：移植代码 Apache-2.0（保留上游出处）；busybox 为 GPL-2.0，源码见 busybox.net（1.36.1），分发保留许可证与源码获取方式。
+
 ---
 
 ## 更新记录

@@ -176,6 +176,7 @@ export function MessageBubble({
       {!isUser && toolTraces !== undefined && toolTraces.length > 0 ? (
         useChecklistCard ? (
           <SandboxTaskChecklistCard
+            isTerminated={!isStreaming}
             onStop={onStopToolExecution}
             traces={toolTraces}
             workspaceName={sandboxWorkspaceName}

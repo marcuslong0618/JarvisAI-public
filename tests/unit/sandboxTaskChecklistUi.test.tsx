@@ -267,7 +267,7 @@ describe('MessageBubble sandbox checklist integration', () => {
     expect(view.getByText('已运行完成。')).toBeTruthy();
   });
 
-  it('renders parallel subagent progress, model tags, expandable summaries, and stop-all button', async () => {
+  it('renders parallel 3-step workflow card, independent lane cards, lightweight pill, stop-all, and auto-collapse on completion', async () => {
     const onStop = jest.fn();
     const parallelTrace: ToolCallTrace = makeTrace({
       id: 'par_1',
@@ -280,7 +280,7 @@ describe('MessageBubble sandbox checklist integration', () => {
           id: 'sub_1_api',
           role: '接口检查',
           task: '扫描 API 路由',
-          modelId: 'gemini-flash',
+          modelId: 'gemini-flash-2.5',
           status: 'success',
           startedAt: 1_000_000,
           durationMs: 900,
@@ -291,7 +291,7 @@ describe('MessageBubble sandbox checklist integration', () => {
           id: 'sub_2_sec',
           role: '安全审计',
           task: '核查鉴权中间件',
-          modelId: 'gemini-flash',
+          modelId: 'gemini-flash-2.5',
           status: 'running',
           startedAt: 1_000_000,
           durationMs: null,
@@ -302,7 +302,7 @@ describe('MessageBubble sandbox checklist integration', () => {
           id: 'sub_3_doc',
           role: '文档比对',
           task: '比对 README 说明',
-          modelId: 'gemini-flash',
+          modelId: 'gemini-flash-2.5',
           status: 'pending',
           startedAt: 1_000_000,
           durationMs: null,
@@ -320,18 +320,119 @@ describe('MessageBubble sandbox checklist integration', () => {
     expect(view.getByTestId('sandbox-capsule-stop')).toBeTruthy();
 
     await fireEvent.press(view.getByTestId('sandbox-capsule-toggle'));
-    expect(view.getByText('接口检查')).toBeTruthy();
-    expect(view.getByText('安全审计')).toBeTruthy();
-    expect(view.getByText('文档比对')).toBeTruthy();
-    expect(view.getByTestId('sandbox-subagent-model-sub_1_api')).toBeTruthy();
 
-    expect(view.queryByTestId('sandbox-subagent-output-sub_1_api')).toBeNull();
+    // 1) 三步主流程卡
+    expect(view.getByTestId('sandbox-parallel-workflow-card')).toBeTruthy();
+    expect(view.getByText('主 Agent 拆解任务并分配独立工作区')).toBeTruthy();
+    expect(view.getByText('并行调度 3 个轻量路由子 Agent（禁嵌套派生）')).toBeTruthy();
+    expect(view.getByText('主 Agent 汇总 3 路结果并生成结论')).toBeTruthy();
+    expect(view.getByTestId('sandbox-workflow-status-1').props.accessibilityLabel).toBe('已完成');
+    expect(view.getByTestId('sandbox-workflow-status-2').props.accessibilityLabel).toBe('进行中');
+    expect(view.getByTestId('sandbox-workflow-status-3').props.accessibilityLabel).toBe('待执行');
+
+    // 2) 并行标题栏与「全部停止」按钮（展开态仅保留这一处停止按钮，不重复显示顶部停止）
+    expect(view.queryByTestId('sandbox-capsule-stop')).toBeNull();
+    expect(view.getByTestId('sandbox-parallel-header-title').props.children).toBe(
+      '并行子智能体 · 1/3 路执行中',
+    );
+    expect(view.getByTestId('sandbox-parallel-stop-all')).toBeTruthy();
+
+    // 3) 独立圆角子任务卡片行 + 「轻量路由」胶囊（主行不塞完整模型名）
+    expect(view.getByTestId('sandbox-subagent-card-sub_1_api')).toBeTruthy();
+    expect(view.getByTestId('sandbox-subagent-card-sub_2_sec')).toBeTruthy();
+    expect(view.getByTestId('sandbox-subagent-card-sub_3_doc')).toBeTruthy();
+    expect(view.getByTestId('sandbox-subagent-route-tag-sub_1_api')).toBeTruthy();
+    expect(view.queryByTestId('sandbox-subagent-detail-sub_1_api')).toBeNull();
+    expect(view.queryByTestId('sandbox-subagent-model-sub_1_api')).toBeNull();
+
+    // 点击展开详情查看模型名与日志
     await fireEvent.press(view.getByTestId('sandbox-subagent-sub_1_api'));
+    expect(view.getByTestId('sandbox-subagent-model-sub_1_api').props.children).toBe(
+      '模型 · gemini-flash-2.5',
+    );
     expect(view.getByTestId('sandbox-subagent-output-text-sub_1_api').props.children).toBe(
       '发现 4 个活跃端点',
     );
 
-    await fireEvent.press(view.getByTestId('sandbox-capsule-stop'));
+    // 头部「全部停止」按钮触发 onStop
+    await fireEvent.press(view.getByTestId('sandbox-parallel-stop-all'));
     expect(onStop).toHaveBeenCalledTimes(1);
+
+    // 全部完成后自动折叠单路详情、隐藏「全部停止」、三步主流程全部勾选完成
+    const completedTrace: ToolCallTrace = {
+      ...parallelTrace,
+      status: 'success',
+      durationMs: 4_100,
+      subagents: parallelTrace.subagents!.map((item) => ({
+        ...item,
+        status: 'success',
+        durationMs: 4_100,
+        outputSummary: item.outputSummary ?? '已完成',
+      })),
+    };
+    await view.rerender(
+      <SandboxTaskChecklistCard onStop={onStop} traces={[completedTrace]} />,
+    );
+
+    expect(view.queryByTestId('sandbox-parallel-stop-all')).toBeNull();
+    expect(view.queryByTestId('sandbox-subagent-detail-sub_1_api')).toBeNull();
+    expect(view.getByTestId('sandbox-parallel-header-title').props.children).toBe(
+      '并行子智能体 · 3/3 路已完成',
+    );
+    expect(view.getByTestId('sandbox-workflow-status-2').props.accessibilityLabel).toBe('已完成');
+    expect(view.getByTestId('sandbox-workflow-status-3').props.accessibilityLabel).toBe('已完成');
+  });
+
+  it('freezes running/pending steps into 已停止 state and hides stop buttons when isTerminated is true', async () => {
+    const onStop = jest.fn();
+    const traceWithPending: ToolCallTrace = makeTrace({
+      id: 'par_term',
+      name: 'run_parallel_subagents',
+      label: '并行子智能体',
+      status: 'running',
+      subagents: [
+        {
+          id: 't_ok',
+          role: '检索',
+          task: '查文档',
+          modelId: 'gemini-2.5-flash',
+          status: 'success',
+          startedAt: 1_000_000,
+          durationMs: 1_200,
+          outputSummary: 'ok',
+          errorMessage: null,
+        },
+        {
+          id: 't_run',
+          role: '分析',
+          task: '写报告',
+          modelId: 'gemini-2.5-flash',
+          status: 'running',
+          startedAt: 1_000_000,
+          durationMs: null,
+          outputSummary: null,
+          errorMessage: null,
+        },
+      ],
+    });
+
+    const view = await render(
+      <SandboxTaskChecklistCard
+        defaultExpanded
+        isTerminated
+        onStop={onStop}
+        traces={[traceWithPending]}
+      />,
+    );
+
+    expect(view.getByTestId('sandbox-capsule-status').props.children).toBe('已停止 · 1/2 路');
+    expect(view.getByTestId('sandbox-parallel-header-title').props.children).toBe(
+      '并行子智能体 · 1/2 路已停止',
+    );
+    expect(view.getByTestId('sandbox-subagent-status-t_run').props.accessibilityLabel).toBe(
+      '已停止',
+    );
+    expect(view.queryByTestId('sandbox-capsule-stop')).toBeNull();
+    expect(view.queryByTestId('sandbox-parallel-stop-all')).toBeNull();
   });
 });

@@ -1281,11 +1281,18 @@ export class JarvisHubClient {
     const startedAt = Date.now();
     const externalSignal = options.signal ?? null;
     const controller = new AbortController();
-    const timeoutMs = Math.max(options.timeoutMs ?? 120_000, 1000);
-    const timer = setTimeout(
-      () => controller.abort(new DOMException('Timeout', 'TimeoutError')),
-      timeoutMs,
-    );
+    const timeoutMs = Math.max(options.timeoutMs ?? 180_000, 1000);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const armTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(
+        () => controller.abort(new DOMException('Timeout', 'TimeoutError')),
+        timeoutMs,
+      );
+    };
+    armTimer();
     const forwardAbort = () => controller.abort();
     externalSignal?.addEventListener('abort', forwardAbort);
 
@@ -1388,6 +1395,9 @@ export class JarvisHubClient {
       >();
 
       const consume = (events: ReturnType<typeof parser.push>): void => {
+        if (events.length > 0) {
+          armTimer();
+        }
         for (const event of events) {
           if (event.kind === 'delta') {
             accumulated += event.content;
@@ -1485,7 +1495,9 @@ export class JarvisHubClient {
         toolCalls,
       };
     } finally {
-      clearTimeout(timer);
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
       externalSignal?.removeEventListener('abort', forwardAbort);
     }
   }

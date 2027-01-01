@@ -28,6 +28,8 @@ export interface SandboxTaskChecklistCardProps {
   workspaceName?: string;
   onOpenSource?: (url: string) => void;
   defaultExpanded?: boolean;
+  /** 宿主消息流是否已结束/停止；为 true 时立即冻结未完成步骤并切为「已停止」终态。 */
+  isTerminated?: boolean;
 }
 
 export function formatElapsedTimer(ms: number): string {
@@ -102,31 +104,65 @@ export function SandboxTaskChecklistCard({
   workspaceName,
   onOpenSource,
   defaultExpanded = false,
+  isTerminated = false,
 }: SandboxTaskChecklistCardProps) {
   const theme = useColorTheme();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<string>>(new Set());
 
+  const effectiveTraces = useMemo<readonly ToolCallTrace[]>(() => {
+    if (!isTerminated) {
+      return traces;
+    }
+    return traces.map((trace) => {
+      const nextSubagents = trace.subagents?.map((sub) =>
+        sub.status === 'pending' || sub.status === 'running'
+          ? {
+              ...sub,
+              status: 'aborted' as const,
+              errorMessage: sub.errorMessage ?? '已停止',
+            }
+          : sub,
+      );
+      const isTraceUnfinished =
+        trace.status === 'pending' || trace.status === 'running';
+      if (!isTraceUnfinished && nextSubagents === undefined) {
+        return trace;
+      }
+      return {
+        ...trace,
+        ...(isTraceUnfinished
+          ? {
+              status: 'aborted' as const,
+              errorMessage: trace.errorMessage ?? '已停止',
+            }
+          : {}),
+        ...(nextSubagents === undefined ? {} : { subagents: nextSubagents }),
+      };
+    });
+  }, [isTerminated, traces]);
+
   const subagentItems = useMemo<readonly SubagentTraceItem[]>(
-    () => traces.flatMap((trace) => trace.subagents ?? []),
-    [traces],
+    () => effectiveTraces.flatMap((trace) => trace.subagents ?? []),
+    [effectiveTraces],
   );
   const hasParallelSubagents = subagentItems.length > 0;
 
   const isRunning =
-    traces.some((trace) => trace.status === 'running' || trace.status === 'pending') ||
-    subagentItems.some((item) => item.status === 'running' || item.status === 'pending');
+    !isTerminated &&
+    (effectiveTraces.some((trace) => trace.status === 'running' || trace.status === 'pending') ||
+      subagentItems.some((item) => item.status === 'running' || item.status === 'pending'));
   const hasErrorOrTimeout =
-    traces.some((trace) => trace.status === 'error' || trace.status === 'timeout') ||
+    effectiveTraces.some((trace) => trace.status === 'error' || trace.status === 'timeout') ||
     subagentItems.some((item) => item.status === 'error' || item.status === 'timeout');
   const hasAborted =
-    traces.some((trace) => trace.status === 'aborted') ||
+    effectiveTraces.some((trace) => trace.status === 'aborted') ||
     subagentItems.some((item) => item.status === 'aborted');
 
   const [now, setNow] = useState(() => Date.now());
   const wasRunningRef = useRef(isRunning);
   const [frozenElapsedMs, setFrozenElapsedMs] = useState<number | null>(() =>
-    isRunning ? null : computeSumDurationMs(traces),
+    isRunning ? null : computeSumDurationMs(effectiveTraces),
   );
 
   // 脉冲透明度动画：仅在运行中启动，完成/卸载时立即停止并复位。
@@ -176,29 +212,39 @@ export function SandboxTaskChecklistCard({
       };
     }
 
-    const sumMs = computeSumDurationMs(traces);
+    const sumMs = computeSumDurationMs(effectiveTraces);
     if (wasRunningRef.current) {
-      const earliest = computeEarliestStartedAt(traces);
+      const earliest = computeEarliestStartedAt(effectiveTraces);
       const wallMs = earliest === null ? 0 : Math.max(0, Date.now() - earliest);
       setFrozenElapsedMs(Math.max(sumMs, wallMs));
       wasRunningRef.current = false;
+      // 并行全部结束后自动折叠单路详情，保持界面克制整洁。
+      setExpandedSteps((previous) => {
+        let changed = false;
+        const next = new Set<string>();
+        for (const key of previous) {
+          if (key.startsWith('sub:')) {
+            changed = true;
+          } else {
+            next.add(key);
+          }
+        }
+        return changed ? next : previous;
+      });
     } else {
       setFrozenElapsedMs(sumMs);
     }
     return undefined;
-  }, [isRunning, traces]);
+  }, [effectiveTraces, isRunning]);
 
   const summary = useMemo(() => {
     if (hasParallelSubagents) {
       const total = subagentItems.length;
-      const finishedCount = subagentItems.filter(
-        (item) => item.status !== 'pending' && item.status !== 'running',
-      ).length;
       const succeededCount = subagentItems.filter(
         (item) => item.status === 'success',
       ).length;
       if (isRunning) {
-        return `并行中 · ${finishedCount}/${total}`;
+        return `并行中 · ${succeededCount}/${total}`;
       }
       if (subagentItems.some((item) => item.status === 'aborted')) {
         return `已停止 · ${succeededCount}/${total} 路`;
@@ -206,19 +252,19 @@ export function SandboxTaskChecklistCard({
       if (subagentItems.some((item) => item.status === 'error' || item.status === 'timeout')) {
         return `部分失败 · ${succeededCount}/${total} 路`;
       }
-      return `并行完成 · ${total} 路`;
+      return `并行完成 · ${succeededCount}/${total} 路`;
     }
 
-    const total = traces.length;
-    const completedCount = traces.filter(
+    const total = effectiveTraces.length;
+    const completedCount = effectiveTraces.filter(
       (trace) => trace.status !== 'pending' && trace.status !== 'running',
     ).length;
 
     if (isRunning) {
-      const runningIdx = traces.findIndex((trace) => trace.status === 'running');
-      const pendingIdx = traces.findIndex((trace) => trace.status === 'pending');
+      const runningIdx = effectiveTraces.findIndex((trace) => trace.status === 'running');
+      const pendingIdx = effectiveTraces.findIndex((trace) => trace.status === 'pending');
       const activeIdx = runningIdx >= 0 ? runningIdx : pendingIdx;
-      const activeTrace = activeIdx >= 0 ? traces[activeIdx] : undefined;
+      const activeTrace = activeIdx >= 0 ? effectiveTraces[activeIdx] : undefined;
       const stepNumber = activeIdx >= 0 ? activeIdx + 1 : Math.min(completedCount + 1, total);
       return activeTrace
         ? `执行中 · ${stepNumber}/${total} · ${activeTrace.label}`
@@ -232,18 +278,18 @@ export function SandboxTaskChecklistCard({
       return `已停止 · ${completedCount}/${total} 步`;
     }
     return `已完成 · ${total} 步`;
-  }, [hasAborted, hasErrorOrTimeout, hasParallelSubagents, isRunning, subagentItems, traces]);
+  }, [effectiveTraces, hasAborted, hasErrorOrTimeout, hasParallelSubagents, isRunning, subagentItems]);
 
-  if (traces.length === 0) {
+  if (effectiveTraces.length === 0) {
     return null;
   }
 
-  const earliestStartedAt = computeEarliestStartedAt(traces);
+  const earliestStartedAt = computeEarliestStartedAt(effectiveTraces);
   const elapsedMs = isRunning
     ? earliestStartedAt === null
-      ? computeSumDurationMs(traces)
+      ? computeSumDurationMs(effectiveTraces)
       : Math.max(0, now - earliestStartedAt)
-    : (frozenElapsedMs ?? computeSumDurationMs(traces));
+    : (frozenElapsedMs ?? computeSumDurationMs(effectiveTraces));
   const timerText = formatElapsedTimer(elapsedMs);
 
   const capsuleDotColor = isRunning
@@ -339,7 +385,7 @@ export function SandboxTaskChecklistCard({
           </View>
         </Pressable>
 
-        {isRunning && onStop !== undefined ? (
+        {isRunning && onStop !== undefined && !(hasParallelSubagents && expanded) ? (
           <Pressable
             accessibilityLabel="停止执行"
             accessibilityRole="button"
@@ -366,80 +412,179 @@ export function SandboxTaskChecklistCard({
       </View>
 
       {expanded ? (
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.bgElevated,
-              borderColor: theme.colors.cardBorder,
-            },
-          ]}
-          testID="sandbox-checklist-card"
-        >
-          {workspaceName && workspaceName.trim().length > 0 ? (
-            <View
-              style={[
-                styles.workspaceHeader,
-                { borderBottomColor: theme.colors.separator },
-              ]}
-            >
-              <Text
-                maxFontSizeMultiplier={1.2}
-                numberOfLines={1}
-                style={[styles.workspaceLabel, { color: theme.colors.textTertiary }]}
-              >
-                工作区 · {workspaceName.trim()}
-              </Text>
-            </View>
-          ) : null}
+        <View style={styles.expandedStack} testID="sandbox-checklist-card">
+          {hasParallelSubagents ? (() => {
+            const total = subagentItems.length;
+            const succeededCount = subagentItems.filter(
+              (item) => item.status === 'success',
+            ).length;
+            const parallelAnyAborted = subagentItems.some((item) => item.status === 'aborted');
+            const parallelAnyError = subagentItems.some(
+              (item) => item.status === 'error' || item.status === 'timeout',
+            );
+            const step2Status: ToolCallTrace['status'] = isRunning
+              ? 'running'
+              : parallelAnyAborted
+                ? 'aborted'
+                : parallelAnyError
+                  ? 'error'
+                  : 'success';
+            const step3Status: ToolCallTrace['status'] = isRunning
+              ? 'pending'
+              : parallelAnyAborted
+                ? 'aborted'
+                : 'success';
+            const headerStateLabel = isRunning
+              ? '执行中'
+              : parallelAnyAborted
+                ? '已停止'
+                : parallelAnyError
+                  ? '部分失败'
+                  : '已完成';
 
-          {traces.map((trace, index) => {
-            const traceSubagents = trace.subagents ?? [];
-            const isStepExpanded = expandedSteps.has(trace.id);
-            const isFailed = isFailureStatus(trace.status);
-            const hasOutput =
-              typeof trace.outputPreview === 'string' && trace.outputPreview.length > 0;
-            const hasSources = trace.sources.length > 0;
-            const canToggleDetail = hasOutput || hasSources;
-            const isLast = index === traces.length - 1;
-
-            if (traceSubagents.length > 0) {
-              return (
+            return (
+              <>
                 <View
-                  key={trace.id}
                   style={[
-                    styles.subagentGroup,
-                    !isLast && {
-                      borderBottomColor: theme.colors.separator,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
+                    styles.card,
+                    {
+                      backgroundColor: theme.colors.bgElevated,
+                      borderColor: theme.colors.cardBorder,
                     },
                   ]}
+                  testID="sandbox-parallel-workflow-card"
                 >
-                  {traceSubagents.map((item, subIdx) => {
+                  {workspaceName && workspaceName.trim().length > 0 ? (
+                    <View
+                      style={[
+                        styles.workspaceHeader,
+                        { borderBottomColor: theme.colors.separator },
+                      ]}
+                    >
+                      <Text
+                        maxFontSizeMultiplier={1.2}
+                        numberOfLines={1}
+                        style={[styles.workspaceLabel, { color: theme.colors.textTertiary }]}
+                      >
+                        工作区 · {workspaceName.trim()}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {[
+                    {
+                      id: 'wf-1',
+                      label: '主 Agent 拆解任务并分配独立工作区',
+                      status: 'success' as ToolCallTrace['status'],
+                    },
+                    {
+                      id: 'wf-2',
+                      label: `并行调度 ${total} 个轻量路由子 Agent（禁嵌套派生）`,
+                      status: step2Status,
+                    },
+                    {
+                      id: 'wf-3',
+                      label: `主 Agent 汇总 ${total} 路结果并生成结论`,
+                      status: step3Status,
+                    },
+                  ].map((wf, wfIdx, arr) => (
+                    <View
+                      key={wf.id}
+                      style={[
+                        styles.workflowRow,
+                        wfIdx < arr.length - 1 && {
+                          borderBottomColor: theme.colors.separator,
+                          borderBottomWidth: StyleSheet.hairlineWidth,
+                        },
+                      ]}
+                    >
+                      <StepStatusMark
+                        status={wf.status}
+                        testID={`sandbox-workflow-status-${wfIdx + 1}`}
+                      />
+                      <Text
+                        maxFontSizeMultiplier={1.2}
+                        style={[
+                          styles.workflowText,
+                          {
+                            color:
+                              wf.status === 'pending'
+                                ? theme.colors.textSecondary
+                                : isFailureStatus(wf.status)
+                                  ? theme.colors.danger
+                                  : theme.colors.text,
+                          },
+                        ]}
+                      >
+                        {wf.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.parallelHeader} testID="sandbox-parallel-header">
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
+                    style={[styles.parallelHeaderTitle, { color: theme.colors.textSecondary }]}
+                    testID="sandbox-parallel-header-title"
+                  >
+                    {`并行子智能体 · ${succeededCount}/${total} 路${headerStateLabel}`}
+                  </Text>
+                  {isRunning && onStop !== undefined ? (
+                    <Pressable
+                      accessibilityLabel="全部停止"
+                      accessibilityRole="button"
+                      onPress={onStop}
+                      style={({ pressed }) => [
+                        styles.stopAllPill,
+                        {
+                          backgroundColor: theme.colors.card,
+                          borderColor: theme.colors.cardBorder,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                      testID="sandbox-parallel-stop-all"
+                    >
+                      <View style={[styles.stopSquare, { backgroundColor: theme.colors.text }]} />
+                      <Text
+                        maxFontSizeMultiplier={1.2}
+                        style={[styles.stopAllText, { color: theme.colors.text }]}
+                      >
+                        全部停止
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.subagentCardList}>
+                  {subagentItems.map((item) => {
                     const subKey = `sub:${item.id}`;
                     const isSubExpanded = expandedSteps.has(subKey);
                     const isSubFailed = isFailureStatus(item.status);
                     const hasSubOutput =
                       typeof item.outputSummary === 'string' && item.outputSummary.length > 0;
-                    const isLastSub = subIdx === traceSubagents.length - 1;
 
                     return (
                       <View
                         key={item.id}
                         style={[
-                          styles.stepItem,
-                          !isLastSub && {
-                            borderBottomColor: theme.colors.separator,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
+                          styles.subagentCard,
+                          {
+                            backgroundColor: theme.colors.bgElevated,
+                            borderColor: isSubFailed
+                              ? theme.colors.danger
+                              : theme.colors.cardBorder,
                           },
                         ]}
+                        testID={`sandbox-subagent-card-${item.id}`}
                       >
                         <Pressable
                           accessibilityLabel={`${item.role}，${formatStepDuration(item, now)}`}
                           accessibilityRole="button"
                           accessibilityState={{ expanded: isSubExpanded }}
                           onPress={() => toggleStep(subKey)}
-                          style={({ pressed }) => [styles.stepRow, pressed && styles.pressed]}
+                          style={({ pressed }) => [styles.subagentRow, pressed && styles.pressed]}
                           testID={`sandbox-subagent-${item.id}`}
                         >
                           <StepStatusMark
@@ -447,73 +592,45 @@ export function SandboxTaskChecklistCard({
                             testID={`sandbox-subagent-status-${item.id}`}
                           />
 
-                          <View style={styles.stepContent}>
-                            <View style={styles.stepTitleRow}>
-                              <View style={styles.subagentTitleWrap}>
-                                <Text
-                                  maxFontSizeMultiplier={1.2}
-                                  numberOfLines={1}
-                                  style={[
-                                    styles.subagentRoleText,
-                                    {
-                                      color: isSubFailed
-                                        ? theme.colors.danger
-                                        : item.status === 'pending'
-                                          ? theme.colors.textSecondary
-                                          : theme.colors.text,
-                                    },
-                                  ]}
-                                >
-                                  {item.role}
-                                </Text>
-                                <View
-                                  style={[
-                                    styles.modelTag,
-                                    {
-                                      backgroundColor: theme.colors.controlBg,
-                                      borderColor: theme.colors.cardBorder,
-                                    },
-                                  ]}
-                                  testID={`sandbox-subagent-model-${item.id}`}
-                                >
-                                  <Text
-                                    maxFontSizeMultiplier={1.1}
-                                    numberOfLines={1}
-                                    style={[
-                                      styles.modelTagText,
-                                      { color: theme.colors.textSecondary },
-                                    ]}
-                                  >
-                                    {item.modelId}
-                                  </Text>
-                                </View>
-                              </View>
+                          <View style={styles.subagentMain}>
+                            <View style={styles.subagentTitleLine}>
                               <Text
                                 maxFontSizeMultiplier={1.2}
+                                numberOfLines={1}
                                 style={[
-                                  styles.stepDuration,
+                                  styles.subagentRoleText,
                                   {
                                     color: isSubFailed
                                       ? theme.colors.danger
-                                      : theme.colors.textTertiary,
+                                      : item.status === 'pending'
+                                        ? theme.colors.textSecondary
+                                        : theme.colors.text,
                                   },
                                 ]}
-                                testID={`sandbox-subagent-duration-${item.id}`}
                               >
-                                {formatStepDuration(item, now)}
+                                {item.role}
                               </Text>
+                              <View
+                                style={[
+                                  styles.routePill,
+                                  {
+                                    backgroundColor: theme.colors.controlBg,
+                                    borderColor: theme.colors.cardBorder,
+                                  },
+                                ]}
+                                testID={`sandbox-subagent-route-tag-${item.id}`}
+                              >
+                                <Text
+                                  maxFontSizeMultiplier={1.1}
+                                  style={[
+                                    styles.routePillText,
+                                    { color: theme.colors.textSecondary },
+                                  ]}
+                                >
+                                  轻量路由
+                                </Text>
+                              </View>
                             </View>
-
-                            <Text
-                              maxFontSizeMultiplier={1.2}
-                              numberOfLines={1}
-                              style={[
-                                styles.stepArgs,
-                                { color: theme.colors.textSecondary },
-                              ]}
-                            >
-                              {item.task}
-                            </Text>
 
                             {isSubFailed && item.errorMessage ? (
                               <Text
@@ -527,51 +644,133 @@ export function SandboxTaskChecklistCard({
                             ) : null}
                           </View>
 
-                          {hasSubOutput ? (
+                          <View style={styles.subagentRight}>
+                            <Text
+                              maxFontSizeMultiplier={1.2}
+                              style={[
+                                styles.stepDuration,
+                                {
+                                  color: isSubFailed
+                                    ? theme.colors.danger
+                                    : theme.colors.textTertiary,
+                                },
+                              ]}
+                              testID={`sandbox-subagent-duration-${item.id}`}
+                            >
+                              {formatStepDuration(item, now)}
+                            </Text>
                             <View style={styles.stepChevronWrap}>
                               <View
                                 style={[
                                   styles.chevronSmall,
                                   { borderColor: theme.colors.textTertiary },
-                                  isSubExpanded ? styles.chevronExpanded : styles.chevronCollapsed,
+                                  isSubExpanded ? styles.chevronDown : styles.chevronRight,
                                 ]}
                               />
                             </View>
-                          ) : null}
+                          </View>
                         </Pressable>
 
-                        {isSubExpanded && hasSubOutput ? (
+                        {isSubExpanded ? (
                           <View
                             style={[
-                              styles.outputContainer,
-                              {
-                                backgroundColor: theme.colors.codeBg,
-                                borderColor: theme.colors.cardBorder,
-                              },
+                              styles.subagentDetail,
+                              { borderTopColor: theme.colors.separator },
                             ]}
-                            testID={`sandbox-subagent-output-${item.id}`}
+                            testID={`sandbox-subagent-detail-${item.id}`}
                           >
-                            <ScrollView
-                              nestedScrollEnabled
-                              showsVerticalScrollIndicator
-                              style={styles.outputScroll}
+                            <Text
+                              maxFontSizeMultiplier={1.2}
+                              style={[
+                                styles.subagentModelLine,
+                                { color: theme.colors.textSecondary },
+                              ]}
+                              testID={`sandbox-subagent-model-${item.id}`}
                             >
-                              <Text
-                                selectable
-                                style={[styles.outputText, { color: theme.colors.text }]}
-                                testID={`sandbox-subagent-output-text-${item.id}`}
+                              {`模型 · ${item.modelId}`}
+                            </Text>
+                            <Text
+                              maxFontSizeMultiplier={1.2}
+                              style={[
+                                styles.stepArgs,
+                                { color: theme.colors.textSecondary },
+                              ]}
+                            >
+                              {item.task}
+                            </Text>
+                            {hasSubOutput ? (
+                              <View
+                                style={[
+                                  styles.subagentOutputBox,
+                                  {
+                                    backgroundColor: theme.colors.codeBg,
+                                    borderColor: theme.colors.cardBorder,
+                                  },
+                                ]}
+                                testID={`sandbox-subagent-output-${item.id}`}
                               >
-                                {truncatePreviewOutput(item.outputSummary ?? '')}
-                              </Text>
-                            </ScrollView>
+                                <ScrollView
+                                  nestedScrollEnabled
+                                  showsVerticalScrollIndicator
+                                  style={styles.outputScroll}
+                                >
+                                  <Text
+                                    selectable
+                                    style={[styles.outputText, { color: theme.colors.text }]}
+                                    testID={`sandbox-subagent-output-text-${item.id}`}
+                                  >
+                                    {truncatePreviewOutput(item.outputSummary ?? '')}
+                                  </Text>
+                                </ScrollView>
+                              </View>
+                            ) : null}
                           </View>
                         ) : null}
                       </View>
                     );
                   })}
                 </View>
-              );
-            }
+              </>
+            );
+          })() : null}
+
+          {effectiveTraces.some((trace) => (trace.subagents?.length ?? 0) === 0) ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.colors.bgElevated,
+                  borderColor: theme.colors.cardBorder,
+                },
+              ]}
+            >
+              {!hasParallelSubagents && workspaceName && workspaceName.trim().length > 0 ? (
+                <View
+                  style={[
+                    styles.workspaceHeader,
+                    { borderBottomColor: theme.colors.separator },
+                  ]}
+                >
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
+                    style={[styles.workspaceLabel, { color: theme.colors.textTertiary }]}
+                  >
+                    工作区 · {workspaceName.trim()}
+                  </Text>
+                </View>
+              ) : null}
+
+              {effectiveTraces
+                .filter((trace) => (trace.subagents?.length ?? 0) === 0)
+                .map((trace, index, filteredTraces) => {
+                  const isStepExpanded = expandedSteps.has(trace.id);
+                  const isFailed = isFailureStatus(trace.status);
+                  const hasOutput =
+                    typeof trace.outputPreview === 'string' && trace.outputPreview.length > 0;
+                  const hasSources = trace.sources.length > 0;
+                  const canToggleDetail = hasOutput || hasSources;
+                  const isLast = index === filteredTraces.length - 1;
 
             return (
               <View
@@ -723,6 +922,8 @@ export function SandboxTaskChecklistCard({
               </View>
             );
           })}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -918,12 +1119,69 @@ const styles = StyleSheet.create({
   stepItem: {
     paddingVertical: 2,
   },
-  subagentGroup: {
+  expandedStack: {
+    gap: spacing.sm,
     width: '100%',
   },
-  subagentTitleWrap: {
+  workflowRow: {
     alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm - 1,
+  },
+  workflowText: {
+    ...typography.footnote,
     flex: 1,
+  },
+  parallelHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  parallelHeaderTitle: {
+    ...typography.caption,
+    flex: 1,
+    fontWeight: '600',
+  },
+  stopAllPill: {
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
+  stopAllText: {
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  subagentCardList: {
+    gap: spacing.xs + 2,
+    width: '100%',
+  },
+  subagentCard: {
+    borderRadius: radii.medium,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  subagentRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 1,
+  },
+  subagentMain: {
+    flex: 1,
+    gap: 2,
+  },
+  subagentTitleLine: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.xs + 2,
   },
@@ -932,18 +1190,45 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontWeight: '600',
   },
-  modelTag: {
-    borderRadius: radii.small,
+  routePill: {
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    flexShrink: 1,
-    maxWidth: 132,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
-  modelTagText: {
-    fontFamily: MONO_FONT,
+  routePillText: {
     fontSize: 10,
+    fontWeight: '500',
     lineHeight: 13,
+  },
+  subagentRight: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 4,
+  },
+  chevronRight: {
+    marginLeft: -2,
+    transform: [{ rotate: '-45deg' }],
+  },
+  chevronDown: {
+    marginTop: -2,
+    transform: [{ rotate: '45deg' }],
+  },
+  subagentDetail: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  subagentModelLine: {
+    ...typography.caption,
+    fontFamily: MONO_FONT,
+  },
+  subagentOutputBox: {
+    borderRadius: radii.small,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 4,
+    overflow: 'hidden',
   },
   stepRow: {
     alignItems: 'flex-start',

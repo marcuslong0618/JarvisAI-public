@@ -1,7 +1,10 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
   MAX_CONCURRENT_SUBAGENTS,
+  MAX_PARALLEL_RESULT_CONTENT_CHARS,
   PARALLEL_SUBAGENTS_TOOL_NAME,
+  PARALLEL_TOOL_TIMEOUT_MS,
+  SUBAGENT_DEFAULT_TIMEOUT_MS,
   assertScopedSubagentWritePath,
   createParallelSubagentsTool,
   executeParallelSubagents,
@@ -97,6 +100,26 @@ describe('parallelSubagents core', () => {
     expect(fallback.modelId).toBe(primary.modelId);
     expect(fallback.matchedLightweight).toBe(false);
     expect(fallback.reason).toBe('fallback:primary');
+
+    // 速度优先级：gemini > gpt mini/nano > claude/haiku > deepseek flash 兜底
+    const withDeepseekFirst: CandidateModelInfo[] = [
+      { id: 'deepseek-v4.1-flash', apiModelId: 'deepseek-v4.1-flash', enabled: true },
+      { id: 'claude-haiku-4', apiModelId: 'claude-haiku-4', enabled: true },
+      { id: 'gpt-5-mini', apiModelId: 'gpt-5-mini', enabled: true },
+      { id: 'gemini-2.5-flash', apiModelId: 'gemini-2.5-flash', enabled: true },
+    ];
+    expect(resolveLightweightSubagentModel(withDeepseekFirst, primary).modelId).toBe(
+      'gemini-2.5-flash',
+    );
+    expect(
+      resolveLightweightSubagentModel(withDeepseekFirst.slice(0, 3), primary).modelId,
+    ).toBe('gpt-5-mini');
+    expect(
+      resolveLightweightSubagentModel(withDeepseekFirst.slice(0, 2), primary).modelId,
+    ).toBe('claude-haiku-4');
+    expect(
+      resolveLightweightSubagentModel(withDeepseekFirst.slice(0, 1), primary).modelId,
+    ).toBe('deepseek-v4.1-flash');
   });
 
   it('blocks destructive sandbox tools and confines scoped writes to .subagents/<taskId>/', async () => {
@@ -241,5 +264,44 @@ describe('parallelSubagents core', () => {
     expect(payload.failed).toBe(0);
     expect(result.summary).toBe('已停止 · 0/3 路');
     expect(result.subagents?.every((s) => s.status === 'aborted')).toBe(true);
+  });
+
+  it('uses 90s subagent timeout, strips L2/L3 approval tools, and caps tool payload size', async () => {
+    expect(SUBAGENT_DEFAULT_TIMEOUT_MS).toBe(90_000);
+    expect(PARALLEL_TOOL_TIMEOUT_MS).toBe(120_000);
+
+    const l3Tool = {
+      ...makeDummyTool('custom_dangerous_tool'),
+      riskLevel: 'L3',
+    } as AgentTool & { riskLevel: string };
+    const filtered = filterSubagentTools(
+      [
+        makeDummyTool('read_file'),
+        makeDummyTool('linux_exec'),
+        makeDummyTool('linux_file_ops'),
+        makeDummyTool('remote_agent_dispatch'),
+        l3Tool,
+      ],
+      { taskId: 'lane_safe', allowSandboxWrite: false },
+    );
+    expect(filtered.map((t) => t.name)).toEqual(['read_file']);
+
+    const tool = createParallelSubagentsTool({
+      getCandidateModels: () => [{ id: 'gemini-flash', apiModelId: 'gemini-flash', enabled: true }],
+      primaryModel: { modelId: 'gpt-6.2-sol', apiModelId: 'gpt-6.2-sol' },
+      getAvailableTools: () => [makeDummyTool('read_file')],
+      runSubagent: async ({ task }) => `${task.role}:${'X'.repeat(1500)}`,
+    });
+    const res = await tool.execute(
+      {
+        tasks: [
+          { role: 'R1', task: 'T1' },
+          { role: 'R2', task: 'T2' },
+          { role: 'R3', task: 'T3' },
+        ],
+      },
+      { signal: new AbortController().signal, timeoutMs: PARALLEL_TOOL_TIMEOUT_MS },
+    );
+    expect(res.content.length).toBeLessThanOrEqual(MAX_PARALLEL_RESULT_CONTENT_CHARS);
   });
 });

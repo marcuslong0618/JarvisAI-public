@@ -22,9 +22,10 @@ import {
 
 export const PARALLEL_SUBAGENTS_TOOL_NAME = 'run_parallel_subagents';
 export const MAX_CONCURRENT_SUBAGENTS = 3;
-export const SUBAGENT_DEFAULT_TIMEOUT_MS = 30_000;
-export const PARALLEL_TOOL_TIMEOUT_MS = 65_000;
-export const MAX_SUBAGENT_SUMMARY_CHARS = 1_200;
+export const SUBAGENT_DEFAULT_TIMEOUT_MS = 90_000;
+export const PARALLEL_TOOL_TIMEOUT_MS = 120_000;
+export const MAX_SUBAGENT_SUMMARY_CHARS = 600;
+export const MAX_PARALLEL_RESULT_CONTENT_CHARS = 2_400;
 
 export const LIGHTWEIGHT_MODEL_KEYWORDS = [
   'flash',
@@ -63,6 +64,12 @@ export const SUBAGENT_FORBIDDEN_TOOL_NAMES: ReadonlySet<string> = new Set([
   'run_command',
   'run_local_sandbox',
   'cancel_command',
+  'linux_exec',
+  'linux_file_ops',
+  'remote_agent_dispatch',
+  'cleanup_execute',
+  'download_file',
+  'install_software',
 ]);
 
 export interface CandidateModelInfo {
@@ -207,33 +214,89 @@ export function normalizeSubagentTasks(rawTasks: unknown): NormalizedSubagentTas
 }
 
 /**
+ * 轻量模型速度与稳定性优先级：
+ * 0: gemini（flash / hydrogen / lite 等，上游响应最快）
+ * 1: gpt（mini / nano 等）
+ * 2: claude / haiku
+ * 3: 其他轻量模型
+ * 4: deepseek（实测单轮 25s+，仅作最后兜底）
+ */
+function lightweightProviderRank(haystack: string): number {
+  const lowered = haystack.toLowerCase();
+  if (lowered.includes('gemini')) {
+    return 0;
+  }
+  if (lowered.includes('gpt')) {
+    return 1;
+  }
+  if (lowered.includes('claude') || lowered.includes('haiku')) {
+    return 2;
+  }
+  if (lowered.includes('deepseek')) {
+    return 4;
+  }
+  return 3;
+}
+
+/**
  * 默认省钱轻量模型路由：
- * 优先按关键词顺序匹配启用中的轻量/快速模型；若无匹配则平滑回退到当前会话主模型。
+ * 优先按速度阶梯排序匹配启用中的轻量/快速模型（gemini > gpt > claude/haiku > 其他 > deepseek）；
+ * 同阶梯内按 LIGHTWEIGHT_MODEL_KEYWORDS 顺序优先；无匹配时平滑回退到当前会话主模型。
  */
 export function resolveLightweightSubagentModel(
   candidates: readonly CandidateModelInfo[],
   primaryModel: PrimaryModelRef,
 ): ResolvedSubagentModel {
   const activeCandidates = candidates.filter((c) => c.enabled !== false);
+  const matchedEntries: Array<{
+    candidate: CandidateModelInfo;
+    keyword: string;
+    keywordIndex: number;
+    providerRank: number;
+    originalIndex: number;
+  }> = [];
 
-  for (const keyword of LIGHTWEIGHT_MODEL_KEYWORDS) {
-    const pattern = new RegExp(`(?:^|[^a-z0-9])${keyword}(?:$|[^a-z0-9])`, 'i');
-    const matched = activeCandidates.find((candidate) => {
-      const haystack = [
-        candidate.id,
-        candidate.apiModelId,
-        candidate.displayName ?? '',
-      ].join(' ');
-      return pattern.test(haystack);
-    });
-    if (matched !== undefined) {
-      return {
-        modelId: matched.id,
-        apiModelId: matched.apiModelId,
-        matchedLightweight: true,
-        reason: `matched:${keyword}`,
-      };
+  for (let i = 0; i < activeCandidates.length; i += 1) {
+    const candidate = activeCandidates[i]!;
+    const haystack = [
+      candidate.id,
+      candidate.apiModelId,
+      candidate.displayName ?? '',
+    ].join(' ');
+
+    for (let kwIdx = 0; kwIdx < LIGHTWEIGHT_MODEL_KEYWORDS.length; kwIdx += 1) {
+      const keyword = LIGHTWEIGHT_MODEL_KEYWORDS[kwIdx]!;
+      const pattern = new RegExp(`(?:^|[^a-z0-9])${keyword}(?:$|[^a-z0-9])`, 'i');
+      if (pattern.test(haystack)) {
+        matchedEntries.push({
+          candidate,
+          keyword,
+          keywordIndex: kwIdx,
+          providerRank: lightweightProviderRank(haystack),
+          originalIndex: i,
+        });
+        break;
+      }
     }
+  }
+
+  if (matchedEntries.length > 0) {
+    matchedEntries.sort((a, b) => {
+      if (a.providerRank !== b.providerRank) {
+        return a.providerRank - b.providerRank;
+      }
+      if (a.keywordIndex !== b.keywordIndex) {
+        return a.keywordIndex - b.keywordIndex;
+      }
+      return a.originalIndex - b.originalIndex;
+    });
+    const best = matchedEntries[0]!;
+    return {
+      modelId: best.candidate.id,
+      apiModelId: best.candidate.apiModelId,
+      matchedLightweight: true,
+      reason: `matched:${best.keyword}`,
+    };
   }
 
   return {
@@ -291,12 +354,20 @@ export function assertScopedSubagentWritePath(
   return canonical;
 }
 
-function isForbiddenSubagentToolName(name: string): boolean {
-  const lowered = name.toLowerCase();
-  if (SUBAGENT_FORBIDDEN_TOOL_NAMES.has(name)) {
+function isForbiddenSubagentTool(tool: AgentTool): boolean {
+  const lowered = tool.name.toLowerCase();
+  if (SUBAGENT_FORBIDDEN_TOOL_NAMES.has(tool.name)) {
     return true;
   }
   if (lowered === PARALLEL_SUBAGENTS_TOOL_NAME || lowered.includes('subagent')) {
+    return true;
+  }
+  // L2/L3 高风险工具在 JAI 中需挂起等待人工审批，子智能体严禁调用以免死等。
+  const risk = (tool as { riskLevel?: string }).riskLevel;
+  if (
+    (risk === 'L2' || risk === 'L3') &&
+    !SUBAGENT_SCOPED_WRITE_TOOL_NAMES.has(tool.name)
+  ) {
     return true;
   }
   return false;
@@ -304,7 +375,7 @@ function isForbiddenSubagentToolName(name: string): boolean {
 
 /**
  * 构建子 Agent 工具白名单：
- * 1. 无条件剔除 run_parallel_subagents 与破坏性/执行类工具；
+ * 1. 无条件剔除 run_parallel_subagents 与破坏性/执行类/L2-L3 需审批工具；
  * 2. 默认仅保留只读查询工具；
  * 3. 若 allowSandboxWrite === true，仅放行被路径围栏包裹的 write_file / apply_patch。
  */
@@ -317,7 +388,7 @@ export function filterSubagentTools(
   const filtered: AgentTool[] = [];
 
   for (const tool of availableTools) {
-    if (isForbiddenSubagentToolName(tool.name)) {
+    if (isForbiddenSubagentTool(tool)) {
       continue;
     }
     if (SUBAGENT_READONLY_TOOL_NAMES.has(tool.name)) {
@@ -665,8 +736,40 @@ export function createParallelSubagentsTool(deps: {
             ? `部分失败 · ${execSummary.succeeded}/${execSummary.executedCount} 路`
             : `并行完成 · ${execSummary.executedCount} 路`;
 
-      return {
-        content: JSON.stringify({
+      const compactResults = execSummary.results.map((lane) => ({
+        id: lane.id,
+        role: lane.role,
+        task: clampSummaryText(lane.task, 120),
+        modelId: lane.modelId,
+        status: lane.status,
+        durationMs: lane.durationMs,
+        outputSummary:
+          lane.outputSummary === null
+            ? null
+            : clampSummaryText(lane.outputSummary, MAX_SUBAGENT_SUMMARY_CHARS),
+        errorMessage: lane.errorMessage,
+      }));
+
+      let serializedContent = JSON.stringify({
+        totalRequested: execSummary.totalRequested,
+        executedCount: execSummary.executedCount,
+        truncatedCount: execSummary.truncatedCount,
+        notice: execSummary.notice,
+        succeeded: execSummary.succeeded,
+        failed: execSummary.failed,
+        aborted: execSummary.aborted,
+        results: compactResults,
+      });
+
+      if (serializedContent.length > MAX_PARALLEL_RESULT_CONTENT_CHARS) {
+        const tightResults = compactResults.map((lane) => ({
+          ...lane,
+          outputSummary:
+            lane.outputSummary === null
+              ? null
+              : clampSummaryText(lane.outputSummary, 240),
+        }));
+        serializedContent = JSON.stringify({
           totalRequested: execSummary.totalRequested,
           executedCount: execSummary.executedCount,
           truncatedCount: execSummary.truncatedCount,
@@ -674,8 +777,12 @@ export function createParallelSubagentsTool(deps: {
           succeeded: execSummary.succeeded,
           failed: execSummary.failed,
           aborted: execSummary.aborted,
-          results: execSummary.results,
-        }),
+          results: tightResults,
+        });
+      }
+
+      return {
+        content: serializedContent,
         summary: summaryLabel,
         outputPreview: formatSummaryPreview(execSummary),
         subagents: execSummary.subagents,

@@ -32,6 +32,7 @@ export function SandboxCodingBar({
   healthState,
 }: SandboxCodingBarProps) {
   const theme = useColorTheme();
+  const isDark = theme.colorScheme === 'dark';
 
   return (
     <View style={styles.wrap}>
@@ -213,8 +214,22 @@ export function SandboxCodingBar({
             <Text style={[styles.pillBtnText, { color: theme.colors.text }]}>沙盒</Text>
           </Pressable>
           <Switch
+            ios_backgroundColor={isDark ? '#2C2C2E' : '#D4D4D8'}
             onValueChange={onToggle}
             testID="chat-coding-sandbox-toggle"
+            thumbColor={
+              enabled
+                ? isDark
+                  ? '#111111'
+                  : '#FFFFFF'
+                : isDark
+                  ? '#8E8E93'
+                  : '#F4F4F5'
+            }
+            trackColor={{
+              false: isDark ? '#2C2C2E' : '#D4D4D8',
+              true: isDark ? '#FFFFFF' : '#111111',
+            }}
             value={enabled}
           />
         </View>

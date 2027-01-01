@@ -269,7 +269,7 @@ export interface ChatEngineDeps {
   streamTimeoutMs?: number;
 }
 
-const DEFAULT_STREAM_TIMEOUT_MS = 120_000;
+const DEFAULT_STREAM_TIMEOUT_MS = 180_000;
 
 /**
  * JB-01：assistant prefill —— 在 messages 末尾预置一条 assistant 消息。
@@ -1841,6 +1841,22 @@ function normalizeFailure(error: unknown): FailureDetail {
       message: error.message,
       httpStatus: error.httpStatus,
       providerCode: error.providerCode,
+    };
+  }
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return {
+      phase: 'timeout',
+      message: '请求超时，模型响应时间过长，请稍后重试。',
+      httpStatus: null,
+      providerCode: 'timeout',
+    };
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return {
+      phase: 'aborted',
+      message: '请求已取消。',
+      httpStatus: null,
+      providerCode: 'aborted',
     };
   }
   return {

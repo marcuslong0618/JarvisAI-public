@@ -61,6 +61,7 @@ export interface Conversation {
 export type ChatFailureReason =
   | 'empty'
   | 'busy'
+  | 'aborted'
   | 'not_ready'
   | 'no_provider'
   | 'no_model'

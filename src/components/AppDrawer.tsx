@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Alert,
   Animated,
   PanResponder,
   Pressable,
@@ -45,6 +46,7 @@ export interface AppDrawerProps {
   pinnedIds: readonly Id[];
   onSelectConversation: (conversationId: Id) => void;
   onTogglePin: (conversationId: Id) => void;
+  onDeleteConversation?: (conversationId: Id) => void;
   onNewConversation: () => void;
   onNavigate: (target: DrawerNavTarget) => void;
   userInitial: string;
@@ -92,6 +94,7 @@ export function AppDrawer({
   pinnedIds,
   onSelectConversation,
   onTogglePin,
+  onDeleteConversation,
   onNewConversation,
   onNavigate,
   userInitial,
@@ -233,6 +236,119 @@ export function AppDrawer({
     [filtered, pinnedSet],
   );
 
+  const confirmDeleteConversation = (conv: Conversation) => {
+    if (!onDeleteConversation) {
+      return;
+    }
+    Alert.alert(
+      '删除会话？',
+      `“${conv.title}”及其所有消息将被删除，且无法恢复。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: () => onDeleteConversation(conv.id),
+        },
+      ],
+    );
+  };
+
+  const handleConversationLongPress = (conv: Conversation, isPinned: boolean) => {
+    if (!onDeleteConversation) {
+      onTogglePin(conv.id);
+      return;
+    }
+    Alert.alert(conv.title, undefined, [
+      {
+        text: isPinned ? '取消置顶' : '置顶会话',
+        onPress: () => onTogglePin(conv.id),
+      },
+      {
+        text: '删除会话',
+        style: 'destructive',
+        onPress: () => confirmDeleteConversation(conv),
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
+  const renderConversationRow = (conv: Conversation, isPinned: boolean) => {
+    const active = conv.id === currentConversationId;
+    return (
+      <View
+        key={conv.id}
+        style={[
+          styles.convRowWrap,
+          active && { backgroundColor: theme.colors.bgSecondary },
+        ]}
+      >
+        <Pressable
+          accessibilityHint={
+            isPinned ? '长按可取消置顶或删除' : '长按可置顶或删除'
+          }
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
+          onLongPress={() => handleConversationLongPress(conv, isPinned)}
+          onPress={() => {
+            onSelectConversation(conv.id);
+            onClose();
+          }}
+          style={({ pressed }) => [styles.convRow, pressed && { opacity: 0.75 }]}
+          testID={`drawer-conv-${conv.id}`}
+        >
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.convTitle,
+              { color: theme.colors.text },
+              active && styles.convTitleActive,
+            ]}
+          >
+            {conv.title}
+          </Text>
+          {active ? (
+            <View
+              style={[
+                styles.convActiveDot,
+                { backgroundColor: theme.colors.text },
+              ]}
+            />
+          ) : null}
+        </Pressable>
+        {onDeleteConversation ? (
+          <Pressable
+            accessibilityLabel={`删除会话 ${conv.title}`}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => confirmDeleteConversation(conv)}
+            style={({ pressed }) => [
+              styles.convDeleteBtn,
+              pressed && { opacity: 0.6 },
+            ]}
+            testID={`drawer-conv-delete-${conv.id}`}
+          >
+            <SymbolView
+              fallback={
+                <Text
+                  style={[
+                    styles.convDeleteFallback,
+                    { color: theme.colors.textTertiary },
+                  ]}
+                >
+                  ×
+                </Text>
+              }
+              name="trash"
+              size={14}
+              tintColor={theme.colors.textTertiary}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
+
   if (!visible) {
     return null;
   }
@@ -369,44 +485,9 @@ export function AppDrawer({
               <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>
                 置顶
               </Text>
-              {pinnedConversations.map((conv) => {
-                const active = conv.id === currentConversationId;
-                return (
-                  <Pressable
-                    accessibilityHint="长按可取消置顶"
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    key={conv.id}
-                    onLongPress={() => onTogglePin(conv.id)}
-                    onPress={() => {
-                      onSelectConversation(conv.id);
-                      onClose();
-                    }}
-                    style={({ pressed }) => [
-                      styles.convRow,
-                      active && { backgroundColor: theme.colors.bgSecondary },
-                      pressed && { opacity: 0.75 },
-                    ]}
-                    testID={`drawer-conv-${conv.id}`}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.convTitle,
-                        { color: theme.colors.text },
-                        active && styles.convTitleActive,
-                      ]}
-                    >
-                      {conv.title}
-                    </Text>
-                    {active ? (
-                      <View
-                        style={[styles.convActiveDot, { backgroundColor: theme.colors.text }]}
-                      />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
+              {pinnedConversations.map((conv) =>
+                renderConversationRow(conv, true),
+              )}
             </View>
           ) : null}
 
@@ -419,44 +500,9 @@ export function AppDrawer({
                 {query.trim().length > 0 ? '没有匹配的会话' : '暂无历史会话'}
               </Text>
             ) : (
-              recentConversations.map((conv) => {
-                const active = conv.id === currentConversationId;
-                return (
-                  <Pressable
-                    accessibilityHint="长按可置顶"
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    key={conv.id}
-                    onLongPress={() => onTogglePin(conv.id)}
-                    onPress={() => {
-                      onSelectConversation(conv.id);
-                      onClose();
-                    }}
-                    style={({ pressed }) => [
-                      styles.convRow,
-                      active && { backgroundColor: theme.colors.bgSecondary },
-                      pressed && { opacity: 0.75 },
-                    ]}
-                    testID={`drawer-conv-${conv.id}`}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.convTitle,
-                        { color: theme.colors.text },
-                        active && styles.convTitleActive,
-                      ]}
-                    >
-                      {conv.title}
-                    </Text>
-                    {active ? (
-                      <View
-                        style={[styles.convActiveDot, { backgroundColor: theme.colors.text }]}
-                      />
-                    ) : null}
-                  </Pressable>
-                );
-              })
+              recentConversations.map((conv) =>
+                renderConversationRow(conv, false),
+              )
             )}
           </View>
         </ScrollView>
@@ -719,14 +765,35 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     paddingHorizontal: spacing.sm,
   },
-  convRow: {
+  convRowWrap: {
     alignItems: 'center',
     borderRadius: radii.medium,
+    flexDirection: 'row',
+    minHeight: 44,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.xs,
+  },
+  convRow: {
+    alignItems: 'center',
+    flex: 1,
     flexDirection: 'row',
     gap: spacing.sm,
     justifyContent: 'space-between',
     minHeight: 44,
-    paddingHorizontal: spacing.sm,
+    minWidth: 0,
+    paddingRight: spacing.xs,
+  },
+  convDeleteBtn: {
+    alignItems: 'center',
+    borderRadius: 16,
+    height: 32,
+    justifyContent: 'center',
+    width: 32,
+  },
+  convDeleteFallback: {
+    fontSize: 16,
+    fontWeight: '500',
+    lineHeight: 18,
   },
   convTitle: {
     ...typography.subheadline,

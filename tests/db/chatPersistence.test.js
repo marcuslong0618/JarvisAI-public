@@ -215,4 +215,90 @@ describe('chat store SQLite integration', () => {
     expect(after).toHaveLength(1);
     expect(after[0].role).toBe('user');
   });
+
+  it('permanently deletes conversation and messages without resurrection after DB reopen even with foreign_keys OFF', async () => {
+    const first = await useChatStore.getState().sendMessage('要删除的持久化会话');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    await waitFor(() => !useChatStore.getState().isGenerating);
+    await useChatStore.getState().flushPersistence();
+
+    const messages = await repository.listMessages(first.conversationId);
+    expect(messages).toHaveLength(2);
+
+    // Insert a ledger row referencing this conversation and message
+    await db.runAsync(
+      `INSERT INTO api_usage_logs
+        (id, created_at, period_id, ledger, entry_source, request_status, usage_source,
+         provider_name, model_name, api_model_id, conversation_id, message_id,
+         original_currency, original_amount_micro, cost_micro_cny, reserved_micro_cny)
+       VALUES (?, ?, 'bp_dev_once', 'dev', 'app', 'success', 'estimated',
+               'Test', 'Model', 'm', ?, ?, 'CNY', 100, 100, 100)`,
+      ['log_del_test', Date.now(), first.conversationId, messages[1].id],
+    );
+
+    // Simulate PRAGMA foreign_keys = OFF on connection
+    await db.execAsync('PRAGMA foreign_keys = OFF;');
+
+    useChatStore.getState().deleteConversation(first.conversationId);
+    await useChatStore.getState().flushPersistence();
+
+    expect(await repository.listConversations()).toHaveLength(0);
+    expect(await repository.listMessages(first.conversationId)).toHaveLength(0);
+
+    // Ledger row is preserved with nulled weak references
+    const logRow = await db.getFirstAsync(
+      'SELECT id, conversation_id, message_id FROM api_usage_logs WHERE id = ?',
+      ['log_del_test'],
+    );
+    expect(logRow).not.toBeNull();
+    expect(logRow.conversation_id).toBeNull();
+    expect(logRow.message_id).toBeNull();
+
+    // Close & reopen DB and re-hydrate -> must NOT resurrect
+    useChatStore.getState().reset();
+    setChatRepository(null);
+    await db.closeAsync();
+    db = undefined;
+
+    await openRepository();
+    await useChatStore.getState().hydrate();
+
+    expect(useChatStore.getState().conversations).toHaveLength(0);
+    expect(useChatStore.getState().currentConversationId).toBeNull();
+  });
+
+  it('prevents resurrection if a conversation is deleted while hydrate is in flight', async () => {
+    const first = await useChatStore.getState().sendMessage('hydrate 竞态删除');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    await waitFor(() => !useChatStore.getState().isGenerating);
+    await useChatStore.getState().flushPersistence();
+
+    // Simulate restart where repository is temporarily unavailable until hydrate resolves
+    useChatStore.getState().reset();
+    let releaseSnapshot;
+    const gate = new Promise((resolve) => {
+      releaseSnapshot = resolve;
+    });
+    const origLoadSnapshot = repository.loadSnapshot.bind(repository);
+    repository.loadSnapshot = async () => {
+      await gate;
+      return origLoadSnapshot();
+    };
+
+    const hydratePromise = useChatStore.getState().hydrate();
+    // Simulate repo not yet set when delete fires during hydrate
+    setChatRepository(null);
+    useChatStore.getState().deleteConversation(first.conversationId);
+    setChatRepository(repository);
+    releaseSnapshot();
+
+    await hydratePromise;
+    await useChatStore.getState().flushPersistence();
+
+    expect(useChatStore.getState().conversations).toHaveLength(0);
+    expect(await repository.listConversations()).toHaveLength(0);
+    expect(await repository.listMessages(first.conversationId)).toHaveLength(0);
+  });
 });

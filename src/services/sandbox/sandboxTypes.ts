@@ -146,6 +146,8 @@ export interface SandboxGitCredentialSummary {
   maskedPat: string | null;
   hasSshKey: boolean;
   sshKeyFingerprint: string | null;
+  authSource?: 'oauth_device' | 'pat' | 'ssh' | 'none';
+  githubUsername?: string | null;
 }
 
 export const LARGE_FILE_READONLY_BYTES = 128 * 1024;

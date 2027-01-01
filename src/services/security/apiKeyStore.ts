@@ -366,6 +366,8 @@ export function assertNoSecret(material: string, key: string | null): void {
 export const SANDBOX_GIT_MODE_STORAGE_ID = 'jarvisai.sandbox.git.mode';
 export const SANDBOX_GIT_PAT_STORAGE_ID = 'jarvisai.sandbox.git.pat';
 export const SANDBOX_GIT_SSH_STORAGE_ID = 'jarvisai.sandbox.git.ssh';
+export const SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID = 'jarvisai.sandbox.git.auth_source';
+export const SANDBOX_GIT_GITHUB_USER_STORAGE_ID = 'jarvisai.sandbox.git.github_user';
 
 function computeShortFingerprint(input: string): string {
   // Non-reversible dual 32-bit FNV-1a digest (pure JS, no native crypto dependency).
@@ -393,6 +395,25 @@ export class SandboxGitCredentialStore {
     }
     await this.backend.setItemAsync(SANDBOX_GIT_PAT_STORAGE_ID, trimmed);
     await this.backend.setItemAsync(SANDBOX_GIT_MODE_STORAGE_ID, 'pat');
+    await this.backend.setItemAsync(SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID, 'pat');
+    await this.backend.deleteItemAsync(SANDBOX_GIT_GITHUB_USER_STORAGE_ID);
+  }
+
+  async saveOAuthToken(accessToken: string, githubUsername?: string | null): Promise<void> {
+    const trimmed = accessToken.trim();
+    if (trimmed.length === 0) {
+      throw new Error('GitHub 授权令牌不能为空。');
+    }
+    // Reuse the existing PAT slot so local git push/pull reads it without backend involvement.
+    await this.backend.setItemAsync(SANDBOX_GIT_PAT_STORAGE_ID, trimmed);
+    await this.backend.setItemAsync(SANDBOX_GIT_MODE_STORAGE_ID, 'pat');
+    await this.backend.setItemAsync(SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID, 'oauth_device');
+    const cleanUser = githubUsername?.trim() ?? '';
+    if (cleanUser.length > 0) {
+      await this.backend.setItemAsync(SANDBOX_GIT_GITHUB_USER_STORAGE_ID, cleanUser);
+    } else {
+      await this.backend.deleteItemAsync(SANDBOX_GIT_GITHUB_USER_STORAGE_ID);
+    }
   }
 
   async saveSshKey(pem: string): Promise<void> {
@@ -402,13 +423,16 @@ export class SandboxGitCredentialStore {
     }
     await this.backend.setItemAsync(SANDBOX_GIT_SSH_STORAGE_ID, trimmed);
     await this.backend.setItemAsync(SANDBOX_GIT_MODE_STORAGE_ID, 'ssh');
+    await this.backend.setItemAsync(SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID, 'ssh');
   }
 
   async getSummary(): Promise<SandboxGitCredentialSummary> {
-    const [storedMode, rawPat, rawSsh] = await Promise.all([
+    const [storedMode, rawPat, rawSsh, storedAuthSource, storedGithubUser] = await Promise.all([
       this.backend.getItemAsync(SANDBOX_GIT_MODE_STORAGE_ID),
       this.backend.getItemAsync(SANDBOX_GIT_PAT_STORAGE_ID),
       this.backend.getItemAsync(SANDBOX_GIT_SSH_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_GITHUB_USER_STORAGE_ID),
     ]);
     const patTrimmed = rawPat?.trim() ?? '';
     const sshTrimmed = rawSsh?.trim() ?? '';
@@ -426,12 +450,26 @@ export class SandboxGitCredentialStore {
       mode = 'ssh';
     }
 
+    let authSource: 'oauth_device' | 'pat' | 'ssh' | 'none' = 'none';
+    if (mode === 'pat') {
+      authSource = storedAuthSource === 'oauth_device' ? 'oauth_device' : 'pat';
+    } else if (mode === 'ssh') {
+      authSource = 'ssh';
+    }
+
+    const githubUsername =
+      authSource === 'oauth_device' && storedGithubUser && storedGithubUser.trim().length > 0
+        ? storedGithubUser.trim()
+        : null;
+
     return {
       mode,
       hasPat,
       maskedPat: hasPat ? maskKey(patTrimmed) : null,
       hasSshKey,
       sshKeyFingerprint: hasSshKey ? computeShortFingerprint(sshTrimmed) : null,
+      authSource,
+      githubUsername,
     };
   }
 
@@ -467,6 +505,8 @@ export class SandboxGitCredentialStore {
       this.backend.deleteItemAsync(SANDBOX_GIT_MODE_STORAGE_ID),
       this.backend.deleteItemAsync(SANDBOX_GIT_PAT_STORAGE_ID),
       this.backend.deleteItemAsync(SANDBOX_GIT_SSH_STORAGE_ID),
+      this.backend.deleteItemAsync(SANDBOX_GIT_AUTH_SOURCE_STORAGE_ID),
+      this.backend.deleteItemAsync(SANDBOX_GIT_GITHUB_USER_STORAGE_ID),
     ]);
   }
 }

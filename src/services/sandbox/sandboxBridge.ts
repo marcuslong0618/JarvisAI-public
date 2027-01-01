@@ -104,6 +104,8 @@ export interface SandboxExecResult {
     | 'plugin_bridge_ready'
     | 'ok'
     | 'error'
+    | 'timeout'
+    | 'cancelled'
     | 'unsupported_platform';
   exitCode: number;
   stdout: string;
@@ -167,7 +169,7 @@ export function getMiniLinuxDownloadUrl(): string {
 }
 
 function getNativeModule(): NativeJarvisSandboxSpec | null {
-  if (Platform.OS !== 'android') {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
     return null;
   }
   const mod = NativeModules.JarvisSandbox as NativeJarvisSandboxSpec | undefined;
@@ -189,7 +191,7 @@ function createUnsupportedStatus(): SandboxStatus {
     aidlVersion: 0,
     capabilities: [],
     activeWorkspaceId: 'default',
-    workspacePath: '/workspace (仅 Android 原生工程可用)',
+    workspacePath: '/workspace (仅 Android / iOS 原生工程可用)',
     envConfig: {
       schemaVersion: 1,
       runtimes: {
@@ -245,7 +247,7 @@ export async function getSandboxStatus(): Promise<SandboxStatus> {
   const raw = await mod.getSandboxStatus();
   return {
     supported: true,
-    platform: 'android',
+    platform: Platform.OS,
     primaryAbi: raw.primaryAbi,
     supportedAbis: raw.supportedAbis ?? [],
     isEmulatorAbi: Boolean(raw.isEmulatorAbi),
@@ -284,7 +286,7 @@ export async function getPluginStatus(): Promise<PluginStatus> {
 export async function bootstrapRuntime(): Promise<BootstrapResult> {
   const mod = getNativeModule();
   if (!mod || typeof mod.bootstrapRuntime !== 'function') {
-    throw new Error('当前平台不支持 Android 原生 Mini-Linux 插件初始化。');
+    throw new Error('当前平台不支持原生沙盒环境初始化。');
   }
   return mod.bootstrapRuntime();
 }
@@ -299,7 +301,7 @@ export async function execCommand(
       status: 'unsupported_platform',
       exitCode: -1,
       stdout: '',
-      stderr: '当前运行环境不支持 Android 原生沙盒插件调用。',
+      stderr: '当前运行环境不支持原生沙盒调用。',
       pluginPackage: MINI_LINUX_PLUGIN_PACKAGE,
       primaryAbi: Platform.OS,
       cwd: workspaceName,
@@ -319,7 +321,7 @@ export async function execCommandStream(
       status: 'unsupported_platform',
       exitCode: -1,
       stdout: '',
-      stderr: '当前运行环境不支持 Android 原生沙盒插件调用。',
+      stderr: '当前运行环境不支持原生沙盒调用。',
       pluginPackage: MINI_LINUX_PLUGIN_PACKAGE,
       primaryAbi: Platform.OS,
       cwd: options.cwd ?? workspaceId,
@@ -573,7 +575,7 @@ export async function listWorkspaceFilesV2(params: {
 export async function readWorkspaceFile(relPath: string): Promise<string> {
   const mod = getNativeModule();
   if (!mod) {
-    throw new Error('当前平台不支持 Android 原生沙盒工作区。');
+    throw new Error('当前平台不支持原生沙盒工作区。');
   }
   return mod.readWorkspaceFile(relPath);
 }
@@ -588,7 +590,7 @@ export async function readWorkspaceFileChunk(params: {
 }): Promise<SandboxFileReadResult> {
   const mod = getNativeModule();
   if (!mod) {
-    throw new Error('当前平台不支持 Android 原生沙盒工作区。');
+    throw new Error('当前平台不支持原生沙盒工作区。');
   }
   if (typeof mod.workspaceFileOp === 'function') {
     const raw = await mod.workspaceFileOp(
@@ -658,7 +660,7 @@ export async function writeWorkspaceFile(
 ): Promise<SandboxWriteResult> {
   const mod = getNativeModule();
   if (!mod) {
-    throw new Error('当前平台不支持 Android 原生沙盒工作区。');
+    throw new Error('当前平台不支持原生沙盒工作区。');
   }
   return mod.writeWorkspaceFile(relPath, content);
 }
@@ -670,7 +672,7 @@ export async function writeWorkspaceFileV2(params: {
 }): Promise<SandboxWriteResult> {
   const mod = getNativeModule();
   if (!mod) {
-    throw new Error('当前平台不支持 Android 原生沙盒工作区。');
+    throw new Error('当前平台不支持原生沙盒工作区。');
   }
   if (typeof mod.workspaceFileOp !== 'function') {
     return mod.writeWorkspaceFile(params.path, params.content);
@@ -898,7 +900,7 @@ export async function execInPlugin(
       status: 'unsupported_platform',
       exitCode: -1,
       stdout: '',
-      stderr: '当前运行环境不支持 Android 原生沙盒插件调用。',
+      stderr: '当前运行环境不支持原生沙盒调用。',
       pluginPackage: MINI_LINUX_PLUGIN_PACKAGE,
       primaryAbi: Platform.OS,
       cwd: cwd ?? '',

@@ -11,6 +11,7 @@ export interface PluginCompatibilityInput {
   pluginVersion?: string | null;
   aidlVersion?: number;
   capabilities?: readonly PluginCapability[];
+  platform?: string;
 }
 
 export function evaluatePluginCompatibility(
@@ -24,7 +25,10 @@ export function evaluatePluginCompatibility(
       aidlVersion: 0,
       capabilities: [],
       upgradeRecommended: false,
-      notice: '尚未安装 Mini-Linux 插件 APK，请前往「Linux 沙盒」页面完成安装。',
+      notice:
+        status.platform === 'ios'
+          ? 'iOS 原生沙盒未就绪，请前往「iOS 原生沙盒」页面执行检测或初始化自检。'
+          : '内置 Mini-Linux 运行时未就绪，请前往「Linux 沙盒」页面检测或初始化环境。',
     };
   }
 

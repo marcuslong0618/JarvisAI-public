@@ -284,7 +284,7 @@ function truncateSandboxOutput(text: string, maxChars = SANDBOX_OUTPUT_MAX_CHARS
 }
 
 export async function isLocalSandboxToolAvailable(): Promise<boolean> {
-  if (Platform.OS !== 'android') {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
     return false;
   }
   try {
@@ -305,7 +305,9 @@ export function createRunLocalSandboxTool(
   return {
     name: 'run_local_sandbox',
     description:
-      '在用户手机本地 Android Mini-Linux 沙盒（Python 3.12 / Node 22 / Git）中执行命令并返回输出。适用于本地跑脚本、计算、代码验证等任务。',
+      Platform.OS === 'ios'
+        ? '在用户 iPhone 本地原生沙盒（Python 3 / Node (JavaScriptCore) / Git (libgit2) / Shell）中执行命令并返回输出。适用于文件处理、Python/JS 脚本运行、Git 版本管理与代码验证。'
+        : '在用户手机本地 Android Mini-Linux 沙盒（Python 3.12 / Node 22 / Git）中执行命令并返回输出。适用于本地跑脚本、计算、代码验证等任务。',
     parameters: {
       type: 'object',
       properties: {

@@ -1,8 +1,13 @@
 import { NativeModules, Platform } from 'react-native';
 import {
+  cancelCommand,
+  execCommand,
+  execCommandStream,
   execInPlugin,
+  getPluginStatus,
   getSandboxStatus,
   listWorkspaceFiles,
+  listWorkspaces,
   MINI_LINUX_PLUGIN_PACKAGE,
   readWorkspaceFile,
   writeWorkspaceFile,
@@ -33,14 +38,159 @@ describe('sandboxBridge & sandboxTools', () => {
     expect(requiresUserApproval('L3')).toBe(true);
   });
 
-  it('returns unsupported status safely when not running on Android native build', async () => {
-    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-    const status = await getSandboxStatus();
-    expect(status.supported).toBe(false);
-    expect(status.pluginPackage).toBe(MINI_LINUX_PLUGIN_PACKAGE);
+  it('returns unsupported status safely when running on web or when native module is absent on iOS', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    const webStatus = await getSandboxStatus();
+    expect(webStatus.supported).toBe(false);
+    expect(webStatus.pluginPackage).toBe(MINI_LINUX_PLUGIN_PACKAGE);
 
-    const execRes = await execInPlugin('python3 --version');
-    expect(execRes.status).toBe('unsupported_platform');
+    const webExecRes = await execInPlugin('python3 --version');
+    expect(webExecRes.status).toBe('unsupported_platform');
+
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    NativeModules.JarvisSandbox = undefined;
+    const missingStatus = await getSandboxStatus();
+    expect(missingStatus.supported).toBe(false);
+    expect(missingStatus.platform).toBe('ios');
+  });
+
+  it('delegates to NativeModules.JarvisSandbox on iOS Phase 1 with JSC runtime and workspaces', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    const mockIosNative = {
+      getSandboxStatus: jest.fn().mockResolvedValue({
+        primaryAbi: 'arm64',
+        supportedAbis: ['arm64'],
+        isEmulatorAbi: true,
+        pluginPackage: 'builtin:ios-sandbox-phase1',
+        pluginInstalled: true,
+        pluginBound: true,
+        rootfsReady: true,
+        pluginVersion: '3.2.0-ios-phase1',
+        aidlVersion: 2,
+        capabilities: [
+          'workspaces',
+          'file_ops',
+          'streaming_v2',
+          'process_group_cancel',
+          'health_lkg',
+          'builtin',
+          'ios_jsc',
+        ],
+        activeWorkspaceId: 'default',
+        workspacePath: '/var/mobile/Documents/jarvis_sandbox/workspaces/default',
+        envConfig: {
+          schemaVersion: 1,
+          runtimes: {
+            python3: { available: false, version: 'pending-phase2' },
+            node: { available: true, version: 'JSC (iOS Native)' },
+            git: { available: false, version: 'pending-phase2' },
+          },
+        },
+        foregroundServiceRunning: false,
+      }),
+      getPluginStatus: jest.fn().mockResolvedValue({
+        installed: true,
+        bound: true,
+        rootfsReady: true,
+        nativeBinariesReady: true,
+        abi: 'arm64',
+        aidlVersion: 2,
+        capabilities: ['workspaces', 'file_ops', 'streaming_v2', 'process_group_cancel', 'health_lkg', 'builtin', 'ios_jsc'],
+        activeWorkspaceId: 'default',
+        pythonVersion: 'pending-phase2',
+        nodeVersion: 'JSC (iOS Native)',
+        gitVersion: 'pending-phase2',
+        pluginVersion: '3.2.0-ios-phase1',
+      }),
+      execCommand: jest.fn().mockResolvedValue({
+        status: 'ok',
+        exitCode: 0,
+        stdout: '2\n',
+        stderr: '',
+        pluginPackage: 'builtin:ios-sandbox-phase1',
+        primaryAbi: 'arm64',
+        cwd: 'default',
+      }),
+      execCommandV2: jest.fn().mockResolvedValue({
+        status: 'ok',
+        exitCode: 0,
+        stdout: 'hello\n',
+        stderr: '',
+        pluginPackage: 'builtin:ios-sandbox-phase1',
+        primaryAbi: 'arm64',
+        cwd: 'default',
+        requestId: 'req-ios-1',
+        workspaceName: 'default',
+        durationMs: 12,
+        timedOut: false,
+        cancelled: false,
+      }),
+      cancelCommand: jest.fn().mockResolvedValue(true),
+      manageWorkspaces: jest.fn().mockResolvedValue(
+        JSON.stringify({
+          ok: true,
+          activeWorkspaceId: 'default',
+          workspaces: [
+            {
+              id: 'default',
+              name: 'default',
+              createdAt: 1000,
+              updatedAt: 1000,
+              sizeBytes: 0,
+              fileCount: 0,
+              isActive: true,
+            },
+          ],
+        }),
+      ),
+      listWorkspaceFiles: jest.fn().mockResolvedValue([
+        { name: 'index.js', path: 'index.js', isDirectory: false, size: 22, modifiedAt: 1000 },
+      ]),
+      readWorkspaceFile: jest.fn().mockResolvedValue('console.log(1 + 1);'),
+      writeWorkspaceFile: jest.fn().mockResolvedValue({ ok: true, path: 'index.js', bytes: 19 }),
+      addListener: jest.fn(),
+      removeListeners: jest.fn(),
+    };
+    NativeModules.JarvisSandbox = mockIosNative;
+
+    const status = await getSandboxStatus();
+    expect(status.supported).toBe(true);
+    expect(status.platform).toBe('ios');
+    expect(status.primaryAbi).toBe('arm64');
+    expect(status.pluginPackage).toBe('builtin:ios-sandbox-phase1');
+    expect(status.pluginInstalled).toBe(true);
+    expect(status.rootfsReady).toBe(true);
+    expect(status.envConfig.runtimes?.node?.version).toBe('JSC (iOS Native)');
+    expect(status.envConfig.runtimes?.python3?.version).toBe('pending-phase2');
+
+    const pStatus = await getPluginStatus();
+    expect(pStatus.nodeVersion).toBe('JSC (iOS Native)');
+    expect(pStatus.pythonVersion).toBe('pending-phase2');
+
+    const ws = await listWorkspaces();
+    expect(ws.ok).toBe(true);
+    expect(ws.workspaces[0]?.id).toBe('default');
+
+    expect(await listWorkspaceFiles('')).toHaveLength(1);
+    expect(await readWorkspaceFile('index.js')).toBe('console.log(1 + 1);');
+    expect(await writeWorkspaceFile('index.js', 'console.log(1 + 1);')).toEqual({
+      ok: true,
+      path: 'index.js',
+      bytes: 19,
+    });
+
+    const execRes = await execCommand('node -e "console.log(1+1)"', 'default');
+    expect(execRes.status).toBe('ok');
+    expect(execRes.stdout).toBe('2\n');
+
+    const v2Res = await execCommandStream({
+      requestId: 'req-ios-1',
+      command: 'echo hello',
+      workspaceId: 'default',
+    });
+    expect(v2Res.status).toBe('ok');
+    expect(v2Res.stdout).toBe('hello\n');
+    expect(await cancelCommand()).toBe(true);
   });
 
   it('delegates to NativeModules.JarvisSandbox on Android and handles plugin_not_installed', async () => {

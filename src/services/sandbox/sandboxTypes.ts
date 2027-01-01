@@ -77,7 +77,9 @@ export type PluginCapability =
   | 'streaming_v2'
   | 'process_group_cancel'
   | 'health_lkg'
-  | 'git_env';
+  | 'git_env'
+  | 'builtin'
+  | 'ios_jsc';
 
 export interface PluginCompatibilityReport {
   installed: boolean;

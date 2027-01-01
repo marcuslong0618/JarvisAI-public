@@ -15,6 +15,19 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 
+# Android built-in Mini-Linux binary assets & local reports (never commit)
+android/app/src/main/jniLibs/
+android/app/src/main/assets/alpine-minirootfs-aarch64.tgz.bin
+*.so
+alpine-minirootfs-aarch64.tgz.bin
+/reports/
+
+# iOS Phase 2 native vendor XCFrameworks & python-stdlib (fetched at build time)
+native/ios/vendor/
+*.xcframework
+python-stdlib/
+Pods/
+
 # Build output and caches
 coverage/
 *.tsbuildinfo

@@ -106,6 +106,7 @@ export function SandboxSettingsSection({
 
   const isWhitelisted = Boolean(keepAlive?.ignoringBatteryOptimizations);
   const isFgRunning = Boolean(keepAlive?.foregroundServiceRunning ?? foregroundServiceRunning);
+  const keepAliveSupported = keepAlive?.supported !== false;
 
   const statusText = summary.hasPat
     ? `✓ 已配置 PAT（${summary.maskedPat ?? '已隐藏'}）`
@@ -127,88 +128,94 @@ export function SandboxSettingsSection({
         testID="sandbox-keepalive-card"
       >
         <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
-          后台运行保活与电池优化
+          {keepAliveSupported ? '后台运行保活与电池优化' : '后台生命周期管理'}
         </Text>
         <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>
-          长时间执行构建或运行脚本时，可开启前台保活服务并将应用加入系统电池优化白名单，避免切后台后被系统冻结。
+          {keepAliveSupported
+            ? '长时间执行构建或运行脚本时，可开启前台保活服务并将应用加入系统电池优化白名单，避免切后台后被系统冻结。'
+            : 'iOS 由系统统一管理后台生命周期，无需手动开启前台常驻服务或电池优化白名单。'}
         </Text>
 
-        <View
-          style={[
-            styles.statusRow,
-            {
-              backgroundColor: theme.colors.bgSecondary,
-              borderColor: theme.colors.cardBorder,
-            },
-          ]}
-        >
-          <View style={styles.statusMeta}>
-            <Text style={[styles.rowLabel, { color: theme.colors.text }]}>前台保活服务</Text>
-            <Text style={[styles.rowValue, { color: theme.colors.textSecondary }]}>
-              {isFgRunning ? '✓ 运行中' : '未启动'}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void onToggleForegroundService()}
-            style={[
-              styles.smallPill,
-              {
-                backgroundColor: isFgRunning
-                  ? theme.colors.card
-                  : theme.colors.primaryFill,
-                borderColor: theme.colors.cardBorder,
-              },
-            ]}
-            testID="sandbox-keepalive-toggle"
-          >
-            <Text
+        {keepAliveSupported ? (
+          <>
+            <View
               style={[
-                styles.smallPillText,
+                styles.statusRow,
                 {
-                  color: isFgRunning
-                    ? theme.colors.text
-                    : theme.colors.primaryFillText,
+                  backgroundColor: theme.colors.bgSecondary,
+                  borderColor: theme.colors.cardBorder,
                 },
               ]}
             >
-              {isFgRunning ? '停止' : '开启'}
-            </Text>
-          </Pressable>
-        </View>
+              <View style={styles.statusMeta}>
+                <Text style={[styles.rowLabel, { color: theme.colors.text }]}>前台保活服务</Text>
+                <Text style={[styles.rowValue, { color: theme.colors.textSecondary }]}>
+                  {isFgRunning ? '✓ 运行中' : '未启动'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void onToggleForegroundService()}
+                style={[
+                  styles.smallPill,
+                  {
+                    backgroundColor: isFgRunning
+                      ? theme.colors.card
+                      : theme.colors.primaryFill,
+                    borderColor: theme.colors.cardBorder,
+                  },
+                ]}
+                testID="sandbox-keepalive-toggle"
+              >
+                <Text
+                  style={[
+                    styles.smallPillText,
+                    {
+                      color: isFgRunning
+                        ? theme.colors.text
+                        : theme.colors.primaryFillText,
+                    },
+                  ]}
+                >
+                  {isFgRunning ? '停止' : '开启'}
+                </Text>
+              </Pressable>
+            </View>
 
-        <View
-          style={[
-            styles.statusRow,
-            {
-              backgroundColor: theme.colors.bgSecondary,
-              borderColor: theme.colors.cardBorder,
-            },
-          ]}
-        >
-          <View style={styles.statusMeta}>
-            <Text style={[styles.rowLabel, { color: theme.colors.text }]}>电池优化白名单</Text>
-            <Text style={[styles.rowValue, { color: theme.colors.textSecondary }]}>
-              {isWhitelisted ? '✓ 已加入白名单' : '! 可能被系统省电限制'}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void onOpenBatteryWhitelist()}
-            style={[
-              styles.smallPill,
-              {
-                backgroundColor: theme.colors.card,
-                borderColor: theme.colors.cardBorder,
-              },
-            ]}
-            testID="sandbox-battery-whitelist-btn"
-          >
-            <Text style={[styles.smallPillText, { color: theme.colors.text }]}>
-              前往电池优化白名单
-            </Text>
-          </Pressable>
-        </View>
+            <View
+              style={[
+                styles.statusRow,
+                {
+                  backgroundColor: theme.colors.bgSecondary,
+                  borderColor: theme.colors.cardBorder,
+                },
+              ]}
+            >
+              <View style={styles.statusMeta}>
+                <Text style={[styles.rowLabel, { color: theme.colors.text }]}>电池优化白名单</Text>
+                <Text style={[styles.rowValue, { color: theme.colors.textSecondary }]}>
+                  {isWhitelisted ? '✓ 已加入白名单' : '! 可能被系统省电限制'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void onOpenBatteryWhitelist()}
+                style={[
+                  styles.smallPill,
+                  {
+                    backgroundColor: theme.colors.card,
+                    borderColor: theme.colors.cardBorder,
+                  },
+                ]}
+                testID="sandbox-battery-whitelist-btn"
+              >
+                <Text style={[styles.smallPillText, { color: theme.colors.text }]}>
+                  前往电池优化白名单
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : null}
       </View>
 
       {/* Card 2: GitHub 加密凭证（PAT / SSH） */}
@@ -372,7 +379,9 @@ export function SandboxSettingsSection({
         ) : null}
 
         <Text style={[styles.securityNotice, { color: theme.colors.textTertiary }]}>
-          安全说明：凭证仅加密存储于 Android Keystore / SecureStore 中，绝不会写入工作区文件、终端日志或 AI 对话提示词。
+          {Platform.OS === 'ios'
+            ? '安全说明：凭证仅加密存储于 iOS Keychain / SecureStore 中，绝不会写入工作区文件、终端日志或 AI 对话提示词。'
+            : '安全说明：凭证仅加密存储于 Android Keystore / SecureStore 中，绝不会写入工作区文件、终端日志或 AI 对话提示词。'}
         </Text>
       </View>
     </View>

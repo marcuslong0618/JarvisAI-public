@@ -19,8 +19,8 @@ describe('run_local_sandbox tool & chat bubble card', () => {
     jest.restoreAllMocks();
   });
 
-  it('registers run_local_sandbox only when Android and rootfsReady === true', async () => {
-    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+  it('registers run_local_sandbox on Android and iOS when rootfsReady === true, and skips web', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
     const spyStatus = jest.spyOn(sandboxBridge, 'getPluginStatus').mockResolvedValue({
       installed: true,
       bound: true,
@@ -32,6 +32,20 @@ describe('run_local_sandbox tool & chat bubble card', () => {
 
     expect(await resolveLocalSandboxTools()).toEqual([]);
     expect(spyStatus).not.toHaveBeenCalled();
+
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    spyStatus.mockResolvedValueOnce({
+      installed: true,
+      bound: true,
+      rootfsReady: true,
+      pythonVersion: 'pending-phase2',
+      nodeVersion: 'JSC (iOS Native)',
+      gitVersion: 'pending-phase2',
+    });
+    const iosTools = await resolveLocalSandboxTools();
+    expect(iosTools).toHaveLength(1);
+    expect(iosTools[0]?.name).toBe('run_local_sandbox');
+    expect(iosTools[0]?.description).toContain('JavaScriptCore');
 
     Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
     spyStatus.mockResolvedValueOnce({

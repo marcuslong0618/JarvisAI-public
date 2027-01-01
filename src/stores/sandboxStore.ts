@@ -132,6 +132,7 @@ export const useSandboxStore = create<SandboxStoreState>((set, get) => ({
               pluginVersion: status.pluginVersion,
               aidlVersion: status.aidlVersion,
               capabilities: status.capabilities,
+              platform: status.platform,
             })
           : null;
       const nextWorkspaceId = status.activeWorkspaceId || get().activeWorkspaceId || 'default';

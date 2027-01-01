@@ -172,5 +172,29 @@ describe('SandboxSupervisor: LKG 2-min stability, 2-strike Safe Mode, 5s/15s/45s
     expect(v2.mode).toBe('full_v0_2');
     expect(v2.upgradeRecommended).toBe(false);
     expect(v2.capabilities).toContain('streaming_v2');
+
+    const iosMissing = evaluatePluginCompatibility({ installed: false, platform: 'ios' });
+    expect(iosMissing.mode).toBe('not_installed');
+    expect(iosMissing.notice).toContain('iOS 原生沙盒');
+
+    const iosPhase1 = evaluatePluginCompatibility({
+      installed: true,
+      pluginVersion: '3.2.0-ios-phase1',
+      aidlVersion: 2,
+      capabilities: [
+        'workspaces',
+        'file_ops',
+        'streaming_v2',
+        'process_group_cancel',
+        'health_lkg',
+        'builtin',
+        'ios_jsc',
+      ],
+      platform: 'ios',
+    });
+    expect(iosPhase1.mode).toBe('full_v0_2');
+    expect(iosPhase1.upgradeRecommended).toBe(false);
+    expect(iosPhase1.capabilities).toContain('ios_jsc');
+    expect(iosPhase1.capabilities).toContain('builtin');
   });
 });

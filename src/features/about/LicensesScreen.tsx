@@ -23,11 +23,57 @@ import {
  * 数据由构建脚本从本机 node_modules 中读取：组件名、真实版本、包自身声明的
  * 许可证和随包附带的许可证全文。没有许可证文件的包会如实标注。
  */
+const BUILTIN_RUNTIME_LICENSES: readonly ThirdPartyLicense[] = [
+  {
+    name: 'PRoot (内置 Mini-Linux 沙盒)',
+    version: 'Termux arm64-v8a',
+    license: 'GPL-2.0',
+    homepage: 'https://github.com/termux/proot',
+    licenseText:
+      'JarvisAI Android 单 APK 内置了未通过 JNI/System.loadLibrary() 链接的独立可执行组件 PRoot（GNU General Public License v2.0），仅解压至 nativeLibraryDir 后通过 ProcessBuilder 以独立子进程拉起并经由命令行参数及 stdin/stdout 通信。JarvisAI 主程序代码保持 Apache-2.0 协议。\n\n' +
+      '上游源码与相关组件：\n' +
+      '- PRoot (GPL-2.0): https://github.com/termux/proot （上游 https://github.com/proot-me/proot）\n' +
+      '- libtalloc (LGPL-3.0-or-later): https://talloc.samba.org/\n' +
+      '- libandroid-shmem (Apache-2.0): https://github.com/termux/libandroid-shmem\n' +
+      '- Alpine Linux 3.21 minirootfs: https://alpinelinux.org/',
+  },
+  {
+    name: 'Python 3.12 (iOS 原生沙盒)',
+    version: '3.12-b15 (BeeWare)',
+    license: 'PSF-2.0',
+    homepage: 'https://github.com/beeware/Python-Apple-support',
+    licenseText:
+      'JarvisAI iOS 原生沙盒嵌入 BeeWare Python-Apple-support 提供的官方 Python 3.12 XCFramework 与精简标准库（Python Software Foundation License Version 2）。所有脚本均在独立串行后台队列执行并拦截 SystemExit 异常。\n\n' +
+      '上游仓库：https://github.com/beeware/Python-Apple-support',
+  },
+  {
+    name: 'libgit2 (iOS 原生沙盒)',
+    version: '1.9.7',
+    license: 'GPL-2.0-with-linking-exception',
+    homepage: 'https://github.com/libgit2/libgit2',
+    licenseText:
+      'JarvisAI iOS 原生沙盒静态链接 Clibgit2.xcframework（shervinazadi/Clibgit2 构建自 libgit2 1.9.7，采用 GPLv2 with linking exception 协议），提供沙盒目录内隔离的 git init/status/add/commit/log/diff/branch 能力。\n\n' +
+      '上游仓库：https://github.com/libgit2/libgit2',
+  },
+  {
+    name: 'ios_system (iOS 原生沙盒)',
+    version: '3.0.6',
+    license: 'BSD-3-Clause',
+    homepage: 'https://github.com/holzschu/ios_system',
+    licenseText:
+      'JarvisAI iOS 原生沙盒接入 holzschu/ios_system v3.0.6（BSD 3-Clause License），提供扩展 Unix 命令行能力。\n\n' +
+      '上游仓库：https://github.com/holzschu/ios_system',
+  },
+];
+
 export function LicensesScreen() {
   const theme = useColorTheme();
   const [selected, setSelected] = useState<ThirdPartyLicense | null>(null);
   const packages = useMemo(
-    () => [...THIRD_PARTY_LICENSES].sort((a, b) => a.name.localeCompare(b.name)),
+    () =>
+      [...BUILTIN_RUNTIME_LICENSES, ...THIRD_PARTY_LICENSES].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
     [],
   );
 

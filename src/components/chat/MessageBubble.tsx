@@ -98,7 +98,13 @@ export function MessageBubble({
     !isUser &&
       toolTraces !== undefined &&
       toolTraces.length > 0 &&
-      (toolTraces.length > 1 || toolTraces.some((t) => isSandboxToolName(t.name))),
+      (toolTraces.length > 1 ||
+        toolTraces.some(
+          (t) =>
+            isSandboxToolName(t.name) ||
+            t.name === 'run_parallel_subagents' ||
+            (t.subagents?.length ?? 0) > 0,
+        )),
   );
   const showMemoryCount =
     !isUser && memoryCount !== undefined && memoryCount > 0;

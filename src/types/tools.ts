@@ -14,6 +14,19 @@ export interface ToolParameterSchema {
   additionalProperties?: boolean;
 }
 
+/** 并行子智能体单路执行状态。 */
+export interface SubagentTraceItem {
+  id: string;
+  role: string;
+  task: string;
+  modelId: string;
+  status: ToolCallStatus;
+  startedAt: number;
+  durationMs: number | null;
+  outputSummary?: string | null;
+  errorMessage?: string | null;
+}
+
 export interface ToolExecutionContext {
   /** 用户停止 / 超时 / 上游取消统一经此信号。 */
   signal: AbortSignal;
@@ -21,6 +34,8 @@ export interface ToolExecutionContext {
   timeoutMs: number;
   /** 可选：流式工具（如 run_command）运行期间实时推送输出预览。 */
   onOutputUpdate?: (preview: string) => void;
+  /** 可选：并行子智能体工具运行期间实时推送各路子智能体状态。 */
+  onSubagentsUpdate?: (subagents: readonly SubagentTraceItem[]) => void;
 }
 
 export interface ToolSourceLink {
@@ -37,6 +52,8 @@ export interface ToolExecutionResult {
   summary?: string;
   /** 折叠态展开后展示的简短输出预览（如本地沙盒 stdout/stderr）。 */
   outputPreview?: string;
+  /** 并行子智能体各路轨迹快照。 */
+  subagents?: readonly SubagentTraceItem[];
 }
 
 /** OpenAI 兼容请求体中的工具定义。 */
@@ -118,6 +135,8 @@ export interface ToolCallTrace {
   summary?: string;
   /** 展开后展示的输出预览文本（如本地沙盒命令输出）。 */
   outputPreview?: string | null;
+  /** 并行子智能体各路执行状态快照。 */
+  subagents?: readonly SubagentTraceItem[];
 }
 
 /** Agent 工具循环硬上限：杜绝死循环烧 Token。 */
@@ -208,6 +227,8 @@ export function toolLabelFor(name: string): string {
       return 'Git 提交';
     case 'git_push':
       return 'Git 推送';
+    case 'run_parallel_subagents':
+      return '并行子智能体';
     case NATIVE_SEARCH_TRACE_NAME:
       return '阿里云原生联网（Beta）';
     default:

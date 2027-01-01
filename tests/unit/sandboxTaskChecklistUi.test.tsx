@@ -266,4 +266,72 @@ describe('MessageBubble sandbox checklist integration', () => {
     expect(view.getByText('已完成 · 1 步')).toBeTruthy();
     expect(view.getByText('已运行完成。')).toBeTruthy();
   });
+
+  it('renders parallel subagent progress, model tags, expandable summaries, and stop-all button', async () => {
+    const onStop = jest.fn();
+    const parallelTrace: ToolCallTrace = makeTrace({
+      id: 'par_1',
+      name: 'run_parallel_subagents',
+      label: '并行子智能体',
+      argsSummary: '并行 3 路子任务',
+      status: 'running',
+      subagents: [
+        {
+          id: 'sub_1_api',
+          role: '接口检查',
+          task: '扫描 API 路由',
+          modelId: 'gemini-flash',
+          status: 'success',
+          startedAt: 1_000_000,
+          durationMs: 900,
+          outputSummary: '发现 4 个活跃端点',
+          errorMessage: null,
+        },
+        {
+          id: 'sub_2_sec',
+          role: '安全审计',
+          task: '核查鉴权中间件',
+          modelId: 'gemini-flash',
+          status: 'running',
+          startedAt: 1_000_000,
+          durationMs: null,
+          outputSummary: null,
+          errorMessage: null,
+        },
+        {
+          id: 'sub_3_doc',
+          role: '文档比对',
+          task: '比对 README 说明',
+          modelId: 'gemini-flash',
+          status: 'pending',
+          startedAt: 1_000_000,
+          durationMs: null,
+          outputSummary: null,
+          errorMessage: null,
+        },
+      ],
+    });
+
+    const view = await render(
+      <SandboxTaskChecklistCard onStop={onStop} traces={[parallelTrace]} />,
+    );
+
+    expect(view.getByTestId('sandbox-capsule-status').props.children).toBe('并行中 · 1/3');
+    expect(view.getByTestId('sandbox-capsule-stop')).toBeTruthy();
+
+    await fireEvent.press(view.getByTestId('sandbox-capsule-toggle'));
+    expect(view.getByText('接口检查')).toBeTruthy();
+    expect(view.getByText('安全审计')).toBeTruthy();
+    expect(view.getByText('文档比对')).toBeTruthy();
+    expect(view.getByTestId('sandbox-subagent-model-sub_1_api')).toBeTruthy();
+
+    expect(view.queryByTestId('sandbox-subagent-output-sub_1_api')).toBeNull();
+    await fireEvent.press(view.getByTestId('sandbox-subagent-sub_1_api'));
+    expect(view.getByTestId('sandbox-subagent-output-text-sub_1_api').props.children).toBe(
+      '发现 4 个活跃端点',
+    );
+
+    await fireEvent.press(view.getByTestId('sandbox-capsule-stop'));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
 });

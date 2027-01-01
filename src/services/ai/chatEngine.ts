@@ -1299,6 +1299,25 @@ export class RealChatEngine implements ChatEngine {
         content: roundResult.content,
         tool_calls: roundResult.toolCalls,
       });
+      if (roundResult.toolCalls.length > 1 && input.onToolEvent !== undefined) {
+        const queuedAt = Date.now();
+        for (const call of roundResult.toolCalls) {
+          input.onToolEvent({
+            id: call.id,
+            name: call.function.name,
+            label: toolLabelFor(call.function.name),
+            argsSummary: summarizeToolArgs(
+              call.function.name,
+              call.function.arguments,
+            ),
+            status: 'pending',
+            startedAt: queuedAt,
+            durationMs: null,
+            sources: [],
+            errorMessage: null,
+          });
+        }
+      }
       for (const call of roundResult.toolCalls) {
         const outcome = await executeToolCall({
           call,

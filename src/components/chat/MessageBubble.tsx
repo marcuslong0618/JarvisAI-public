@@ -4,7 +4,7 @@ import { radii, spacing, typography } from '@/constants/theme';
 import { FadeSlideIn } from '@/components/ui';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { ChatMessage } from '@/types/chat';
-import type { ToolCallTrace } from '@/types/tools';
+import { isSandboxToolName, type ToolCallTrace } from '@/types/tools';
 import type { JaiExecutionTrace, JaiMediaFileItem } from '@/services/jai/types';
 import { formatBytes } from '@/services/multimodal/types';
 import { ENABLE_VOICE_FEATURES } from '@/services/voice/voiceFeatureFlag';
@@ -26,6 +26,7 @@ import {
 import { extractHtmlPreviewTargets } from '@/services/sandbox/htmlPreview';
 import { splitContentWithViz } from '@/components/viz/vizSchema';
 import { MarkdownText } from './MarkdownText';
+import { SandboxTaskChecklistCard } from './SandboxTaskChecklistCard';
 import { ToolCallTraceBar } from './ToolCallTraceBar';
 
 type MessageBubbleProps = {
@@ -44,6 +45,9 @@ type MessageBubbleProps = {
   onOpenMemory?: () => void;
   /** AGENT-TOOLS-01：本条回复的工具调用轨迹。 */
   toolTraces?: readonly ToolCallTrace[];
+  /** 3.2：沙盒任务清单胶囊的停止回调与当前工作区名称。 */
+  onStopToolExecution?: () => void;
+  sandboxWorkspaceName?: string;
   /** JAI-01：智能中枢执行轨迹与待审批回调。 */
   jaiTrace?: JaiExecutionTrace;
   onApproveJai?: (requestId: string) => void;
@@ -72,6 +76,8 @@ export function MessageBubble({
   memoryCount,
   onOpenMemory,
   toolTraces,
+  onStopToolExecution,
+  sandboxWorkspaceName,
   jaiTrace,
   onApproveJai,
   onRejectJai,
@@ -86,7 +92,13 @@ export function MessageBubble({
   const isUser = message.role === 'user';
   const isStreaming = message.status === 'streaming';
   const isSandboxMessage = Boolean(
-    !isUser && toolTraces?.some((t) => t.name === 'run_local_sandbox'),
+    !isUser && toolTraces?.some((t) => isSandboxToolName(t.name)),
+  );
+  const useChecklistCard = Boolean(
+    !isUser &&
+      toolTraces !== undefined &&
+      toolTraces.length > 0 &&
+      (toolTraces.length > 1 || toolTraces.some((t) => isSandboxToolName(t.name))),
   );
   const showMemoryCount =
     !isUser && memoryCount !== undefined && memoryCount > 0;
@@ -156,7 +168,15 @@ export function MessageBubble({
         <JaiVisualChartCard data={jaiTrace.visualData} />
       ) : null}
       {!isUser && toolTraces !== undefined && toolTraces.length > 0 ? (
-        <ToolCallTraceBar traces={toolTraces} />
+        useChecklistCard ? (
+          <SandboxTaskChecklistCard
+            onStop={onStopToolExecution}
+            traces={toolTraces}
+            workspaceName={sandboxWorkspaceName}
+          />
+        ) : (
+          <ToolCallTraceBar traces={toolTraces} />
+        )
       ) : null}
       {!isUser && jaiTrace?.mediaFiles !== undefined && jaiTrace.mediaFiles.length > 0 ? (
         <StreamMediaCard

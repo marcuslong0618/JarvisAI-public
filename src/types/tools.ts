@@ -94,6 +94,7 @@ export class ToolExecutionError extends Error {
 
 /** 每条助手消息的工具调用展示状态。 */
 export type ToolCallStatus =
+  | 'pending'
   | 'running'
   | 'success'
   | 'error'
@@ -145,6 +146,29 @@ export const UNTRUSTED_RESULT_TAG = 'web-tool-result';
  * 它不是客户端工具：只用于向 UI 报告「已启用原生联网」。
  */
 export const NATIVE_SEARCH_TRACE_NAME = 'dashscope_native_search';
+
+/** 移动端本地沙盒 / 随身编程工具名称集合。 */
+export const SANDBOX_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'run_local_sandbox',
+  'run_command',
+  'cancel_command',
+  'list_workspaces',
+  'create_workspace',
+  'switch_workspace',
+  'list_files',
+  'read_file',
+  'search_files',
+  'write_file',
+  'apply_patch',
+  'git_status',
+  'git_diff',
+  'git_commit',
+  'git_push',
+]);
+
+export function isSandboxToolName(name: string): boolean {
+  return SANDBOX_TOOL_NAMES.has(name);
+}
 
 export function toolLabelFor(name: string): string {
   switch (name) {

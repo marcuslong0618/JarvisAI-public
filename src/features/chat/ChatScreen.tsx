@@ -932,9 +932,15 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             onSaveMemory={(message) => {
               void handleSaveMessageToMemory(message);
             }}
+            onStopToolExecution={() => {
+              stopGeneration();
+              void abortSandboxCommand();
+              void stopAgentForegroundService();
+            }}
             onToggleSpeak={(message) => {
               void speakMessage(message.id, message.content);
             }}
+            sandboxWorkspaceName={activeWorkspaceName}
             speakingMessageId={speakingMessageId}
             toolTraces={toolTraces}
           />

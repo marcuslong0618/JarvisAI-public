@@ -22,6 +22,9 @@ type ChatListProps = {
   onOpenMemory?: () => void;
   /** AGENT-TOOLS-01：每条助手消息的工具调用轨迹。 */
   toolTraces?: Readonly<Record<string, readonly ToolCallTrace[]>>;
+  /** 3.2：沙盒任务清单胶囊的停止回调与当前工作区名称。 */
+  onStopToolExecution?: () => void;
+  sandboxWorkspaceName?: string;
   /** JAI-01：每条助手消息的智能中枢执行轨迹。 */
   jaiTraces?: Readonly<Record<string, JaiExecutionTrace>>;
   onApproveJai?: (requestId: string) => void;
@@ -40,6 +43,8 @@ export function ChatList({
   memoryUsage,
   onOpenMemory,
   toolTraces,
+  onStopToolExecution,
+  sandboxWorkspaceName,
   jaiTraces,
   onApproveJai,
   onRejectJai,
@@ -91,7 +96,9 @@ export function ChatList({
               onRejectJai={onRejectJai}
               onRetry={onRetryMessage}
               onSaveMemory={onSaveMemory}
+              onStopToolExecution={onStopToolExecution}
               onToggleSpeak={ENABLE_VOICE_FEATURES ? onToggleSpeak : undefined}
+              sandboxWorkspaceName={sandboxWorkspaceName}
               toolTraces={toolTraces?.[item.id]}
             />
           );

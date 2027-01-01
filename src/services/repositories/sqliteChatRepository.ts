@@ -178,7 +178,30 @@ export class SqliteChatRepository implements ChatPersistenceRepository {
   }
 
   async deleteConversation(id: Id): Promise<void> {
-    await this.db.runAsync('DELETE FROM conversations WHERE id = ?', [id]);
+    await this.db.withTransactionAsync(async () => {
+      // Explicitly null out weak references (preserve ledger & memory rows per schema semantics)
+      // so deletion stays clean even if PRAGMA foreign_keys is unexpectedly disabled.
+      await this.db.runAsync(
+        'UPDATE api_usage_logs SET conversation_id = NULL, message_id = NULL WHERE conversation_id = ?',
+        [id],
+      );
+      await this.db.runAsync(
+        'UPDATE budget_reservations SET conversation_id = NULL WHERE conversation_id = ?',
+        [id],
+      );
+      await this.db.runAsync(
+        'UPDATE memories SET source_conversation_id = NULL, source_message_id = NULL WHERE source_conversation_id = ?',
+        [id],
+      );
+      await this.db.runAsync(
+        'UPDATE memory_candidates SET source_conversation_id = NULL, source_message_id = NULL WHERE source_conversation_id = ?',
+        [id],
+      );
+      await this.db.runAsync('DELETE FROM messages WHERE conversation_id = ?', [
+        id,
+      ]);
+      await this.db.runAsync('DELETE FROM conversations WHERE id = ?', [id]);
+    });
   }
 
   async listMessages(

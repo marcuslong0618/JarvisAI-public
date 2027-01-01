@@ -115,6 +115,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const regenerateMessage = useChatStore((state) => state.regenerateMessage);
   const deleteMessage = useChatStore((state) => state.deleteMessage);
   const createConversation = useChatStore((state) => state.createConversation);
+  const deleteConversation = useChatStore((state) => state.deleteConversation);
   const selection = useChatStore((state) => state.selection);
   const setPreferredModel = useChatStore((state) => state.setPreferredModel);
   const providers = useProviderStore((state) => state.providers);
@@ -479,6 +480,20 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
     closeModelMenu();
     router.push('/providers');
   };
+
+  const handleDeleteConversation = useCallback(
+    (conversationId: Id) => {
+      if (conversationId === currentConversationId) {
+        setDraft('');
+        setPendingAttachments([]);
+      }
+      setActionModalMessage((prev) =>
+        prev?.conversationId === conversationId ? null : prev,
+      );
+      deleteConversation(conversationId);
+    },
+    [currentConversationId, deleteConversation],
+  );
 
   const selectConversation = (conversationId: Id) => {
     useChatStore.getState().selectConversation(conversationId);
@@ -1209,27 +1224,67 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
               const last = messagesByConversation[item.id]?.at(-1);
               const selected = item.id === currentConversationId;
               return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => selectConversation(item.id)}
-                  style={[styles.pickerRow, { borderBottomColor: theme.colors.separator }]}
+                <View
+                  style={[
+                    styles.pickerRow,
+                    { borderBottomColor: theme.colors.separator },
+                  ]}
                 >
-                  <View style={styles.pickerRowMain}>
-                    <Text numberOfLines={1} style={[styles.pickerRowTitle, { color: theme.colors.text }]}>
-                      {selected ? '✓ ' : ''}{item.title}
-                    </Text>
-                    <Text numberOfLines={1} style={[styles.pickerRowDetail, { color: theme.colors.textSecondary }]}>
-                      {last?.content.replace(/\s+/g, ' ').trim() || '空会话'}
-                    </Text>
-                  </View>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.pickerRowDetail, { color: theme.colors.textSecondary }]}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => selectConversation(item.id)}
+                    style={styles.pickerRowPress}
                   >
-                    {item.modelId !== null ? '指定模型' : '默认模型'}
-                  </Text>
-                </Pressable>
+                    <View style={styles.pickerRowMain}>
+                      <Text numberOfLines={1} style={[styles.pickerRowTitle, { color: theme.colors.text }]}>
+                        {selected ? '✓ ' : ''}{item.title}
+                      </Text>
+                      <Text numberOfLines={1} style={[styles.pickerRowDetail, { color: theme.colors.textSecondary }]}>
+                        {last?.content.replace(/\s+/g, ' ').trim() || '空会话'}
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.pickerRowDetail, { color: theme.colors.textSecondary }]}
+                    >
+                      {item.modelId !== null ? '指定模型' : '默认模型'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={`删除会话 ${item.title}`}
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    onPress={() => {
+                      Alert.alert(
+                        '删除会话？',
+                        `“${item.title}”及其所有消息将被删除，且无法恢复。`,
+                        [
+                          { text: '取消', style: 'cancel' },
+                          {
+                            text: '删除',
+                            style: 'destructive',
+                            onPress: () => handleDeleteConversation(item.id),
+                          },
+                        ],
+                      );
+                    }}
+                    style={({ pressed }) => [
+                      styles.pickerDeleteBtn,
+                      pressed && { opacity: 0.6 },
+                    ]}
+                    testID={`picker-conv-delete-${item.id}`}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerDeleteText,
+                        { color: theme.colors.textTertiary },
+                      ]}
+                    >
+                      删除
+                    </Text>
+                  </Pressable>
+                </View>
               );
             }}
             style={styles.sheetList}
@@ -1519,6 +1574,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         conversations={conversations}
         currentConversationId={currentConversationId}
         onClose={() => setDrawerOpen(false)}
+        onDeleteConversation={handleDeleteConversation}
         onNavigate={handleDrawerNavigate}
         onNewConversation={() => {
           createConversation();
@@ -1640,10 +1696,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs,
     minHeight: 64,
     paddingHorizontal: spacing.page,
     paddingVertical: spacing.sm,
+  },
+  pickerRowPress: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minWidth: 0,
+  },
+  pickerDeleteBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+  },
+  pickerDeleteText: {
+    ...typography.footnote,
+    fontWeight: '500',
   },
   pickerRowMain: {
     flex: 1,

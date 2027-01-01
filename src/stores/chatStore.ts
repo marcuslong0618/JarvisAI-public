@@ -56,6 +56,39 @@ type ActiveGeneration = {
 let activeGeneration: ActiveGeneration | null = null;
 let persistenceQueue: Promise<void> = Promise.resolve();
 const pendingJaiApprovals = new Map<string, (decision: JaiApprovalDecision) => void>();
+const pendingHydrationDeletes = new Set<Id>();
+
+function pickNextConversationId(
+  remaining: readonly Conversation[],
+): Id | null {
+  if (remaining.length === 0) {
+    return null;
+  }
+  let best = remaining[0]!;
+  for (let i = 1; i < remaining.length; i += 1) {
+    const candidate = remaining[i]!;
+    if (candidate.updatedAt > best.updatedAt) {
+      best = candidate;
+    }
+  }
+  return best.id;
+}
+
+function omitMessageKeys<T>(
+  record: Readonly<Record<Id, T>>,
+  removedIds: ReadonlySet<Id>,
+): Record<Id, T> {
+  if (removedIds.size === 0) {
+    return { ...record };
+  }
+  const next: Record<Id, T> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!removedIds.has(key)) {
+      next[key] = value;
+    }
+  }
+  return next;
+}
 
 function rejectAllPendingJaiApprovals(): void {
   for (const [id, resolve] of pendingJaiApprovals.entries()) {
@@ -651,7 +684,11 @@ export const useChatStore = create<ChatState>((set, get) => {
     let accumulated = '';
 
     const applyDelta = (chunk: string): void => {
-      if (generation.cancelled || activeGeneration !== generation) {
+      if (
+        generation.cancelled ||
+        activeGeneration !== generation ||
+        !isConversationActive(conversationId)
+      ) {
         return;
       }
       accumulated += chunk;
@@ -697,7 +734,11 @@ export const useChatStore = create<ChatState>((set, get) => {
           webSearchMode: get().webSearchMode,
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
           onToolEvent: (trace) => {
-            if (generation.cancelled || activeGeneration !== generation) {
+            if (
+              generation.cancelled ||
+              activeGeneration !== generation ||
+              !isConversationActive(conversationId)
+            ) {
               return;
             }
             set((state) => ({
@@ -711,7 +752,11 @@ export const useChatStore = create<ChatState>((set, get) => {
             }));
           },
           onJaiTrace: (trace) => {
-            if (generation.cancelled || activeGeneration !== generation) {
+            if (
+              generation.cancelled ||
+              activeGeneration !== generation ||
+              !isConversationActive(conversationId)
+            ) {
               return;
             }
             set((state) => ({
@@ -754,8 +799,15 @@ export const useChatStore = create<ChatState>((set, get) => {
         };
       }
 
-      if (generation.cancelled || activeGeneration !== generation) {
-        // 用户已停止：stopGeneration 已写 stopped 状态与持久化。
+      if (
+        generation.cancelled ||
+        activeGeneration !== generation ||
+        !isConversationActive(conversationId)
+      ) {
+        // 用户已停止或已删除会话：不得写回僵尸消息桶或覆盖状态。
+        if (activeGeneration === generation) {
+          activeGeneration = null;
+        }
         return;
       }
       activeGeneration = null;
@@ -838,6 +890,9 @@ export const useChatStore = create<ChatState>((set, get) => {
             messageId: lastUserMessage.id,
             projectId: captureScope.projectId,
           }).then((receipt) => {
+            if (!isConversationActive(conversationId)) {
+              return;
+            }
             if (
               receipt === null ||
               receipt.status === 'NO_INTENT' ||
@@ -994,10 +1049,17 @@ export const useChatStore = create<ChatState>((set, get) => {
           snapshot = { conversations, messagesByConversation };
         }
 
+        const deletedDuringHydrate = [...pendingHydrationDeletes];
+        pendingHydrationDeletes.clear();
+        const deletedSet = new Set<Id>(deletedDuringHydrate);
+        const hydratedConversations = snapshot.conversations.filter(
+          (conversation) => !deletedSet.has(conversation.id),
+        );
+
         const now = Date.now();
         const recoveredMessages: ChatMessage[] = [];
         const messagesByConversation: Record<Id, ChatMessage[]> = {};
-        for (const conversation of snapshot.conversations) {
+        for (const conversation of hydratedConversations) {
           messagesByConversation[conversation.id] = (
             snapshot.messagesByConversation[conversation.id] ?? []
           ).map((message) => {
@@ -1018,14 +1080,14 @@ export const useChatStore = create<ChatState>((set, get) => {
         const previousCurrentId = get().currentConversationId;
         const nextCurrentId =
           previousCurrentId !== null &&
-          snapshot.conversations.some(
+          hydratedConversations.some(
             (conversation) => conversation.id === previousCurrentId,
           )
             ? previousCurrentId
-            : (snapshot.conversations[0]?.id ?? null);
+            : pickNextConversationId(hydratedConversations);
 
         set({
-          conversations: [...snapshot.conversations],
+          conversations: [...hydratedConversations],
           messagesByConversation,
           currentConversationId: nextCurrentId,
           isGenerating: false,
@@ -1034,6 +1096,12 @@ export const useChatStore = create<ChatState>((set, get) => {
           isHydrating: false,
           persistenceError: null,
         });
+
+        for (const deletedId of deletedDuringHydrate) {
+          enqueuePersistence(async (currentRepository) => {
+            await currentRepository.deleteConversation(deletedId);
+          });
+        }
 
         for (const message of recoveredMessages) {
           enqueuePersistence(async (currentRepository) => {
@@ -1158,10 +1226,25 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     deleteConversation: (conversationId) => {
       const state = get();
-      if (state.generatingConversationId === conversationId) {
-        get().stopGeneration();
+      const deletingActiveGeneration =
+        activeGeneration?.conversationId === conversationId ||
+        state.generatingConversationId === conversationId;
+
+      if (deletingActiveGeneration) {
+        void useVoiceStore.getState().stopSpeaking();
+        const activeSandboxReqId =
+          useSandboxStore.getState().activeCommandRequestId;
+        if (activeSandboxReqId || useSandboxStore.getState().codingModeEnabled) {
+          void cancelCommandById(activeSandboxReqId).catch(() => undefined);
+        }
+        cancelActiveGeneration();
       }
 
+      const removedMessageIds = new Set<Id>(
+        (state.messagesByConversation[conversationId] ?? []).map(
+          (message) => message.id,
+        ),
+      );
       const conversations = get().conversations.filter(
         (conversation) => conversation.id !== conversationId,
       );
@@ -1172,24 +1255,39 @@ export const useChatStore = create<ChatState>((set, get) => {
 
       const currentConversationId =
         get().currentConversationId === conversationId
-          ? (conversations[0]?.id ?? null)
+          ? pickNextConversationId(conversations)
           : get().currentConversationId;
 
-      set({
+      set((previous) => ({
         conversations,
         messagesByConversation,
         currentConversationId,
+        isGenerating: deletingActiveGeneration ? false : previous.isGenerating,
+        generatingConversationId: deletingActiveGeneration
+          ? null
+          : previous.generatingConversationId,
         lastChatError: null,
+        pinnedConversationIds: previous.pinnedConversationIds.filter(
+          (id) => id !== conversationId,
+        ),
+        memoryNotes: omitMessageKeys(previous.memoryNotes, removedMessageIds),
+        memoryUsage: omitMessageKeys(previous.memoryUsage, removedMessageIds),
+        toolTraces: omitMessageKeys(previous.toolTraces, removedMessageIds),
+        jaiTraces: omitMessageKeys(previous.jaiTraces, removedMessageIds),
         // 会话已删除：其候选提示一并失效，避免重新创建同名会话时串味。
         captureNotice:
-          get().captureNotice?.conversationId === conversationId
+          previous.captureNotice?.conversationId === conversationId
             ? null
-            : get().captureNotice,
-      });
+            : previous.captureNotice,
+      }));
 
-      enqueuePersistence(async (repository) => {
-        await repository.deleteConversation(conversationId);
-      });
+      if (getChatRepository() !== null) {
+        enqueuePersistence(async (repository) => {
+          await repository.deleteConversation(conversationId);
+        });
+      } else if (get().isHydrating) {
+        pendingHydrationDeletes.add(conversationId);
+      }
     },
 
     sendMessage: async (text, attachments = []) => {
@@ -1267,6 +1365,10 @@ export const useChatStore = create<ChatState>((set, get) => {
         hasAttachments && useSandboxStore.getState().codingModeEnabled
           ? await ensureAttachmentsMountedInSandbox(attachments)
           : attachments;
+      // 如果挂载附件等待期间该会话已被删除，直接中止，避免写回数据库导致会话复活。
+      if (!isConversationActive(activeConversationId)) {
+        return { ok: false, reason: 'aborted', message: '会话已删除。' };
+      }
       const existingMessages =
         get().messagesByConversation[activeConversationId] ?? [];
       const isFirstUserMessage = !existingMessages.some(
@@ -1710,6 +1812,7 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     reset: () => {
       cancelActiveGeneration();
+      pendingHydrationDeletes.clear();
       set({
         conversations: [],
         messagesByConversation: {},

@@ -35,7 +35,7 @@ function runningText(trace: ToolCallTrace): string {
   if (trace.name === 'web_fetch') {
     return '正在读取网页…';
   }
-  if (trace.name === 'run_local_sandbox') {
+  if (trace.name === 'run_local_sandbox' || trace.name === 'run_command') {
     return trace.argsSummary.length > 0
       ? `正在本地运行：${trace.argsSummary}`
       : '正在本地运行…';
@@ -47,7 +47,7 @@ function finishedText(trace: ToolCallTrace): string {
   if (trace.name === NATIVE_SEARCH_TRACE_NAME) {
     return trace.summary ?? `已启用${trace.label}`;
   }
-  if (trace.name === 'run_local_sandbox') {
+  if (trace.name === 'run_local_sandbox' || trace.name === 'run_command') {
     if (trace.status === 'timeout') {
       return '本地执行超时';
     }
@@ -57,7 +57,7 @@ function finishedText(trace: ToolCallTrace): string {
     if (trace.status === 'error') {
       return '本地执行失败';
     }
-    return '本地执行完成';
+    return trace.summary || '本地执行完成';
   }
   if (trace.status === 'timeout') {
     return `${trace.label}超时`;
@@ -209,6 +209,24 @@ export function ToolCallTraceBar({
                 </Text>
               ) : null}
             </Pressable>
+
+            {isRunning && trace.outputPreview ? (
+              <Text
+                numberOfLines={6}
+                selectable
+                style={[
+                  styles.outputPreview,
+                  {
+                    backgroundColor: theme.colors.codeBg,
+                    borderColor: theme.colors.cardBorder,
+                    color: theme.colors.text,
+                  },
+                ]}
+                testID={`tool-trace-live-output-${trace.id}`}
+              >
+                {trace.outputPreview}
+              </Text>
+            ) : null}
 
             {isExpanded ? (
               <View

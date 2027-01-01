@@ -71,6 +71,7 @@ import type { JaiToolRegistry } from '@/services/jai/toolRegistry';
 import { JaiOrchestrator } from '@/services/jai/jaiOrchestrator';
 import {
   buildMultimodalUserContent,
+  wrapUntrustedDocumentContent,
   type ChatAttachment,
 } from '@/services/multimodal/types';
 import { readImageAsBase64 } from '@/services/multimodal/documentParser';
@@ -85,6 +86,11 @@ import {
 } from '@/services/auth/authClient';
 import { sanitizeOutboundMessages } from './outboundSanitizer';
 import { repairToolCallSequence } from './toolSequenceRepair';
+import {
+  PARALLEL_SUBAGENTS_TOOL_NAME,
+  createParallelSubagentsTool,
+  type CandidateModelInfo,
+} from './parallelSubagents';
 import { useProviderStore } from '@/stores/providerStore';
 
 /**
@@ -263,7 +269,7 @@ export interface ChatEngineDeps {
   streamTimeoutMs?: number;
 }
 
-const DEFAULT_STREAM_TIMEOUT_MS = 120_000;
+const DEFAULT_STREAM_TIMEOUT_MS = 180_000;
 
 /**
  * JB-01：assistant prefill —— 在 messages 末尾预置一条 assistant 消息。
@@ -618,7 +624,96 @@ export class RealChatEngine implements ChatEngine {
     const dynamicToolMap = new Map<string, AgentTool>(
       dynamicTools.map((tool) => [tool.name, tool]),
     );
-    const dynamicOpenAITools: readonly OpenAIToolDefinition[] = dynamicTools.map((tool) => ({
+    const dynamicToolList: AgentTool[] = [...dynamicTools];
+    if (
+      dynamicTools.length > 0 &&
+      !dynamicToolMap.has(PARALLEL_SUBAGENTS_TOOL_NAME)
+    ) {
+      let candidateModels: CandidateModelInfo[] = [];
+      if (isCloud) {
+        candidateModels = jarvisHubClient.getSnapshot().models.map((m) => ({
+          id: m.id,
+          apiModelId: m.id,
+          displayName: m.display_name,
+          enabled: true,
+        }));
+      } else if (resolved !== null) {
+        const providerModels = await this.deps.providerRepo
+          .listModels(resolved.provider.id)
+          .catch(() => []);
+        candidateModels = providerModels.map((m) => ({
+          id: m.id,
+          apiModelId: m.apiModelId,
+          displayName: m.displayName,
+          enabled: m.enabled,
+        }));
+      }
+      const parallelSubagentsTool = createParallelSubagentsTool({
+        getCandidateModels: () => candidateModels,
+        primaryModel: {
+          modelId: effectiveApiModelId,
+          apiModelId: effectiveApiModelId,
+        },
+        getAvailableTools: () => [
+          ...(toolRegistry !== undefined ? toolRegistry.list() : []),
+          ...dynamicTools,
+        ],
+        runSubagent: async ({ task, model, tools, signal }) => {
+          const toolHint =
+            tools.length > 0
+              ? `可用只读/隔离工具：${tools.map((t) => t.name).join(', ')}。`
+              : '当前无外部工具，请直接基于任务描述进行分析。';
+          const subMessages: AdapterMessage[] = [
+            {
+              role: 'system',
+              content: `你是并行子智能体「${task.role}」。请精炼完成子任务并输出结构化结论。严禁调用或要求派生新的子智能体。${toolHint}`,
+            },
+            { role: 'user', content: task.task },
+          ];
+          const subTimeoutMs = this.deps.streamTimeoutMs ?? DEFAULT_STREAM_TIMEOUT_MS;
+          if (isCloud) {
+            const res = await jarvisHubClient.streamCloudChatCompletion(
+              {
+                model: model.apiModelId,
+                messages: sanitizeOutboundMessages(subMessages),
+                temperature: 0.2,
+                maxTokens: 1024,
+              },
+              { signal, timeoutMs: subTimeoutMs },
+              { onDelta: () => undefined },
+            );
+            return res.content;
+          }
+          const res = await this.deps.adapter.streamChatCompletion(
+            {
+              baseUrl: resolved!.provider.baseUrl,
+              chatCompletionsPath: resolved!.provider.chatCompletionsPath,
+              extraHeaders: {},
+              sessionId: isOpenCodeGoPreset(resolved!.provider.presetKey)
+                ? `${input.conversationId}:${task.id}`
+                : null,
+            },
+            { bearerKey: bearerKey! },
+            {
+              apiModelId: model.apiModelId,
+              messages: sanitizeOutboundMessages(subMessages),
+              maxOutputTokens: Math.min(resolved!.model.maxOutputTokens, 1024),
+              temperature: 0.2,
+              maxTokensField:
+                resolved!.model.maxTokensField === 'max_completion_tokens'
+                  ? 'max_completion_tokens'
+                  : 'max_tokens',
+            },
+            { timeoutMs: subTimeoutMs, signal },
+            { onDelta: () => undefined },
+          );
+          return res.content;
+        },
+      });
+      dynamicToolMap.set(parallelSubagentsTool.name, parallelSubagentsTool);
+      dynamicToolList.push(parallelSubagentsTool);
+    }
+    const dynamicOpenAITools: readonly OpenAIToolDefinition[] = dynamicToolList.map((tool) => ({
       type: 'function',
       function: {
         name: tool.name,
@@ -626,7 +721,7 @@ export class RealChatEngine implements ChatEngine {
         parameters: tool.parameters,
       },
     }));
-    const toolsEnabled = webToolsEnabled || dynamicTools.length > 0;
+    const toolsEnabled = webToolsEnabled || dynamicToolList.length > 0;
 
     const activeAttachments = input.attachments ?? [];
     const hasImageAttachments = activeAttachments.some((a) => a.kind === 'image');
@@ -644,7 +739,14 @@ export class RealChatEngine implements ChatEngine {
     ) {
       const jaiSettings = await this.readJaiSettings();
       if (jaiSettings.enabled) {
-        const userMessageText = lastUserMessage(input.history) ?? '';
+        const baseUserText = lastUserMessage(input.history) ?? '';
+        const sandboxDocRefs = activeAttachments
+          .filter((a) => a.kind === 'document' && Boolean(a.workspacePath))
+          .map((d) => wrapUntrustedDocumentContent(d));
+        const userMessageText =
+          sandboxDocRefs.length > 0
+            ? [baseUserText, ...sandboxDocRefs].filter(Boolean).join('\n\n')
+            : baseUserText;
         const jaiRegistry = this.deps.jaiToolRegistry;
         const chatTemperature = await this.deps.providerRepo.getChatTemperature();
         let jaiAccumulatedCost = 0;
@@ -1291,6 +1393,25 @@ export class RealChatEngine implements ChatEngine {
         content: roundResult.content,
         tool_calls: roundResult.toolCalls,
       });
+      if (roundResult.toolCalls.length > 1 && input.onToolEvent !== undefined) {
+        const queuedAt = Date.now();
+        for (const call of roundResult.toolCalls) {
+          input.onToolEvent({
+            id: call.id,
+            name: call.function.name,
+            label: toolLabelFor(call.function.name),
+            argsSummary: summarizeToolArgs(
+              call.function.name,
+              call.function.arguments,
+            ),
+            status: 'pending',
+            startedAt: queuedAt,
+            durationMs: null,
+            sources: [],
+            errorMessage: null,
+          });
+        }
+      }
       for (const call of roundResult.toolCalls) {
         const outcome = await executeToolCall({
           call,
@@ -1437,13 +1558,44 @@ function summarizeToolArgs(name: string, rawArguments: string): string {
     if (name === 'web_fetch' && typeof parsed.url === 'string') {
       return clampSummary(parsed.url);
     }
-    if (name === 'run_local_sandbox') {
+    if (name === 'run_local_sandbox' || name === 'run_command') {
       if (typeof parsed.summary === 'string' && parsed.summary.trim().length > 0) {
         return clampSummary(parsed.summary.trim());
       }
       if (typeof parsed.command === 'string' && parsed.command.trim().length > 0) {
         return clampSummary(parsed.command.trim());
       }
+    }
+    if (
+      (name === 'read_file' || name === 'write_file' || name === 'list_files' || name === 'apply_patch') &&
+      typeof parsed.path === 'string' &&
+      parsed.path.trim().length > 0
+    ) {
+      return clampSummary(parsed.path.trim());
+    }
+    if (name === 'search_files' && typeof parsed.query === 'string') {
+      return clampSummary(parsed.query);
+    }
+    if ((name === 'create_workspace' || name === 'switch_workspace') && typeof parsed.name === 'string') {
+      return clampSummary(parsed.name);
+    }
+    if (name === 'switch_workspace' && typeof parsed.workspace === 'string') {
+      return clampSummary(parsed.workspace);
+    }
+    if (name === 'git_commit' && typeof parsed.message === 'string') {
+      return clampSummary(parsed.message);
+    }
+    if (name === 'git_push') {
+      const remote = typeof parsed.remote === 'string' ? parsed.remote : 'origin';
+      const branch = typeof parsed.branch === 'string' ? ` ${parsed.branch}` : '';
+      return clampSummary(`${remote}${branch}`);
+    }
+    if (name === PARALLEL_SUBAGENTS_TOOL_NAME && Array.isArray(parsed.tasks)) {
+      const requested = parsed.tasks.length;
+      const capped = Math.min(requested, 3);
+      return requested > 3
+        ? `并行 ${capped} 路子任务（已截断 ${requested - 3} 路）`
+        : `并行 ${capped} 路子任务`;
     }
   } catch {
     // 非法 JSON 由执行阶段报错；摘要回退为原文。
@@ -1512,6 +1664,7 @@ async function executeToolCall(params: {
       errorMessage?: string | null;
       summary?: string;
       outputPreview?: string | null;
+      subagents?: ToolCallTrace['subagents'];
     } = {},
   ): ToolRunOutcome => {
     const trace: ToolCallTrace = {
@@ -1522,6 +1675,7 @@ async function executeToolCall(params: {
       errorMessage: extra.errorMessage ?? null,
       ...(extra.summary === undefined ? {} : { summary: extra.summary }),
       ...(extra.outputPreview === undefined ? {} : { outputPreview: extra.outputPreview }),
+      ...(extra.subagents === undefined ? {} : { subagents: extra.subagents }),
     };
     params.onToolEvent?.(trace);
     return { trace, content };
@@ -1570,6 +1724,22 @@ async function executeToolCall(params: {
     const result = await tool.execute(args, {
       signal: controller.signal,
       timeoutMs,
+      onOutputUpdate: (preview: string) => {
+        if (!controller.signal.aborted) {
+          params.onToolEvent?.({
+            ...baseTrace,
+            outputPreview: preview,
+          });
+        }
+      },
+      onSubagentsUpdate: (subagents) => {
+        if (!controller.signal.aborted) {
+          params.onToolEvent?.({
+            ...baseTrace,
+            subagents,
+          });
+        }
+      },
     });
     const content =
       result.content.trim().length > 0
@@ -1579,6 +1749,7 @@ async function executeToolCall(params: {
       sources: result.sources ?? [],
       ...(result.summary === undefined ? {} : { summary: result.summary }),
       ...(result.outputPreview === undefined ? {} : { outputPreview: result.outputPreview }),
+      ...(result.subagents === undefined ? {} : { subagents: result.subagents }),
     });
   } catch (error) {
     if (timedOut) {
@@ -1670,6 +1841,22 @@ function normalizeFailure(error: unknown): FailureDetail {
       message: error.message,
       httpStatus: error.httpStatus,
       providerCode: error.providerCode,
+    };
+  }
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return {
+      phase: 'timeout',
+      message: '请求超时，模型响应时间过长，请稍后重试。',
+      httpStatus: null,
+      providerCode: 'timeout',
+    };
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return {
+      phase: 'aborted',
+      message: '请求已取消。',
+      httpStatus: null,
+      providerCode: 'aborted',
     };
   }
   return {

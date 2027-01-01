@@ -2,6 +2,9 @@ import { describe, expect, it } from '@jest/globals';
 import {
   buildMultimodalUserContent,
   buildSafeMemorySummaryFromMultimodal,
+  buildUniqueWorkspaceUploadPath,
+  cleanAttachmentFileName,
+  MAX_DOC_CHARS,
   MAX_IMAGE_BYTES,
   validateAttachments,
   wrapUntrustedDocumentContent,
@@ -89,5 +92,45 @@ describe('JMM-01 multimodal types & safety boundaries', () => {
     expect(safe).not.toContain('sk-1234567890abcdef');
     expect(safe).toContain('[图片数据已省略]');
     expect(safe).toContain('[来源附件: shot-1.jpg (shot-1)]');
+  });
+
+  it('keeps a 22.8KB Python attachment intact under the 48KB non-sandbox limit', () => {
+    const body = 'print("ok")\n'.repeat(1900);
+    expect(body.length).toBeGreaterThan(22_000);
+    expect(body.length).toBeLessThan(MAX_DOC_CHARS);
+    const doc = { ...makeDoc('large', body), name: 'large.py' };
+    expect(doc.extractedText).toHaveLength(body.length);
+    expect(wrapUntrustedDocumentContent(doc)).toContain(body);
+  });
+
+  it('cleans Chinese names without prefixes and blocks traversal', () => {
+    expect(cleanAttachmentFileName('金豆大转盘抽奖.py')).toBe('金豆大转盘抽奖.py');
+    expect(cleanAttachmentFileName('../../金豆大转盘抽奖.py')).toBe('金豆大转盘抽奖.py');
+    expect(cleanAttachmentFileName('..\\..\\evil.py')).toBe('evil.py');
+    expect(cleanAttachmentFileName('')).toBe('attachment.txt');
+  });
+
+  it('deduplicates mounted upload names while preserving extensions', () => {
+    expect(buildUniqueWorkspaceUploadPath(['金豆大转盘抽奖.py'], '金豆大转盘抽奖.py')).toBe(
+      'uploads/金豆大转盘抽奖-2.py',
+    );
+    expect(buildUniqueWorkspaceUploadPath(['note.txt', 'note-2.txt'], 'note.txt')).toBe(
+      'uploads/note-3.txt',
+    );
+  });
+
+  it('injects sandbox path metadata instead of full attachment body', () => {
+    const doc = {
+      ...makeDoc('sandboxed', '完整内容'.repeat(1000)),
+      name: '金豆大转盘抽奖.py',
+      workspacePath: 'uploads/金豆大转盘抽奖.py',
+      mountedWorkspaceId: 'ws-quant',
+      sandboxed: true,
+    };
+    const wrapped = wrapUntrustedDocumentContent(doc);
+    expect(wrapped).toContain('path="uploads/金豆大转盘抽奖.py"');
+    expect(wrapped).toContain('workspace="ws-quant"');
+    expect(wrapped).toContain('头部预览');
+    expect(wrapped).not.toContain('完整内容'.repeat(100));
   });
 });

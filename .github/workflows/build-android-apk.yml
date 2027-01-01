@@ -30,6 +30,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Install native binary patching tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf binutils file curl python3
+
       - name: Install dependencies
         run: npm ci
 
@@ -48,11 +53,14 @@ jobs:
       - name: Expo prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
+      - name: Fetch and patch built-in Mini-Linux assets (PRoot + Alpine 3.21)
+        run: bash scripts/fetch-android-minilinux-assets.sh
+
       - name: Verify JarvisSandbox native injection
         run: |
           set -euo pipefail
           SANDBOX_DIR="android/app/src/main/java/com/jarvisai/app/sandbox"
-          for file in JarvisSandboxModule.kt JarvisAgentForegroundService.kt JarvisSandboxPackage.kt; do
+          for file in JarvisSandboxModule.kt JarvisAgentForegroundService.kt JarvisSandboxPackage.kt ProotRunner.kt WorkspaceManager.kt; do
             if [ ! -f "$SANDBOX_DIR/$file" ]; then
               echo "Error: missing $SANDBOX_DIR/$file"
               exit 1
@@ -68,11 +76,11 @@ jobs:
             echo "Error: JarvisAgentForegroundService missing from $MANIFEST"
             exit 1
           fi
-          if ! grep -q "cn.trumpcard.jarvis.minilinux" "$MANIFEST"; then
-            echo "Error: cn.trumpcard.jarvis.minilinux query missing from $MANIFEST"
+          if ! grep -q 'android:extractNativeLibs="true"' "$MANIFEST"; then
+            echo "Error: android:extractNativeLibs=\"true\" missing from $MANIFEST"
             exit 1
           fi
-          echo "Verified JarvisSandbox native module injection."
+          echo "Verified JarvisSandbox built-in PRoot native injection."
 
       - name: Build debug APK
         working-directory: android
@@ -81,6 +89,33 @@ jobs:
       - name: Build release APK (debug-signed)
         working-directory: android
         run: ./gradlew assembleRelease
+
+      - name: Verify release APK bundles Mini-Linux rootfs and arm64-v8a libraries
+        run: |
+          set -euo pipefail
+          RELEASE_APK_PATH=$(find android/app/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$RELEASE_APK_PATH" ]; then
+            echo "Error: release APK not found"
+            exit 1
+          fi
+          APK_LIST=$(unzip -l "$RELEASE_APK_PATH")
+          ASSET_LINE=$(echo "$APK_LIST" | grep -E "[[:space:]]assets/alpine-minirootfs-aarch64\.tgz\.bin$" || true)
+          if [ -z "$ASSET_LINE" ]; then
+            echo "Error: missing assets/alpine-minirootfs-aarch64.tgz.bin in APK"
+            exit 1
+          fi
+          ASSET_SIZE=$(echo "$ASSET_LINE" | awk '{print $1}')
+          if [ -z "$ASSET_SIZE" ] || [ "$ASSET_SIZE" -le 0 ]; then
+            echo "Error: assets/alpine-minirootfs-aarch64.tgz.bin is empty"
+            exit 1
+          fi
+          for lib in lib/arm64-v8a/libproot.so lib/arm64-v8a/libtalloc.so lib/arm64-v8a/libandroid-shmem.so lib/arm64-v8a/libproot-loader.so; do
+            if ! echo "$APK_LIST" | grep -qE "[[:space:]]${lib}$"; then
+              echo "Error: missing $lib in release APK"
+              exit 1
+            fi
+          done
+          echo "Verified Mini-Linux rootfs asset and 4 arm64-v8a .so binaries in release APK."
 
       - name: Rename APK artifacts
         run: |

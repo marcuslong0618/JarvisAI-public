@@ -2,6 +2,7 @@ import { Linking } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { cleanAttachmentFileName } from '@/services/multimodal/types';
 
 export type ExternalPlayerId = 'infuse' | 'vlc' | 'nplayer' | 'senplayer';
 
@@ -60,7 +61,7 @@ export async function shareFileWithOtherApps(
   if (!available) {
     throw new Error('当前设备不支持系统分享菜单。');
   }
-  const safeName = filename.replace(/[^A-Za-z0-9._\-\u4e00-\u9fa5]/g, '_') || 'jarvis_file';
+  const safeName = cleanAttachmentFileName(filename, 'jarvis_file');
   const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? '';
   const localUri = `${baseDir}jarvis_share_${Date.now()}_${safeName}`;
   const result = await FileSystem.downloadAsync(downloadUrl, localUri);

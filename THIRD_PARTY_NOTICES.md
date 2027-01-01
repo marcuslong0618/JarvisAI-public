@@ -224,3 +224,37 @@ No OpenAI or Codex trademarks are used to brand JarvisAI or its UI.
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+
+---
+
+## Android Built-in Mini-Linux Runtime (PRoot + Alpine 3.21)
+
+Starting in **JarvisAI 3.2.0**, the Android release APK bundles the following external, process-isolated components fetched dynamically at build time via `scripts/fetch-android-minilinux-assets.sh` (never committed as binaries in Git):
+
+| Component | License | Upstream Source |
+| --- | --- | --- |
+| **PRoot** (`libproot.so`, `libproot-loader.so`) | **GNU GPL v2.0** | https://github.com/termux/proot (upstream: https://github.com/proot-me/proot) |
+| **libtalloc** (`libtalloc.so`) | **LGPL-3.0-or-later** | https://talloc.samba.org/ (Termux package: `libtalloc`) |
+| **libandroid-shmem** (`libandroid-shmem.so`) | **Apache License 2.0** | https://github.com/termux/libandroid-shmem |
+| **Alpine Linux 3.21 minirootfs** (`alpine-minirootfs-aarch64.tgz.bin`) | **MIT / GPL / various open-source licenses** | https://alpinelinux.org/ |
+
+### Process Isolation & GPLv2 Boundary
+
+- JarvisAI's own application code remains licensed under **Apache License, Version 2.0**.
+- The Android host app **never** links PRoot into the JVM or calls `System.loadLibrary("proot")` / JNI bindings.
+- The four `arm64-v8a` binaries are extracted to `nativeLibraryDir` (`android:extractNativeLibs="true"` and `useLegacyPackaging = true` for Android 10+ W^X compliance) and spawned solely as **standalone child processes** via `ProcessBuilder`, communicating exclusively over command-line arguments and `stdin`/`stdout`/`stderr`.
+- Corresponding Termux packages and upstream source code are publicly available at the upstream repositories listed above and at https://packages.termux.dev/apt/termux-main.
+
+
+---
+
+## iOS Native Sandbox Phase 2 Components
+
+Starting in **JarvisAI 3.2.0 (iOS Phase 2)**, iOS builds fetch the following dual-architecture (`ios-arm64` + `ios-arm64_x86_64-simulator`) XCFrameworks dynamically at build time via `scripts/fetch-ios-sandbox-frameworks.sh` (never committed to Git). No GPLv3 components are included.
+
+| Component | License | Upstream Source |
+| --- | --- | --- |
+| **Python 3.12 (`Python.xcframework` + `python-stdlib`)** | **PSF-2.0** | https://github.com/beeware/Python-Apple-support (Release `3.12-b15`) |
+| **libgit2 1.9.7 (`Clibgit2.xcframework`)** | **GPL-2.0 with linking exception** | https://github.com/libgit2/libgit2 (XCFramework: https://github.com/shervinazadi/Clibgit2 `v1.9.7-1`) |
+| **ios_system (`ios_system.xcframework`)** | **BSD-3-Clause** | https://github.com/holzschu/ios_system (Release `v3.0.6`) |

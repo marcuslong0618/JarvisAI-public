@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SandboxCodingBar } from '@/components/chat/SandboxCodingBar';
 import {
@@ -70,15 +69,14 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
     jest.clearAllMocks();
   });
 
-  it('renders beginner-friendly 2-step install guide when plugin is not installed', async () => {
-    const openUrlSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  it('renders built-in runtime missing card when native binaries are not ready', async () => {
     (sandboxBridge.getSandboxStatus as jest.Mock).mockResolvedValue({
       supported: true,
       platform: 'android',
       primaryAbi: 'arm64-v8a',
       supportedAbis: ['arm64-v8a'],
       isEmulatorAbi: false,
-      pluginPackage: 'cn.trumpcard.jarvis.minilinux',
+      pluginPackage: 'builtin:proot-alpine-3.21',
       pluginInstalled: false,
       pluginVersion: null,
       workspacePath: '/data/user/0/com.jarvisai.app/files/jarvis-sandbox/workspace',
@@ -95,31 +93,27 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('sandbox-plugin-install-card')).toBeTruthy();
-      expect(screen.getByText('1. 下载安装约 7 MB 的本地扩展包')).toBeTruthy();
-      expect(screen.getByText('2. 回到这里点一键启用')).toBeTruthy();
-      expect(screen.getByText('我已安装，重新检测')).toBeTruthy();
+      expect(screen.getByText('内置 Mini-Linux 运行时未就绪')).toBeTruthy();
+      expect(screen.getByText('重新检测内置运行时')).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByTestId('sandbox-install-guide-button'));
+    fireEvent.press(screen.getByTestId('sandbox-recheck-button'));
     await waitFor(() => {
-      expect(openUrlSpy).toHaveBeenCalledWith(
-        'https://github.com/marcuslong0618/jarvis-minilinux-plugin/releases',
-      );
+      expect(sandboxBridge.getSandboxStatus).toHaveBeenCalledTimes(2);
     });
-    openUrlSpy.mockRestore();
   }, 15_000);
 
-  it('renders clean iOS unsupported notice without Android APK install card', async () => {
+  it('renders clean unsupported notice on web without native sandbox', async () => {
     (sandboxBridge.getSandboxStatus as jest.Mock).mockResolvedValue({
       supported: false,
-      platform: 'ios',
-      primaryAbi: 'ios',
+      platform: 'web',
+      primaryAbi: 'web',
       supportedAbis: [],
       isEmulatorAbi: false,
       pluginPackage: 'cn.trumpcard.jarvis.minilinux',
       pluginInstalled: false,
       pluginVersion: null,
-      workspacePath: '/workspace (仅 Android 原生工程可用)',
+      workspacePath: '/workspace (仅 Android / iOS 原生工程可用)',
       envConfig: { schemaVersion: 1, runtimes: {} },
       foregroundServiceRunning: false,
     });
@@ -133,8 +127,102 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('sandbox-non-android-card')).toBeTruthy();
-      expect(screen.getByText(/iOS（仅 Android 支持本地沙盒）/)).toBeTruthy();
+      expect(screen.getByText('当前运行环境不支持本地沙盒')).toBeTruthy();
       expect(screen.queryByTestId('sandbox-plugin-install-card')).toBeNull();
+    });
+  }, 15_000);
+
+  it('renders iOS native sandbox Phase 2 ready card with Python 3, JSC, and libgit2 runtimes', async () => {
+    (sandboxBridge.getSandboxStatus as jest.Mock).mockResolvedValue({
+      supported: true,
+      platform: 'ios',
+      primaryAbi: 'arm64',
+      supportedAbis: ['arm64'],
+      isEmulatorAbi: true,
+      pluginPackage: 'builtin:ios-sandbox-phase2',
+      pluginInstalled: true,
+      pluginBound: true,
+      rootfsReady: true,
+      pluginVersion: '3.2.0-ios-phase2',
+      aidlVersion: 2,
+      capabilities: [
+        'workspaces',
+        'file_ops',
+        'streaming_v2',
+        'process_group_cancel',
+        'health_lkg',
+        'builtin',
+        'ios_jsc',
+        'ios_python3',
+        'ios_libgit2',
+        'ios_system',
+      ],
+      activeWorkspaceId: 'default',
+      workspacePath: '/var/mobile/Documents/jarvis_sandbox/workspaces/default',
+      envConfig: {
+        schemaVersion: 1,
+        runtimes: {
+          python3: { available: true, version: 'Python 3.12.12 (iOS Native)' },
+          node: { available: true, version: 'JSC (iOS Native)' },
+          git: { available: true, version: 'libgit2 1.9.7 (iOS Native)' },
+        },
+      },
+      foregroundServiceRunning: false,
+    });
+    (sandboxBridge.getPluginStatus as jest.Mock).mockResolvedValue({
+      installed: true,
+      bound: true,
+      rootfsReady: true,
+      pythonVersion: 'Python 3.12.12 (iOS Native)',
+      nodeVersion: 'JSC (iOS Native)',
+      gitVersion: 'libgit2 1.9.7 (iOS Native)',
+      pluginVersion: '3.2.0-ios-phase2',
+      aidlVersion: 2,
+      capabilities: [
+        'workspaces',
+        'file_ops',
+        'streaming_v2',
+        'process_group_cancel',
+        'health_lkg',
+        'builtin',
+        'ios_jsc',
+        'ios_python3',
+        'ios_libgit2',
+        'ios_system',
+      ],
+    });
+    (sandboxBridge.listWorkspaceFiles as jest.Mock).mockResolvedValue([]);
+    (sandboxBridge.execCommand as jest.Mock).mockResolvedValue({
+      status: 'ok',
+      exitCode: 0,
+      stdout: 'Python 3.12.12\n',
+      stderr: '',
+      pluginPackage: 'builtin:ios-sandbox-phase2',
+      primaryAbi: 'arm64',
+      cwd: 'default',
+    });
+
+    await render(
+      <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>
+        <LinuxSandboxScreen />
+      </SafeAreaProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('iOS 原生沙盒')).toBeTruthy();
+      expect(screen.getByTestId('sandbox-ready-card')).toBeTruthy();
+      expect(screen.getByText('iOS 原生沙盒已就绪')).toBeTruthy();
+      expect(
+        screen.getByText('Node: JSC (iOS Native) · Python: Python 3.12.12 (iOS Native) · Git: libgit2 1.9.7 (iOS Native)'),
+      ).toBeTruthy();
+      expect(screen.getByTestId('sandbox-rebootstrap-button')).toBeTruthy();
+      expect(screen.getByTestId('sandbox-screen-workspace-pill')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('sandbox-quick-test-py'));
+    await waitFor(() => {
+      expect(sandboxBridge.execCommand).toHaveBeenCalledWith('python3 -V', 'default');
+      expect(screen.getByText('✓ 验证 Python 3：Python 3.12.12')).toBeTruthy();
     });
   }, 15_000);
 
@@ -211,7 +299,9 @@ describe('LinuxSandboxScreen & SandboxCodingBar', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('sandbox-bootstrap-card')).toBeTruthy();
-      expect(screen.getByText('一键启用本地编程环境（约需 1 分钟）')).toBeTruthy();
+      expect(
+        screen.getByText('初始化内置 Mini-Linux 环境（Alpine + Python/Node/Git）'),
+      ).toBeTruthy();
       expect(screen.queryByTestId('sandbox-bootstrap-logs-drawer')).toBeNull();
     });
 

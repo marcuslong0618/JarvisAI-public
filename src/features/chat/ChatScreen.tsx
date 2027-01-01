@@ -23,6 +23,7 @@ import { VoiceModeModal } from '@/components/VoiceModeModal';
 import { CaptureNoticeBar } from '@/components/chat/CaptureNoticeBar';
 import { ChatComposer, type ChatComposerHandle } from '@/components/chat/ChatComposer';
 import { SandboxCodingBar } from '@/components/chat/SandboxCodingBar';
+import { WorkspaceSwitcherModal } from '@/features/sandbox/WorkspaceSwitcherModal';
 import { ChatHeader } from '@/components/chat/ChatHeader';
 import { ChatList } from '@/components/chat/ChatList';
 import { MessageActionModal } from '@/components/chat/MessageActionModal';
@@ -185,6 +186,24 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
   const authUser = useAuthStore((state) => state.user);
   const codingModeEnabled = useSandboxStore((state) => state.codingModeEnabled);
   const setCodingModeEnabled = useSandboxStore((state) => state.setCodingModeEnabled);
+  const sandboxWorkspaces = useSandboxStore((state) => state.workspaces);
+  const activeWorkspaceId = useSandboxStore((state) => state.activeWorkspaceId);
+  const activeWorkspaceName = useSandboxStore((state) => state.activeWorkspaceName);
+  const sandboxHealth = useSandboxStore((state) => state.health);
+  const sandboxLoading = useSandboxStore((state) => state.loading);
+  const loadSandboxWorkspaces = useSandboxStore((state) => state.loadWorkspaces);
+  const createSandboxWorkspace = useSandboxStore((state) => state.createNewWorkspace);
+  const switchSandboxWorkspace = useSandboxStore((state) => state.switchActiveWorkspace);
+  const renameSandboxWorkspace = useSandboxStore((state) => state.renameExistingWorkspace);
+  const deleteSandboxWorkspace = useSandboxStore((state) => state.deleteExistingWorkspace);
+  const abortSandboxCommand = useSandboxStore((state) => state.abortActiveCommand);
+  const [workspaceSwitcherOpen, setWorkspaceSwitcherOpen] = useState(false);
+
+  useEffect(() => {
+    if (codingModeEnabled) {
+      void loadSandboxWorkspaces();
+    }
+  }, [codingModeEnabled, loadSandboxWorkspaces]);
   const toolTraces = useChatStore((state) => state.toolTraces);
   const jaiTraces = useChatStore((state) => state.jaiTraces);
   const resolveJaiApproval = useChatStore((state) => state.resolveJaiApproval);
@@ -913,9 +932,15 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
             onSaveMemory={(message) => {
               void handleSaveMessageToMemory(message);
             }}
+            onStopToolExecution={() => {
+              stopGeneration();
+              void abortSandboxCommand();
+              void stopAgentForegroundService();
+            }}
             onToggleSpeak={(message) => {
               void speakMessage(message.id, message.content);
             }}
+            sandboxWorkspaceName={activeWorkspaceName}
             speakingMessageId={speakingMessageId}
             toolTraces={toolTraces}
           />
@@ -942,15 +967,21 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         {isHydrated && !remoteMode ? (
           <SandboxCodingBar
             enabled={codingModeEnabled}
+            healthState={sandboxHealth?.runtimeState}
             isRunning={isGenerating || isSending}
             onAbort={() => {
               stopGeneration();
+              void abortSandboxCommand();
               void stopAgentForegroundService();
             }}
             onApprove={(requestId) => {
               resolveJaiApproval(requestId, 'approve');
             }}
             onOpenManager={() => router.push('/sandbox')}
+            onOpenWorkspaceSwitcher={() => {
+              void loadSandboxWorkspaces();
+              setWorkspaceSwitcherOpen(true);
+            }}
             onReject={(requestId) => {
               resolveJaiApproval(requestId, 'reject');
             }}
@@ -959,6 +990,7 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
               Object.values(jaiTraces).find((t) => t.pendingApproval !== null)
                 ?.pendingApproval ?? null
             }
+            workspaceName={activeWorkspaceName}
           />
         ) : null}
 
@@ -1006,6 +1038,27 @@ export function ChatScreen({ standalone = false }: ChatScreenProps) {
         onDelete={handleDeleteMessage}
         onRegenerate={handleRegenerate}
         visible={actionModalMessage !== null}
+      />
+
+      <WorkspaceSwitcherModal
+        activeWorkspaceId={activeWorkspaceId}
+        loading={sandboxLoading}
+        onClose={() => setWorkspaceSwitcherOpen(false)}
+        onCreateWorkspace={async (name) => {
+          await createSandboxWorkspace(name);
+        }}
+        onDeleteWorkspace={async (id) => {
+          await deleteSandboxWorkspace(id);
+        }}
+        onRenameWorkspace={async (id, newName) => {
+          await renameSandboxWorkspace(id, newName);
+        }}
+        onSelectWorkspace={async (id) => {
+          await switchSandboxWorkspace(id);
+          setWorkspaceSwitcherOpen(false);
+        }}
+        visible={workspaceSwitcherOpen}
+        workspaces={sandboxWorkspaces}
       />
 
       <VoiceModeModal

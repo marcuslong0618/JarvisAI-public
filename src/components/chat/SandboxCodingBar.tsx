@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { radii, spacing, typography } from '@/constants/theme';
 import { useColorTheme } from '@/hooks/useColorTheme';
 import type { JaiApprovalRequest } from '@/services/jai/types';
+import type { RuntimeHealthState } from '@/services/sandbox/sandboxTypes';
 
 export interface SandboxCodingBarProps {
   enabled: boolean;
@@ -12,6 +13,9 @@ export interface SandboxCodingBarProps {
   pendingApproval: JaiApprovalRequest | null;
   onApprove: (requestId: string) => void;
   onReject: (requestId: string) => void;
+  workspaceName?: string;
+  onOpenWorkspaceSwitcher?: () => void;
+  healthState?: RuntimeHealthState;
 }
 
 export function SandboxCodingBar({
@@ -23,8 +27,12 @@ export function SandboxCodingBar({
   pendingApproval,
   onApprove,
   onReject,
+  workspaceName,
+  onOpenWorkspaceSwitcher,
+  healthState,
 }: SandboxCodingBarProps) {
   const theme = useColorTheme();
+  const isDark = theme.colorScheme === 'dark';
 
   return (
     <View style={styles.wrap}>
@@ -123,14 +131,56 @@ export function SandboxCodingBar({
         ]}
       >
         <View style={styles.toggleLeft}>
-          <Text style={[styles.toggleLabel, { color: theme.colors.text }]}>
-            随身编程沙盒
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.toggleLabel, { color: theme.colors.text }]}>
+              随身编程沙盒
+            </Text>
+            {enabled && healthState === 'SAFE_MODE' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={onOpenManager}
+                style={[
+                  styles.statusBadge,
+                  {
+                    borderColor: theme.colors.danger,
+                    backgroundColor: theme.colors.card,
+                  },
+                ]}
+                testID="sandbox-bar-safe-mode-pill"
+              >
+                <Text style={[styles.statusBadgeText, { color: theme.colors.danger }]}>
+                  安全模式
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
           <Text style={[styles.toggleSub, { color: theme.colors.textSecondary }]}>
             {enabled ? '已开启 · L2/L3 需审批' : '未开启'}
           </Text>
         </View>
         <View style={styles.toggleRight}>
+          {enabled && onOpenWorkspaceSwitcher ? (
+            <Pressable
+              accessibilityLabel={`当前工作区 ${workspaceName || 'default'}，点击切换`}
+              accessibilityRole="button"
+              onPress={onOpenWorkspaceSwitcher}
+              style={[
+                styles.workspacePill,
+                {
+                  borderColor: theme.colors.cardBorder,
+                  backgroundColor: theme.colors.controlBg,
+                },
+              ]}
+              testID="sandbox-active-workspace-pill"
+            >
+              <Text
+                numberOfLines={1}
+                style={[styles.workspacePillText, { color: theme.colors.text }]}
+              >
+                {workspaceName || 'default'} ⌄
+              </Text>
+            </Pressable>
+          ) : null}
           {enabled && isRunning ? (
             <Pressable
               accessibilityRole="button"
@@ -164,8 +214,22 @@ export function SandboxCodingBar({
             <Text style={[styles.pillBtnText, { color: theme.colors.text }]}>沙盒</Text>
           </Pressable>
           <Switch
+            ios_backgroundColor={isDark ? '#2C2C2E' : '#D4D4D8'}
             onValueChange={onToggle}
             testID="chat-coding-sandbox-toggle"
+            thumbColor={
+              enabled
+                ? isDark
+                  ? '#111111'
+                  : '#FFFFFF'
+                : isDark
+                  ? '#8E8E93'
+                  : '#F4F4F5'
+            }
+            trackColor={{
+              false: isDark ? '#2C2C2E' : '#D4D4D8',
+              true: isDark ? '#FFFFFF' : '#111111',
+            }}
             value={enabled}
           />
         </View>
@@ -235,6 +299,33 @@ const styles = StyleSheet.create({
   },
   toggleLeft: {
     flex: 1,
+    minWidth: 0,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  statusBadge: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  statusBadgeText: {
+    ...typography.caption,
+    fontWeight: '700',
+  },
+  workspacePill: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    maxWidth: 112,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+  workspacePillText: {
+    ...typography.caption,
+    fontWeight: '600',
   },
   toggleLabel: {
     ...typography.footnote,

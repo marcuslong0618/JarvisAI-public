@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { MAX_DOC_CHARS, type ChatAttachment } from './types';
+import { cleanAttachmentFileName, MAX_DOC_CHARS, type ChatAttachment } from './types';
 
 /**
  * JMM-01：本地文档解析器。
@@ -22,6 +22,37 @@ const TEXT_EXTENSIONS = new Set([
   'yml',
   'yaml',
   'log',
+  'sh',
+  'bash',
+  'zsh',
+  'html',
+  'htm',
+  'css',
+  'scss',
+  'sql',
+  'kt',
+  'kts',
+  'java',
+  'go',
+  'rs',
+  'c',
+  'cpp',
+  'h',
+  'hpp',
+  'cs',
+  'php',
+  'rb',
+  'swift',
+  'dart',
+  'vue',
+  'svelte',
+  'toml',
+  'ini',
+  'cfg',
+  'xml',
+  'svg',
+  'patch',
+  'diff',
 ]);
 
 function extensionOf(fileName: string): string {
@@ -40,6 +71,7 @@ export function isSupportedDocumentFile(fileName: string, mimeType?: string): bo
 }
 
 export async function parseDocumentAttachment(doc: ChatAttachment): Promise<ChatAttachment> {
+  doc = { ...doc, name: cleanAttachmentFileName(doc.name) };
   const ext = extensionOf(doc.name);
   const isPdf = ext === 'pdf' || doc.mimeType === 'application/pdf';
 

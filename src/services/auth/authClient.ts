@@ -948,6 +948,64 @@ export class JarvisHubClient {
     return quota;
   }
 
+  /** 发起第三方 OAuth 账号绑定（移动端 Deep Link，target 固定为 'app'）。 */
+  async startOAuthLink(
+    provider: 'github' | 'yaohuo',
+  ): Promise<{ authorize_url: string }> {
+    return this.authedJson<{ authorize_url: string }>(
+      `/v1/auth/oauth/${provider}/link/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ target: 'app' }),
+      },
+    );
+  }
+
+  /** 消费一次性 OAuth ticket（60s 原子票据），复用现有登录态持久化与资料刷新链路。 */
+  async exchangeOAuthTicket(input: {
+    ticket: string;
+    deviceFingerprint?: string;
+    platform?: string;
+  }): Promise<CloudQuota> {
+    const cleanTicket = input.ticket.trim();
+    if (!cleanTicket) {
+      throw new AuthError('UNKNOWN', '缺少有效的 OAuth 授权票据。');
+    }
+    const deviceFingerprint = await ensureValidDeviceFingerprint(input.deviceFingerprint);
+    const resolvedPlatform =
+      input.platform ??
+      (Platform.OS === 'ios'
+        ? 'ios'
+        : Platform.OS === 'android'
+          ? 'android'
+          : 'mobile');
+    const res = await this.publicJson<{
+      access_token: string;
+      refresh_token?: string;
+      user?: CloudQuota;
+    }>('/v1/auth/oauth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({
+        ticket: cleanTicket,
+        device_fingerprint: deviceFingerprint,
+        platform: resolvedPlatform,
+      }),
+    });
+    if (!res.access_token) {
+      throw new AuthError('UNKNOWN', 'OAuth 授权成功但未返回有效令牌。');
+    }
+    await this.saveTokens(res.access_token, res.refresh_token ?? null);
+    this.setSnapshot({ hydrated: true, loggedIn: true });
+    const [quota] = await Promise.all([
+      this.getQuota().catch(() => res.user ?? null),
+      this.listCloudModels().catch(() => []),
+    ]);
+    if (!quota) {
+      throw new AuthError('UNKNOWN', '登录成功但无法读取账户额度信息。');
+    }
+    return quota;
+  }
+
   /** 忘记密码重置（校验 reset_password 验证码并吊销所有旧会话）。 */
   async resetPasswordWithEmailCode(input: {
     email: string;

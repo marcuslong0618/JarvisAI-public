@@ -89,6 +89,10 @@ export default function RootLayout() {
         <Stack.Screen name="licenses" options={{ title: '开源许可' }} />
         <Stack.Screen name="jailbreak" options={{ title: '破甲模式' }} />
         <Stack.Screen name="account" options={{ title: '账户与安全' }} />
+        <Stack.Screen
+          name="auth/oauth-callback"
+          options={{ animation: 'none', headerShown: false }}
+        />
         <Stack.Screen name="register" options={{ title: '注册' }} />
         <Stack.Screen name="users" options={{ title: '用户管理' }} />
       </Stack>

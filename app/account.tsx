@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -27,6 +28,13 @@ import {
   toCloudModelId,
   useCloudSession,
 } from '@/services/auth/authClient';
+import {
+  handleMobileOAuthCallbackUrl,
+  launchMobileOAuthLink,
+  launchMobileOAuthLogin,
+  subscribeOAuthCallbackResult,
+  type MobileOAuthProvider,
+} from '@/services/auth/mobileOAuth';
 import { initializeProviderRepository } from '@/services/repositories/providerRepositoryProvider';
 import { getSecureKeyStore } from '@/services/security/apiKeyStore';
 import { useChatStore } from '@/stores/chatStore';
@@ -155,6 +163,67 @@ export default function AccountScreen() {
     }
     await useChatStore.getState().refreshSelection();
   }, []);
+
+  const handleOAuthLogin = useCallback(async (provider: MobileOAuthProvider) => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await launchMobileOAuthLogin(provider);
+    } catch (error) {
+      setFeedback({
+        kind: 'danger',
+        message:
+          error instanceof Error && error.message.trim().length > 0
+            ? error.message
+            : '无法打开系统浏览器发起授权，请稍后重试。',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const handleOAuthLink = useCallback(async (provider: MobileOAuthProvider) => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await launchMobileOAuthLink(provider);
+    } catch (error) {
+      setFeedback({
+        kind: 'danger',
+        message:
+          error instanceof AuthError && error.message.trim().length > 0
+            ? error.message
+            : '无法发起第三方账号绑定，请稍后重试。',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeOAuthCallbackResult((event) => {
+      if (event.kind === 'login_success') {
+        setFeedback({ kind: 'info', message: `已登录：${event.email}` });
+        void afterAuthenticated();
+      } else if (event.kind === 'link_success') {
+        setFeedback({ kind: 'info', message: event.message });
+      } else {
+        setFeedback({ kind: 'danger', message: event.message });
+      }
+    });
+
+    const linkingSub =
+      typeof Linking.addEventListener === 'function'
+        ? Linking.addEventListener('url', ({ url }) => {
+            void handleMobileOAuthCallbackUrl(url);
+          })
+        : null;
+
+    return () => {
+      unsubscribe();
+      linkingSub?.remove();
+    };
+  }, [afterAuthenticated]);
 
   const handleSaveBaseUrl = async () => {
     setBusy(true);
@@ -836,6 +905,76 @@ export default function AccountScreen() {
                       : '立即登录'}
                 </Text>
               </ScalePressable>
+
+              <View style={styles.oauthDividerRow}>
+                <View
+                  style={[
+                    styles.oauthDividerLine,
+                    { backgroundColor: theme.colors.separator },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.oauthDividerText,
+                    { color: theme.colors.textTertiary },
+                  ]}
+                >
+                  或使用第三方账号
+                </Text>
+                <View
+                  style={[
+                    styles.oauthDividerLine,
+                    { backgroundColor: theme.colors.separator },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.oauthRow}>
+                <ScalePressable
+                  accessibilityLabel="使用 GitHub 登录"
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => {
+                    void handleOAuthLogin('github');
+                  }}
+                  style={[
+                    styles.oauthCapsuleBtn,
+                    {
+                      backgroundColor: theme.colors.bgSecondary,
+                      borderColor: theme.colors.cardBorder,
+                    },
+                  ]}
+                  testID="account-oauth-github-btn"
+                >
+                  <Text
+                    style={[styles.oauthCapsuleText, { color: theme.colors.text }]}
+                  >
+                    GitHub 登录
+                  </Text>
+                </ScalePressable>
+                <ScalePressable
+                  accessibilityLabel="使用妖火网登录"
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => {
+                    void handleOAuthLogin('yaohuo');
+                  }}
+                  style={[
+                    styles.oauthCapsuleBtn,
+                    {
+                      backgroundColor: theme.colors.bgSecondary,
+                      borderColor: theme.colors.cardBorder,
+                    },
+                  ]}
+                  testID="account-oauth-yaohuo-btn"
+                >
+                  <Text
+                    style={[styles.oauthCapsuleText, { color: theme.colors.text }]}
+                  >
+                    妖火网登录
+                  </Text>
+                </ScalePressable>
+              </View>
             </View>
           </GroupedSection>
         ) : (
@@ -932,6 +1071,66 @@ export default function AccountScreen() {
                       {formatCredits(quota.total_used_credits)}
                     </Text>
                   </View>
+                </View>
+              </View>
+            </GroupedSection>
+
+            <GroupedSection
+              footer="绑定后可使用对应第三方账号快捷登录（当前支持 GitHub 与妖火网）。"
+              title="第三方账号绑定"
+            >
+              <View style={styles.oauthLinkCard}>
+                <View style={styles.oauthRow}>
+                  <ScalePressable
+                    accessibilityLabel="绑定 GitHub 账号"
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => {
+                      void handleOAuthLink('github');
+                    }}
+                    style={[
+                      styles.oauthCapsuleBtn,
+                      {
+                        backgroundColor: theme.colors.bgSecondary,
+                        borderColor: theme.colors.cardBorder,
+                      },
+                    ]}
+                    testID="account-oauth-link-github-btn"
+                  >
+                    <Text
+                      style={[
+                        styles.oauthCapsuleText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      绑定 GitHub
+                    </Text>
+                  </ScalePressable>
+                  <ScalePressable
+                    accessibilityLabel="绑定妖火网账号"
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => {
+                      void handleOAuthLink('yaohuo');
+                    }}
+                    style={[
+                      styles.oauthCapsuleBtn,
+                      {
+                        backgroundColor: theme.colors.bgSecondary,
+                        borderColor: theme.colors.cardBorder,
+                      },
+                    ]}
+                    testID="account-oauth-link-yaohuo-btn"
+                  >
+                    <Text
+                      style={[
+                        styles.oauthCapsuleText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      绑定妖火网
+                    </Text>
+                  </ScalePressable>
                 </View>
               </View>
             </GroupedSection>
@@ -1617,5 +1816,38 @@ const styles = StyleSheet.create({
   modalError: {
     ...typography.footnote,
     fontWeight: '500',
+  },
+  oauthDividerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  oauthDividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+  },
+  oauthDividerText: {
+    ...typography.caption,
+  },
+  oauthRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  oauthLinkCard: {
+    padding: spacing.md,
+  },
+  oauthCapsuleBtn: {
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+  },
+  oauthCapsuleText: {
+    ...typography.footnote,
+    fontWeight: '600',
   },
 });

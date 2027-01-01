@@ -122,7 +122,7 @@
     <section class="mx-auto max-w-5xl px-4 pb-16 pt-14 text-center sm:px-6 sm:pt-20">
       <div class="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950 px-4 py-1.5 text-xs text-zinc-300">
         <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
-        <span>开放不删档内测中 · 新注册即送 50 积分 · 开放 API 平台已上线</span>
+        <span>JarvisAI v3.2.0 正式版发布（2027-01-01） · 新注册送 50 积分 · 开放 API Key</span>
       </div>
 
       <h1 class="mt-7 text-4xl font-bold tracking-tight text-white sm:text-6xl">
@@ -147,8 +147,11 @@
 
       <!-- Primary CTAs -->
       <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a href="#register" class="pill-btn-primary rounded-full px-6 py-3 text-sm font-semibold">
-          立即注册 · 领 50 积分 →
+        <a href="#clients" class="pill-btn-primary rounded-full px-6 py-3 text-sm font-semibold">
+          下载 v3.2.0 客户端 →
+        </a>
+        <a href="#register" class="pill-btn-secondary rounded-full px-6 py-3 text-sm font-medium">
+          立即注册 · 领 50 积分
         </a>
         <a href="https://console.trumpcard.cn" target="_blank" rel="noopener noreferrer" class="pill-btn-secondary rounded-full px-6 py-3 text-sm font-medium">
           打开用户中控台
@@ -159,7 +162,7 @@
       <div class="mt-8 flex flex-col items-center gap-2 text-xs text-zinc-500">
         <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
           <span>客户端 Apache-2.0 开源 · 云端独立托管</span>
-          <span>桌面端 v3.2.2 · Android v4.0 预览 · iOS v3.2+ 轻量版</span>
+          <span>Android v3.2.0 单包直装（48 MB） · iOS v3.2.0 无签名包（21 MB） · 桌面端 v3.2.2</span>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
           <span>单设备与单 IP 限注册 1 个账号（IP 经加盐哈希脱敏，不存明文）</span>
@@ -436,14 +439,14 @@
     <section id="features" class="mx-auto max-w-6xl border-t border-zinc-900 px-4 py-16 sm:px-6">
       <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div class="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">LATEST CAPABILITIES · ANDROID FIRST</div>
+          <div class="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">LATEST CAPABILITIES · v3.2.0</div>
           <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">最新上线功能</h2>
-          <p class="mt-2 text-sm text-zinc-400">主力聚焦 Android 端随身编程沙盒、即时预览与 OTA 热更新，联动开放 API 平台与桌面端工作台。</p>
+          <p class="mt-2 text-sm text-zinc-400">Android 48 MB 单包内置沙盒、iOS 21 MB 原生沙盒、多代理并行协作、Deep Link OAuth 与开放 API Key 外接第三方工具。</p>
         </div>
 
         <div id="featureFilters" class="flex flex-wrap gap-2">
           <button type="button" data-filter="all" class="filter-pill pill-btn-primary rounded-full px-3.5 py-1.5 text-xs font-medium">全部</button>
-          <button type="button" data-filter="mobile" class="filter-pill pill-btn-secondary rounded-full px-3.5 py-1.5 text-xs font-medium">安卓端</button>
+          <button type="button" data-filter="mobile" class="filter-pill pill-btn-secondary rounded-full px-3.5 py-1.5 text-xs font-medium">移动端</button>
           <button type="button" data-filter="cloud" class="filter-pill pill-btn-secondary rounded-full px-3.5 py-1.5 text-xs font-medium">云端与 API</button>
           <button type="button" data-filter="desktop" class="filter-pill pill-btn-secondary rounded-full px-3.5 py-1.5 text-xs font-medium">桌面端</button>
         </div>
@@ -464,12 +467,24 @@
         <div class="surface-card-highlight relative rounded-2xl p-5">
           <span class="absolute -left-[31px] top-6 h-2.5 w-2.5 rounded-full bg-white ring-4 ring-[#050505]"></span>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-mono text-xs text-zinc-300">2026.12.29</span>
-            <span class="rounded-full bg-white px-3 py-0.5 text-[11px] font-semibold text-black">最新版本</span>
+            <span class="font-mono text-xs text-zinc-300">2027-01-01</span>
+            <span class="rounded-full bg-white px-3 py-0.5 text-[11px] font-semibold text-black">最新版本 v3.2.0</span>
+          </div>
+          <h3 class="mt-2 text-base font-bold text-white">v3.2.0 正式版：Android 单包内置沙盒 & iOS 原生沙盒</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-zinc-300">
+            Android 48 MB 单包直装内置 Mini-Linux 沙盒（Python 3.12 / Node 22 / Git），无需再额外安装插件；iOS 21 MB 无签名真机包原生内置 Python 3.12 / JavaScriptCore / libgit2 / ios_system（全开源合规）；同步上线多代理并行协作、极简单色任务进度卡片与移动端 Deep Link OAuth 登录。
+          </p>
+        </div>
+
+        <div class="surface-card relative rounded-2xl p-5">
+          <span class="absolute -left-[31px] top-6 h-2.5 w-2.5 rounded-full bg-zinc-400 ring-4 ring-[#050505]"></span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs text-zinc-500">2026.12.29</span>
+            <span class="rounded-full border border-zinc-800 px-3 py-0.5 text-[11px] text-zinc-400">已完成</span>
           </div>
           <h3 class="mt-2 text-base font-bold text-white">开放不删档内测 & 开放 API 平台上线</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-zinc-300">
-            全面开放不删档内测，新注册用户即送 50 积分，首批 150 位内测用户保留原有专属权益；用户中控台（console.trumpcard.cn）与开放 API Key 审批平台同步上线，支持按「客户端 / 开放 API」分类查看消费流水。
+            全面开放不删档内测，新注册用户即送 50 积分，首批 150 位内测用户保留原有专属权益；用户中控台（console.trumpcard.cn）与开放 API Key 审批平台同步上线，支持外接 API 到第三方工具并按分类查看消费流水。
           </p>
         </div>
 
@@ -479,9 +494,9 @@
             <span class="font-mono text-xs text-zinc-500">2026.12.25 – 2026.12.27</span>
             <span class="rounded-full border border-zinc-800 px-3 py-0.5 text-[11px] text-zinc-400">已完成</span>
           </div>
-          <h3 class="mt-2 text-base font-semibold text-white">v3.2.x / v4.0 预览：Codex 融合、即搜索文件管理与首批内测</h3>
+          <h3 class="mt-2 text-base font-semibold text-white">桌面端 Codex 融合、即搜索文件管理与首批内测</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-zinc-400">
-            桌面端深度融合官方 Codex Sidecar 引擎、4 套内置 Skills 与「即搜索 × 文件管理」安全闭环；移动端上线远程控桌面端与 Android 沙盒基座；JarvisHub 生产环境全面就绪，首批 150 席位满额。
+            桌面端深度融合官方 Codex Sidecar 引擎、4 套内置 Skills 与「即搜索 × 文件管理」安全闭环；移动端上线远程控桌面端与沙盒基座；JarvisHub 生产环境全面就绪，首批 150 席位满额。
           </p>
         </div>
 
@@ -532,12 +547,12 @@
       <div class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
         <div class="surface-card rounded-2xl p-5">
           <div class="flex items-center justify-between text-xs">
-            <span class="rounded-full border border-zinc-800 px-3 py-0.5 font-mono text-zinc-300">2027 Q1 · PHASE 2</span>
-            <span class="text-zinc-400">灰度测试中</span>
+            <span class="rounded-full border border-zinc-800 px-3 py-0.5 font-mono text-zinc-300">2027 Q1</span>
+            <span class="text-zinc-400">持续优化中</span>
           </div>
-          <h3 class="mt-3 text-base font-semibold text-white">Android 沙盒 Phase 2 全面推送（v0.2.0）</h3>
+          <h3 class="mt-3 text-base font-semibold text-white">跨端原生沙盒性能与生态演进</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-zinc-400">
-            在现有 Mini-Linux 插件基础上全面推送多工作区管理、实时流式中断、细粒度代码工具与加密 GitHub 推送，并针对主流国产 ROM 优化后台保活指引。
+            在 v3.2.0 已上线的 Android 内置 Mini-Linux 单包沙盒与 iOS 原生沙盒基础上，持续优化多工作区协作、增量 Git 操作、流式中断体验与主流国产 ROM 后台保活。
           </p>
         </div>
 
@@ -580,43 +595,54 @@
     <section id="clients" class="mx-auto max-w-6xl border-t border-zinc-900 px-4 py-16 sm:px-6">
       <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div class="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">MULTI-PLATFORM</div>
-          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">四端客户端（Apache-2.0 开源）</h2>
-          <p class="mt-2 text-sm text-zinc-400">注册账号全端通用，数据长期保留，同时支持网页用户中控台（console.trumpcard.cn）。</p>
+          <div class="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">DOWNLOAD · v3.2.0 (2027-01-01)</div>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">四端客户端下载（Apache-2.0 开源）</h2>
+          <p class="mt-2 text-sm text-zinc-400">注册账号全端通用，数据长期保留，同时支持网页用户中控台（console.trumpcard.cn）与开放 API Key 外接第三方工具。</p>
         </div>
-        <a href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer" class="pill-btn-secondary rounded-full px-4 py-2 text-xs font-medium">
-          访问 GitHub 仓库 →
-        </a>
+        <div class="flex flex-wrap gap-2">
+          <a href="https://github.com/marcuslong0618/JarvisAI-public/releases/tag/v3.2.0" target="_blank" rel="noopener noreferrer" class="pill-btn-primary rounded-full px-4 py-2 text-xs font-semibold">
+            GitHub Release v3.2.0 →
+          </a>
+          <a href="https://github.com/marcuslong0618/JarvisAI-public" target="_blank" rel="noopener noreferrer" class="pill-btn-secondary rounded-full px-4 py-2 text-xs font-medium">
+            源码仓库
+          </a>
+        </div>
       </div>
 
       <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="surface-card-highlight flex flex-col justify-between rounded-2xl p-5">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Android · v3.2.0</h3>
+            <p class="mt-1 text-xs text-zinc-300">48 MB 单包直装 · 内置 Mini-Linux 沙盒（Python 3.12 / Node 22 / Git），无需再额外安装插件</p>
+          </div>
+          <div class="mt-5 flex flex-col gap-2">
+            <a href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.2.0/JarvisAI-3.2.0-android.apk" target="_blank" rel="noopener noreferrer" class="pill-btn-primary block w-full rounded-full py-2 text-center text-xs font-semibold">下载 APK（48 MB）</a>
+            <button type="button" data-client="android" class="pill-btn-secondary w-full rounded-full py-2 text-xs font-medium">查看说明</button>
+          </div>
+        </div>
+        <div class="surface-card-highlight flex flex-col justify-between rounded-2xl p-5">
+          <div>
+            <h3 class="text-sm font-semibold text-white">iOS · v3.2.0</h3>
+            <p class="mt-1 text-xs text-zinc-300">21 MB 无签名真机包 · 内置 Python 3.12 / JavaScriptCore / libgit2 / ios_system</p>
+          </div>
+          <div class="mt-5 flex flex-col gap-2">
+            <a href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.2.0/JarvisAI-3.2.0-ios-unsigned.ipa" target="_blank" rel="noopener noreferrer" class="pill-btn-primary block w-full rounded-full py-2 text-center text-xs font-semibold">下载无签名 IPA（21 MB）</a>
+            <button type="button" data-client="ios" class="pill-btn-secondary w-full rounded-full py-2 text-xs font-medium">查看说明</button>
+          </div>
+        </div>
         <div class="surface-card flex flex-col justify-between rounded-2xl p-5">
           <div>
             <h3 class="text-sm font-semibold text-white">macOS · v3.2.2</h3>
-            <p class="mt-1 text-xs text-zinc-400">最新内测版 · Tauri 2 + Codex + 即搜索</p>
+            <p class="mt-1 text-xs text-zinc-400">桌面工作台 · Tauri 2 + Codex + 即搜索</p>
           </div>
           <button type="button" data-client="macos" class="pill-btn-secondary mt-5 w-full rounded-full py-2 text-xs font-medium">查看说明</button>
         </div>
         <div class="surface-card flex flex-col justify-between rounded-2xl p-5">
           <div>
             <h3 class="text-sm font-semibold text-white">Windows · v3.2.2</h3>
-            <p class="mt-1 text-xs text-zinc-400">最新内测版 · x64 安装包 + 文件管理</p>
+            <p class="mt-1 text-xs text-zinc-400">桌面工作台 · x64 安装包 + 文件管理</p>
           </div>
           <button type="button" data-client="windows" class="pill-btn-secondary mt-5 w-full rounded-full py-2 text-xs font-medium">查看说明</button>
-        </div>
-        <div class="surface-card flex flex-col justify-between rounded-2xl p-5">
-          <div>
-            <h3 class="text-sm font-semibold text-white">Android · v4.0 Preview</h3>
-            <p class="mt-1 text-xs text-zinc-400">主力版本 · 远程控电脑 & 沙盒基座</p>
-          </div>
-          <button type="button" data-client="android" class="pill-btn-secondary mt-5 w-full rounded-full py-2 text-xs font-medium">查看说明</button>
-        </div>
-        <div class="surface-card flex flex-col justify-between rounded-2xl p-5">
-          <div>
-            <h3 class="text-sm font-semibold text-white">iOS · v3.2+ 轻量版</h3>
-            <p class="mt-1 text-xs text-zinc-400">轻量客户端 · 远程控桌面端与云同步</p>
-          </div>
-          <button type="button" data-client="ios" class="pill-btn-secondary mt-5 w-full rounded-full py-2 text-xs font-medium">查看说明</button>
         </div>
       </div>
 
@@ -673,45 +699,45 @@
     const FEATURES = [
       {
         num: '01',
-        tag: 'ANDROID · NEW',
+        tag: 'ANDROID · v3.2.0',
         category: 'mobile',
-        title: 'Android 随身 Mini-Linux 编程沙盒',
-        desc: '独立 GPLv2 隔离插件 APK（Alpine Linux + PRoot），手机本地即可运行 Python 3.12 / Node.js 22 / Git，支持多工作区切换、前台服务保活、实时流式输出与随时中断。'
+        title: 'Android 48 MB 单包内置 Mini-Linux 沙盒',
+        desc: '单包直装无需再额外安装插件，以独立子进程隔离内置 PRoot + Alpine 3.21 运行环境，手机本地直接运行 Python 3.12 / Node 22 / Git，支持多工作区切换与实时流式中断。'
       },
       {
         num: '02',
-        tag: 'ANDROID · NEW',
+        tag: 'IOS · v3.2.0',
         category: 'mobile',
-        title: 'HTML 端内实时预览 & 大附件直挂载',
-        desc: '对话生成的 HTML 交互页面可在 Android 端内直接渲染预览；大文件与长代码附件支持自动挂载到沙盒工作区，避免正文截断，随时交给本地脚本处理。'
+        title: 'iOS 21 MB 原生沙盒 · 全开源合规',
+        desc: '原生内置 Python 3.12（PSF-2.0）、JavaScriptCore、libgit2（GPL-2.0 with linking exception）与 ios_system（BSD-3-Clause），离线本地跑脚本与 Git，无任何 GPLv3 组件。'
       },
       {
         num: '03',
-        tag: 'ANDROID · NEW',
+        tag: 'AGENT · v3.2.0',
         category: 'mobile',
-        title: 'OTA 极速热更新 & 极简 BYOK 配置',
-        desc: '支持纯 JS 增量 OTA 热更新，功能优化与修复无需重装 APK；自带 API Key（BYOK）模型添加大幅简化，自动补全默认参数并内置折叠费用账单。'
+        title: '多代理并行协作 & 极简单色任务卡',
+        desc: '最多 3 路轻量路由子代理并发调度，配备极简黑白灰实时计时折叠胶囊、三步流程勾选卡与一键「全部停止」，支持流式空闲超时自动续期与防死等隔离。'
       },
       {
         num: '04',
-        tag: 'ANDROID · BRIDGE',
+        tag: 'AUTH · v3.2.0',
         category: 'mobile',
-        title: '手机远程控电脑 & 全端云同步',
-        desc: 'Android 与 iOS 手机端均可连接桌面端工作台，远程检索电脑文件、调度桌面端 Codex 并在审批确认后实时回传执行结果，账号与额度全端同步。'
+        title: '移动端 Deep Link OAuth 登录与绑定',
+        desc: '支持 GitHub 与妖火网 OAuth 2.0 回调登录及账号绑定，固定 Deep Link 回调与 60 秒一次性原子换票防重入，安全持久化并同步跨端额度。'
       },
       {
         num: '05',
-        tag: 'OPEN API · NEW',
+        tag: 'OPEN API',
         category: 'cloud',
-        title: '开放 API 平台 & 用户中控台',
-        desc: '已上线网页中控台（console.trumpcard.cn），支持网页注册、余额与「客户端 / 开放 API」分类流水查看；提交用途经管理员审批后即可自助创建开放 API Key、设日消耗上限或随时吊销。'
+        title: '开放 API Key 外接第三方工具',
+        desc: '已上线网页中控台（console.trumpcard.cn），支持申请与管理开放 API Key，兼容 OpenAI / Anthropic / Gemini 协议，便捷外接 API 到第三方工具并按分类透明查看流水。'
       },
       {
         num: '06',
         tag: 'DESKTOP · v3.2.2',
         category: 'desktop',
         title: '桌面端 Codex 工作台 & 即搜索',
-        desc: '深度融合官方 Apache-2.0 Codex Sidecar、毫秒级「即搜索 × 文件管理」与 4 套开源效率 Skills，支持 Dry-Run 批量归类、一键撤销与 L0–L3 分级审批护栏。'
+        desc: '深度融合官方 Apache-2.0 Codex Sidecar、毫秒级「即搜索 × 文件管理」与 4 套开源效率 Skills，支持跨端远程控制与 L0–L3 分级审批护栏。'
       }
     ];
 
@@ -725,12 +751,12 @@
         desc: '提供标准 x64 安装包，支持本地文件索引、Dry-Run 批量归类与跨端云同步。注册完成后直接登录即可启用。'
       },
       android: {
-        title: 'Android · v4.0 Preview',
-        desc: '支持远程控制桌面端、OTA 热更新与独立 Mini-Linux 沙盒插件扩展。最新内测包与更新日志可加入 QQ 群 678591767 获取。'
+        title: 'Android · v3.2.0（48 MB 单包直装）',
+        desc: '单 APK 内置 Mini-Linux 编程沙盒（Python 3.12 / Node 22 / Git），无需再额外安装插件；支持多代理并行协作、Deep Link OAuth 登录与 OTA 热更新。SHA256 可在 GitHub Release v3.2.0 页面核对。'
       },
       ios: {
-        title: 'iOS · v3.2+ 轻量版',
-        desc: '轻量级移动客户端，支持 JarvisHub 账号云同步、随时远程连接桌面端并接收执行结果。'
+        title: 'iOS · v3.2.0（21 MB 无签名真机包）',
+        desc: '内置 Python 3.12、JavaScriptCore、libgit2 与 ios_system（全开源合规）及离线 main.jsbundle，支持 SideStore / AltStore / Sideloadly / 巨魔或个人自签安装。SHA256 可在 GitHub Release v3.2.0 页面核对。'
       }
     };
 

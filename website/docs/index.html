@@ -929,9 +929,28 @@
       <!-- TAB 1: HELP -->
       <section id="panel-help" class="doc-panel active" data-panel="help">
         <div class="hero">
-          <span class="eyebrow">trumpcard.cn/docs#help</span>
+          <span class="eyebrow">trumpcard.cn/docs#help · v3.2.0 (2027-01-01)</span>
           <h1>使用帮助与常见问题</h1>
-          <p>覆盖 JarvisAI 客户端快速上手、模型与额度管理、常见网络及登录问题排查，以及应用内反馈入口说明。</p>
+          <p>覆盖 JarvisAI v3.2.0 双端单包下载、内置编程沙盒、多代理并行协作、Deep Link OAuth 登录与开放 API Key 外接第三方工具说明。</p>
+        </div>
+
+        <div class="section" id="help-download" data-toc="v3.2.0 下载" data-search="v3.2.0 下载 apk ipa SideStore AltStore Sideloadly 巨魔 自签 Android iOS 单包">
+          <h2>v3.2.0 正式版下载（2027-01-01）</h2>
+          <div class="card-grid">
+            <div class="card">
+              <div class="card-label">ANDROID · 48 MB 单包直装</div>
+              <h3>Android 单包（内置 Mini-Linux 沙盒）</h3>
+              <p>内置 Python 3.12 / Node 22 / Git 本地编程沙盒，无需再额外安装插件；支持多代理并行协作与 Deep Link OAuth 登录。</p>
+              <p style="margin-top: 10px;"><a class="mini-pill" href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.2.0/JarvisAI-3.2.0-android.apk" target="_blank" rel="noopener">下载 Android APK</a></p>
+            </div>
+            <div class="card">
+              <div class="card-label">IOS · 21 MB 无签名真机包</div>
+              <h3>iOS 原生内置沙盒包</h3>
+              <p>原生内置 Python 3.12 / JavaScriptCore / libgit2 / ios_system（全开源合规），支持 SideStore / AltStore / Sideloadly / 巨魔或个人自签安装。</p>
+              <p style="margin-top: 10px;"><a class="mini-pill" href="https://github.com/marcuslong0618/JarvisAI-public/releases/download/v3.2.0/JarvisAI-3.2.0-ios-unsigned.ipa" target="_blank" rel="noopener">下载 iOS 无签名 IPA</a></p>
+            </div>
+          </div>
+          <p style="margin-top: 12px;">全部资产与 SHA256 校验值请查阅 <a href="https://github.com/marcuslong0618/JarvisAI-public/releases/tag/v3.2.0" target="_blank" rel="noopener"><code>GitHub Release v3.2.0</code></a>。</p>
         </div>
 
         <div class="section" id="help-start" data-toc="快速上手" data-search="快速上手 下载 登录 账户与安全 账户与额度 模型 思考强度 附件 长文本 成本控制">
@@ -940,8 +959,8 @@
             <li class="step-item">
               <span class="step-num">1</span>
               <div class="step-body">
-                <strong>登录或注册 JarvisHub 账号</strong>
-                <p>打开 App 底部「设置」→「账户与安全」进入「账户与额度」，支持密码或邮箱验证码登录，默认连接官方云端 <code>https://api.trumpcard.cn</code>。登录成功后会自动拉取可用模型列表，并支持 CDK 兑换码充值与云端偏好同步。</p>
+                <strong>登录或注册 JarvisHub 账号（支持 Deep Link OAuth）</strong>
+                <p>打开 App 底部「设置」→「账户与安全」进入「账户与额度」，支持密码、邮箱验证码以及 GitHub / 妖火网 OAuth 2.0 回调登录与绑定，默认连接官方云端 <code>https://api.trumpcard.cn</code>；如需外接 API 到第三方工具，可在中控台申请开放 API Key。</p>
               </div>
             </li>
             <li class="step-item">
@@ -1141,9 +1160,9 @@
               <p>基于 Expo（<code>~58.1</code>）/ React Native（<code>0.88</code>）/ TypeScript（<code>~6.0</code>）/ Zustand（<code>5.1</code>）构建的跨端客户端与桌面端统一开源仓，含对话引擎、SSE 流式解析、工具时序修复、长文本附件、成本控制与极简黑白灰组件。</p>
             </div>
             <div class="card">
-              <div class="card-label">独立插件 · GPLv2</div>
-              <h3><a href="https://github.com/marcuslong0618/jarvis-minilinux-plugin" target="_blank" rel="noopener">jarvis-minilinux-plugin</a></h3>
-              <p>Android <code>arm64-v8a</code> 独立插件仓库（PRoot + Alpine Linux），以松耦合 AIDL 桥接方式为主客户端提供本地命令行与沙箱扩展能力。</p>
+              <div class="card-label">内置沙盒核心 · GPLv2 独立进程隔离</div>
+              <h3><a href="https://github.com/marcuslong0618/jarvis-minilinux-plugin" target="_blank" rel="noopener">Android / iOS 原生内置沙盒</a></h3>
+              <p>自 v3.2.0 起，Android 单包通过独立子进程隔离内置 PRoot + Alpine 3.21（无需再额外安装插件）；iOS 原生内置 Python 3.12（PSF-2.0）、JavaScriptCore、libgit2（GPL-2.0-with-linking-exception）与 ios_system（BSD-3-Clause），零 GPLv3 组件。</p>
             </div>
           </div>
           <div class="table-wrap" style="margin-top: 14px;">
@@ -1262,7 +1281,7 @@
               <span class="step-num">3</span>
               <div class="step-body">
                 <strong>开源协议与贡献者鸣谢</strong>
-                <p>主客户端代码与文档采用 <code>Apache-2.0</code> 协议（提交 PR 即按 Apache-2.0 授权），独立安卓沙盒插件采用 <code>GPLv2</code> 协议；品牌标识与云端商业服务保留所有权利（见仓库 <code>NOTICE</code>）。合入贡献将纳入鸣谢名单并按规范发放社区权益。</p>
+                <p>主客户端代码与文档采用 <code>Apache-2.0</code> 协议（提交 PR 即按 Apache-2.0 授权）；Android 内置的 PRoot 独立进程组件采用 <code>GPLv2</code>，iOS 内置 Python 3.12 / libgit2 / ios_system 分别为 <code>PSF-2.0</code> / <code>GPL-2.0-with-linking-exception</code> / <code>BSD-3-Clause</code>；品牌标识与云端商业服务保留所有权利（见仓库 <code>NOTICE</code> 与 <code>THIRD_PARTY_NOTICES.md</code>）。</p>
               </div>
             </li>
           </ol>

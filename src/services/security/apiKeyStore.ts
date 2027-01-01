@@ -1,4 +1,5 @@
 import { logger } from '@/utils/logger';
+import type { SandboxGitCredentialSummary } from '@/services/sandbox/sandboxTypes';
 
 /**
  * API Key 专用存储边界。
@@ -355,4 +356,136 @@ export function assertNoSecret(material: string, key: string | null): void {
     logger.error('Secret material detected in error output; suppressed.', null);
     throw new Error('内部错误：输出包含敏感信息，已拦截。');
   }
+}
+
+/**
+ * 随身编程沙盒 Git 推送凭据存储（PAT / SSH）。
+ *
+ * 独立 SecureStore 键，仅在短暂推送时读取，绝不写入 SQLite、Zustand 或日志。
+ */
+export const SANDBOX_GIT_MODE_STORAGE_ID = 'jarvisai.sandbox.git.mode';
+export const SANDBOX_GIT_PAT_STORAGE_ID = 'jarvisai.sandbox.git.pat';
+export const SANDBOX_GIT_SSH_STORAGE_ID = 'jarvisai.sandbox.git.ssh';
+
+function computeShortFingerprint(input: string): string {
+  // Non-reversible dual 32-bit FNV-1a digest (pure JS, no native crypto dependency).
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  const hex1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const hex2 = (h2 >>> 0).toString(16).padStart(8, '0');
+  return `fp:${hex1}${hex2} (${input.length}B)`;
+}
+
+export class SandboxGitCredentialStore {
+  constructor(private readonly backend: SecureKeyValueStore) {}
+
+  async savePat(pat: string): Promise<void> {
+    const trimmed = pat.trim();
+    if (trimmed.length === 0) {
+      throw new Error('Git PAT 不能为空。');
+    }
+    await this.backend.setItemAsync(SANDBOX_GIT_PAT_STORAGE_ID, trimmed);
+    await this.backend.setItemAsync(SANDBOX_GIT_MODE_STORAGE_ID, 'pat');
+  }
+
+  async saveSshKey(pem: string): Promise<void> {
+    const trimmed = pem.trim();
+    if (trimmed.length === 0) {
+      throw new Error('SSH 私钥不能为空。');
+    }
+    await this.backend.setItemAsync(SANDBOX_GIT_SSH_STORAGE_ID, trimmed);
+    await this.backend.setItemAsync(SANDBOX_GIT_MODE_STORAGE_ID, 'ssh');
+  }
+
+  async getSummary(): Promise<SandboxGitCredentialSummary> {
+    const [storedMode, rawPat, rawSsh] = await Promise.all([
+      this.backend.getItemAsync(SANDBOX_GIT_MODE_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_PAT_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_SSH_STORAGE_ID),
+    ]);
+    const patTrimmed = rawPat?.trim() ?? '';
+    const sshTrimmed = rawSsh?.trim() ?? '';
+    const hasPat = patTrimmed.length > 0;
+    const hasSshKey = sshTrimmed.length > 0;
+
+    let mode: 'none' | 'pat' | 'ssh' = 'none';
+    if (storedMode === 'pat' && hasPat) {
+      mode = 'pat';
+    } else if (storedMode === 'ssh' && hasSshKey) {
+      mode = 'ssh';
+    } else if (hasPat) {
+      mode = 'pat';
+    } else if (hasSshKey) {
+      mode = 'ssh';
+    }
+
+    return {
+      mode,
+      hasPat,
+      maskedPat: hasPat ? maskKey(patTrimmed) : null,
+      hasSshKey,
+      sshKeyFingerprint: hasSshKey ? computeShortFingerprint(sshTrimmed) : null,
+    };
+  }
+
+  async readForEphemeralPush(): Promise<{
+    mode: 'none' | 'pat' | 'ssh';
+    pat: string | null;
+    sshKey: string | null;
+  }> {
+    const [storedMode, rawPat, rawSsh] = await Promise.all([
+      this.backend.getItemAsync(SANDBOX_GIT_MODE_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_PAT_STORAGE_ID),
+      this.backend.getItemAsync(SANDBOX_GIT_SSH_STORAGE_ID),
+    ]);
+    const pat = rawPat !== null && rawPat.trim().length > 0 ? rawPat.trim() : null;
+    const sshKey = rawSsh !== null && rawSsh.trim().length > 0 ? rawSsh.trim() : null;
+
+    let mode: 'none' | 'pat' | 'ssh' = 'none';
+    if (storedMode === 'pat' && pat !== null) {
+      mode = 'pat';
+    } else if (storedMode === 'ssh' && sshKey !== null) {
+      mode = 'ssh';
+    } else if (pat !== null) {
+      mode = 'pat';
+    } else if (sshKey !== null) {
+      mode = 'ssh';
+    }
+
+    return { mode, pat, sshKey };
+  }
+
+  async clearAll(): Promise<void> {
+    await Promise.all([
+      this.backend.deleteItemAsync(SANDBOX_GIT_MODE_STORAGE_ID),
+      this.backend.deleteItemAsync(SANDBOX_GIT_PAT_STORAGE_ID),
+      this.backend.deleteItemAsync(SANDBOX_GIT_SSH_STORAGE_ID),
+    ]);
+  }
+}
+
+let sandboxGitStoreInstance: SandboxGitCredentialStore | null = null;
+
+export async function getSandboxGitCredentialStore(): Promise<SandboxGitCredentialStore> {
+  if (sandboxGitStoreInstance === null) {
+    const secureStore = await import('expo-secure-store');
+    sandboxGitStoreInstance = new SandboxGitCredentialStore(
+      secureStore as unknown as SecureKeyValueStore,
+    );
+  }
+  return sandboxGitStoreInstance;
+}
+
+/** 仅测试使用：替换沙盒 Git 凭据存储。 */
+export function setSandboxGitCredentialStore(
+  backend: SandboxGitCredentialStore | null,
+): void {
+  sandboxGitStoreInstance = backend;
 }

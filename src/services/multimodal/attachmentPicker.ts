@@ -4,11 +4,20 @@ import * as ImagePicker from 'expo-image-picker';
 import { createId } from '@/utils/id';
 import { isSupportedDocumentFile, parseDocumentAttachment } from './documentParser';
 import {
+  cleanAttachmentFileName,
+  buildUniqueWorkspaceUploadPath,
   MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_MESSAGE,
   validateAttachments,
   type ChatAttachment,
 } from './types';
+import {
+  listWorkspaceFiles,
+  listWorkspaceFilesV2,
+  writeWorkspaceFile,
+  writeWorkspaceFileV2,
+} from '@/services/sandbox/sandboxBridge';
+import { useSandboxStore } from '@/stores/sandboxStore';
 
 /**
  * JMM-01：多模态附件采集器（拍照 / 相册 / 文档），100% Expo Go 兼容。
@@ -35,10 +44,92 @@ async function ensureSandboxDir(): Promise<string> {
 
 async function copyIntoSandbox(sourceUri: string, fileName: string): Promise<string> {
   const dir = await ensureSandboxDir();
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = cleanAttachmentFileName(fileName);
   const dest = `${dir}${Date.now()}_${createId('att')}_${safeName}`;
   await FileSystem.copyAsync({ from: sourceUri, to: dest });
   return dest;
+}
+
+function getActiveSandboxWorkspaceId(): string {
+  const state = useSandboxStore.getState() as { activeWorkspaceId?: string };
+  return state.activeWorkspaceId?.trim() || 'default';
+}
+
+function isPdfAttachment(name: string, mimeType?: string): boolean {
+  return name.toLowerCase().endsWith('.pdf') || mimeType === 'application/pdf';
+}
+
+async function mountTextAttachmentInCodingSandbox(
+  localUri: string,
+  fileName: string,
+): Promise<{ workspacePath: string; mountedWorkspaceId: string; preview: string } | null> {
+  if (!useSandboxStore.getState().codingModeEnabled) return null;
+  const workspaceId = getActiveSandboxWorkspaceId();
+  try {
+    // 写入完整 UTF-8 原文，绝不截断
+    const content = await FileSystem.readAsStringAsync(localUri, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+    let existing;
+    try {
+      existing = await listWorkspaceFilesV2({ workspaceId, path: 'uploads' });
+    } catch {
+      existing = await listWorkspaceFiles('uploads');
+    }
+    const workspacePath = buildUniqueWorkspaceUploadPath(
+      existing.map((entry) => entry.name),
+      fileName,
+    );
+    try {
+      await writeWorkspaceFileV2({ workspaceId, path: workspacePath, content });
+    } catch {
+      await writeWorkspaceFile(workspacePath, content);
+    }
+    return { workspacePath, mountedWorkspaceId: workspaceId, preview: content.slice(0, 240) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 在发送消息前兜底挂载尚未挂载或工作区已切换的文本附件到当前活跃沙盒工作区。
+ */
+export async function ensureAttachmentsMountedInSandbox(
+  attachments: readonly ChatAttachment[],
+): Promise<ChatAttachment[]> {
+  if (!useSandboxStore.getState().codingModeEnabled || attachments.length === 0) {
+    return [...attachments];
+  }
+  const activeWorkspaceId = getActiveSandboxWorkspaceId();
+  const updated: ChatAttachment[] = [];
+
+  for (const att of attachments) {
+    if (att.kind !== 'document' || isPdfAttachment(att.name, att.mimeType)) {
+      updated.push(att);
+      continue;
+    }
+    if (
+      att.sandboxed &&
+      att.workspacePath &&
+      att.mountedWorkspaceId === activeWorkspaceId
+    ) {
+      updated.push(att);
+      continue;
+    }
+    const mounted = await mountTextAttachmentInCodingSandbox(att.localUri, att.name);
+    if (mounted) {
+      updated.push({
+        ...att,
+        workspacePath: mounted.workspacePath,
+        mountedWorkspaceId: mounted.mountedWorkspaceId,
+        sandboxed: true,
+      });
+    } else {
+      updated.push(att);
+    }
+  }
+
+  return updated;
 }
 
 async function resolveFileSize(uri: string, fallbackSize?: number | null): Promise<number> {
@@ -124,7 +215,7 @@ async function buildImageAttachments(
   const built: ChatAttachment[] = [];
   for (let i = 0; i < assets.length; i += 1) {
     const asset = assets[i]!;
-    const name = asset.fileName ?? `image_${Date.now()}_${i + 1}.jpg`;
+    const name = cleanAttachmentFileName(asset.fileName ?? `image_${Date.now()}_${i + 1}.jpg`);
     const initialMime = asset.mimeType ?? 'image/jpeg';
     const copiedUri = await copyIntoSandbox(asset.uri, name);
     const initialSize = await resolveFileSize(copiedUri, asset.fileSize);
@@ -217,7 +308,7 @@ export async function pickDocument(): Promise<PickAttachmentResult> {
     return { ok: true, cancelled: true, attachments: [] };
   }
   const asset = res.assets[0]!;
-  const name = asset.name || `document_${Date.now()}.txt`;
+  const name = cleanAttachmentFileName(asset.name || `document_${Date.now()}.txt`);
   const mimeType = asset.mimeType ?? 'text/plain';
   if (!isSupportedDocumentFile(name, mimeType)) {
     return {
@@ -236,5 +327,20 @@ export async function pickDocument(): Promise<PickAttachmentResult> {
     sizeBytes,
     localUri,
   });
-  return { ok: true, attachments: [parsed] };
+  const mounted = isPdfAttachment(name, mimeType)
+    ? null
+    : await mountTextAttachmentInCodingSandbox(localUri, name);
+  return {
+    ok: true,
+    attachments: [
+      mounted
+        ? {
+            ...parsed,
+            workspacePath: mounted.workspacePath,
+            mountedWorkspaceId: mounted.mountedWorkspaceId,
+            sandboxed: true,
+          }
+        : parsed,
+    ],
+  };
 }

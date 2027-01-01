@@ -11,6 +11,7 @@ const SANDBOX_FILES = [
   'JarvisSandboxModule.kt',
   'JarvisAgentForegroundService.kt',
   'JarvisSandboxPackage.kt',
+  'LocalWorkspaceFallback.kt',
 ];
 
 const AIDL_FILES = [

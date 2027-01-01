@@ -19,6 +19,8 @@ export interface ToolExecutionContext {
   signal: AbortSignal;
   /** 单次工具执行超时，默认 {@link DEFAULT_TOOL_TIMEOUT_MS}。 */
   timeoutMs: number;
+  /** 可选：流式工具（如 run_command）运行期间实时推送输出预览。 */
+  onOutputUpdate?: (preview: string) => void;
 }
 
 export interface ToolSourceLink {
@@ -154,6 +156,34 @@ export function toolLabelFor(name: string): string {
       return '读取电脑状态';
     case 'run_local_sandbox':
       return '本地沙盒';
+    case 'list_workspaces':
+      return '查看工作区';
+    case 'create_workspace':
+      return '新建工作区';
+    case 'switch_workspace':
+      return '切换工作区';
+    case 'list_files':
+      return '列出文件';
+    case 'read_file':
+      return '读取文件';
+    case 'search_files':
+      return '搜索文件';
+    case 'write_file':
+      return '写入文件';
+    case 'apply_patch':
+      return '应用补丁';
+    case 'run_command':
+      return '执行命令';
+    case 'cancel_command':
+      return '取消命令';
+    case 'git_status':
+      return 'Git 状态';
+    case 'git_diff':
+      return 'Git 差异';
+    case 'git_commit':
+      return 'Git 提交';
+    case 'git_push':
+      return 'Git 推送';
     case NATIVE_SEARCH_TRACE_NAME:
       return '阿里云原生联网（Beta）';
     default:

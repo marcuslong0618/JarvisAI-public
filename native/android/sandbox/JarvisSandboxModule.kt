@@ -1,5 +1,6 @@
 package com.jarvisai.app.sandbox
 
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -7,8 +8,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import cn.trumpcard.jarvis.minilinux.aidl.IJarvisMiniLinuxService
 import cn.trumpcard.jarvis.minilinux.aidl.IMiniLinuxCallback
@@ -21,8 +25,10 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.bridge.WritableNativeArray
 import com.facebook.react.bridge.WritableNativeMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -57,14 +63,26 @@ class JarvisSandboxModule(
     File(sandboxRoot, "env.json")
   }
 
+  private val lkgFile: File by lazy {
+    File(sandboxRoot, "lkg.json")
+  }
+
+  private val localWorkspaceFallback: LocalWorkspaceFallback by lazy {
+    LocalWorkspaceFallback(sandboxRoot)
+  }
+
   private val ioExecutor: ExecutorService = Executors.newCachedThreadPool()
   private val bindLock = Any()
+  private val lkgLock = Any()
 
   @Volatile
   private var boundService: IJarvisMiniLinuxService? = null
 
   @Volatile
   private var serviceBoundFlag = false
+
+  @Volatile
+  private var cachedAidlVersion = 0
 
   @Volatile
   private var pendingBindLatch: CountDownLatch? = null
@@ -81,11 +99,15 @@ class JarvisSandboxModule(
     override fun onServiceDisconnected(name: ComponentName?) {
       boundService = null
       serviceBoundFlag = false
+      cachedAidlVersion = 0
+      emitDisconnectedEvent("service_disconnected")
     }
 
     override fun onBindingDied(name: ComponentName?) {
       boundService = null
       serviceBoundFlag = false
+      cachedAidlVersion = 0
+      emitDisconnectedEvent("binding_died")
     }
   }
 
@@ -153,6 +175,9 @@ class JarvisSandboxModule(
               pluginVersion = null,
               abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown",
               nativeBinariesReady = false,
+              aidlVersion = 0,
+              capabilities = emptyList(),
+              activeWorkspaceId = localWorkspaceFallback.getActiveWorkspaceId(),
             ),
           )
           return@execute
@@ -171,6 +196,9 @@ class JarvisSandboxModule(
               pluginVersion = installInfo.versionName,
               abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown",
               nativeBinariesReady = false,
+              aidlVersion = 1,
+              capabilities = emptyList(),
+              activeWorkspaceId = localWorkspaceFallback.getActiveWorkspaceId(),
             ),
           )
           return@execute
@@ -190,6 +218,12 @@ class JarvisSandboxModule(
           Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
         }
         val nativeBinariesReady = infoJson.optBoolean("nativeBinariesReady", false)
+        val aidlVersion = infoJson.optInt("aidlVersion", 1).coerceAtLeast(1)
+        cachedAidlVersion = aidlVersion
+        val capabilities = parseCapabilities(infoJson.optJSONArray("capabilities"))
+        val activeWorkspaceId = infoJson.optString("activeWorkspaceId", "").ifBlank {
+          localWorkspaceFallback.getActiveWorkspaceId()
+        }
 
         promise.resolve(
           buildPluginStatusMap(
@@ -202,6 +236,9 @@ class JarvisSandboxModule(
             pluginVersion = pluginVersion,
             abi = abi,
             nativeBinariesReady = nativeBinariesReady,
+            aidlVersion = aidlVersion,
+            capabilities = capabilities,
+            activeWorkspaceId = activeWorkspaceId,
           ),
         )
       } catch (e: Exception) {
@@ -342,6 +379,438 @@ class JarvisSandboxModule(
   }
 
   @ReactMethod
+  fun cancelCommandById(requestId: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        val targetId = requestId.trim().ifEmpty { activeRequestId.get().orEmpty() }
+        val service = boundService
+        if (targetId.isBlank() || service == null) {
+          promise.resolve(false)
+          return@execute
+        }
+        val cancelled = service.cancelCommand(targetId)
+        promise.resolve(cancelled)
+      } catch (e: Exception) {
+        promise.reject("CANCEL_ERROR", e.message ?: "Failed to cancel command", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun manageWorkspaces(actionJson: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        ensureWorkspaceInitialized()
+        val pluginInfo = inspectPluginPackage()
+        if (pluginInfo.installed) {
+          val service = ensureBoundService(timeoutMs = 2500L)
+          if (service != null && resolveAidlVersion(service) >= 2) {
+            try {
+              val res = service.manageWorkspaces(actionJson)
+              if (!res.isNullOrBlank()) {
+                promise.resolve(res)
+                return@execute
+              }
+            } catch (_: Throwable) {
+              // Gracefully fall back to local workspace storage on legacy/incompatible plugin.
+            }
+          }
+        }
+        promise.resolve(localWorkspaceFallback.manageWorkspaces(actionJson))
+      } catch (e: Exception) {
+        promise.reject("WORKSPACE_OP_ERROR", e.message ?: "Failed to manage workspaces", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun workspaceFileOp(opJson: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        ensureWorkspaceInitialized()
+        val pluginInfo = inspectPluginPackage()
+        if (pluginInfo.installed) {
+          val service = ensureBoundService(timeoutMs = 2500L)
+          if (service != null && resolveAidlVersion(service) >= 2) {
+            try {
+              val res = service.workspaceFileOp(opJson)
+              if (!res.isNullOrBlank()) {
+                promise.resolve(res)
+                return@execute
+              }
+            } catch (_: Throwable) {
+              // Gracefully fall back to local workspace file ops on legacy/incompatible plugin.
+            }
+          }
+        }
+        promise.resolve(localWorkspaceFallback.workspaceFileOp(opJson))
+      } catch (e: Exception) {
+        promise.reject("WORKSPACE_FILE_OP_ERROR", e.message ?: "Failed to execute workspace file op", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun exportWorkspaceFileToCache(workspaceId: String?, relPath: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        ensureWorkspaceInitialized()
+        val normalizedRel = relPath.trim().replace('\\', '/').trimStart('/')
+        if (normalizedRel.isEmpty() || normalizedRel.split('/').any { it == ".." }) {
+          promise.reject("INVALID_PATH", "Invalid export path: $relPath")
+          return@execute
+        }
+        val safeWorkspace = sanitizeRelativeWorkspaceName(workspaceId)
+        val rawName = normalizedRel.substringAfterLast('/')
+        val cleanName = rawName
+          .replace(Regex("[^A-Za-z0-9._-]"), "_")
+          .ifBlank { "export.txt" }
+        val shareDir = File(reactContext.cacheDir, "jarvis-sandbox-share").apply { mkdirs() }
+        val outFile = File(shareDir, cleanName)
+
+        var exportedViaPlugin = false
+        val pluginInfo = inspectPluginPackage()
+        if (pluginInfo.installed) {
+          val service = ensureBoundService(timeoutMs = 2500L)
+          if (service != null && resolveAidlVersion(service) >= 2) {
+            try {
+              FileOutputStream(outFile, false).use { fos ->
+                var offsetBytes = 0L
+                var iterations = 0
+                while (iterations < MAX_EXPORT_CHUNKS) {
+                  iterations += 1
+                  val req = JSONObject().apply {
+                    put("action", "read")
+                    put("workspaceId", safeWorkspace)
+                    put("path", normalizedRel)
+                    put("offsetBytes", offsetBytes)
+                    put("maxBytes", EXPORT_CHUNK_BYTES)
+                  }
+                  val respRaw = service.workspaceFileOp(req.toString())
+                  val resp = JSONObject(respRaw)
+                  if (!resp.optBoolean("ok", false)) {
+                    throw IllegalStateException(resp.optString("errorMessage", "Plugin read failed"))
+                  }
+                  val chunk = resp.optString("content", "")
+                  val chunkBytes = chunk.toByteArray(Charsets.UTF_8)
+                  if (chunkBytes.isNotEmpty()) {
+                    fos.write(chunkBytes)
+                  }
+                  val readBytes = resp.optLong("readBytes", chunkBytes.size.toLong())
+                  val truncated = resp.optBoolean("truncated", false)
+                  if (!truncated || readBytes <= 0L) {
+                    break
+                  }
+                  offsetBytes += readBytes
+                }
+              }
+              exportedViaPlugin = true
+            } catch (_: Throwable) {
+              if (outFile.exists()) {
+                outFile.delete()
+              }
+            }
+          }
+        }
+
+        if (!exportedViaPlugin) {
+          val srcFile = localWorkspaceFallback.resolveFileForExport(safeWorkspace, normalizedRel)
+          srcFile.inputStream().use { input ->
+            FileOutputStream(outFile, false).use { output ->
+              val buf = ByteArray(EXPORT_CHUNK_BYTES)
+              while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                output.write(buf, 0, n)
+              }
+            }
+          }
+        }
+
+        promise.resolve("file://${outFile.absolutePath}")
+      } catch (e: SecurityException) {
+        promise.reject("PATH_TRAVERSAL", e.message ?: "Path traversal blocked", e)
+      } catch (e: Exception) {
+        promise.reject("EXPORT_FILE_ERROR", e.message ?: "Failed to export workspace file", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun execCommandV2(requestId: String, optionsJson: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        ensureWorkspaceInitialized()
+        val parsed = if (optionsJson.isBlank()) JSONObject() else JSONObject(optionsJson)
+        val command = parsed.optString("command", "").trim()
+        if (command.isEmpty()) {
+          promise.reject("INVALID_COMMAND", "Command cannot be empty")
+          return@execute
+        }
+        val safeWorkspace = sanitizeRelativeWorkspaceName(parsed.optString("workspaceId", "default"))
+        val rawCwd = parsed.optString("cwd", "").trim()
+        if (rawCwd.startsWith("/") || rawCwd.replace('\\', '/').split('/').any { it == ".." }) {
+          promise.reject("PATH_TRAVERSAL", "Invalid cwd: $rawCwd")
+          return@execute
+        }
+        val timeoutMs = parsed.optInt("timeoutMs", DEFAULT_EXEC_TIMEOUT_MS).coerceIn(1_000, 600_000)
+        // Sensitive envJson must never be logged.
+        val envJson = if (parsed.isNull("envJson")) null else parsed.optString("envJson", "").ifBlank { null }
+        val safeRequestId = requestId.trim().ifEmpty { "cmd-${UUID.randomUUID()}" }
+        val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        val pluginInfo = inspectPluginPackage()
+
+        if (!pluginInfo.installed) {
+          promise.resolve(
+            WritableNativeMap().apply {
+              putString("status", "plugin_not_installed")
+              putInt("exitCode", -1)
+              putString("stdout", "")
+              putString(
+                "stderr",
+                "未安装 Mini-Linux 插件 APK（$PLUGIN_PACKAGE_NAME），请在「Linux 沙盒」页面完成安装引导。",
+              )
+              putString("pluginPackage", PLUGIN_PACKAGE_NAME)
+              putString("primaryAbi", primaryAbi)
+              putString("cwd", rawCwd.ifEmpty { safeWorkspace })
+              putString("requestId", safeRequestId)
+              putString("workspaceName", safeWorkspace)
+              putDouble("durationMs", 0.0)
+              putBoolean("timedOut", false)
+              putBoolean("cancelled", false)
+            },
+          )
+          return@execute
+        }
+
+        val service = ensureBoundService()
+        if (service == null) {
+          promise.resolve(
+            WritableNativeMap().apply {
+              putString("status", "error")
+              putInt("exitCode", -1)
+              putString("stdout", "")
+              putString("stderr", "无法绑定 Mini-Linux 插件 AIDL 服务。")
+              putString("pluginPackage", PLUGIN_PACKAGE_NAME)
+              putString("primaryAbi", primaryAbi)
+              putString("cwd", rawCwd.ifEmpty { safeWorkspace })
+              putString("requestId", safeRequestId)
+              putString("workspaceName", safeWorkspace)
+              putDouble("durationMs", 0.0)
+              putBoolean("timedOut", false)
+              putBoolean("cancelled", false)
+            },
+          )
+          return@execute
+        }
+
+        val aidlVer = resolveAidlVersion(service)
+        val startedAt = System.currentTimeMillis()
+        val stdoutBuf = StringBuilder()
+        val stderrBuf = StringBuilder()
+        val doneLatch = CountDownLatch(1)
+        val completed = AtomicBoolean(false)
+        var finalExitCode = -1
+        var finalError: String? = null
+        var metaDurationMs: Long? = null
+        var metaTimedOut = false
+        var metaCancelled = false
+
+        activeRequestId.set(safeRequestId)
+        val callback = object : IMiniLinuxCallback.Stub() {
+          override fun onLog(cbRequestId: String?, stream: String?, chunk: String?) {
+            val text = chunk ?: ""
+            val reqId = cbRequestId ?: safeRequestId
+            when (stream) {
+              "meta" -> {
+                try {
+                  val metaObj = JSONObject(text)
+                  if (metaObj.has("durationMs")) {
+                    metaDurationMs = metaObj.optLong("durationMs", -1L).takeIf { it >= 0L }
+                  }
+                  if (metaObj.has("timedOut")) {
+                    metaTimedOut = metaObj.optBoolean("timedOut", false)
+                  }
+                  if (metaObj.has("cancelled")) {
+                    metaCancelled = metaObj.optBoolean("cancelled", false)
+                  }
+                } catch (_: Exception) {
+                }
+                emitSandboxEvent(
+                  type = "meta",
+                  requestId = reqId,
+                  stream = "meta",
+                  chunk = text,
+                )
+              }
+              "stderr" -> {
+                stderrBuf.append(text)
+                emitSandboxEvent(
+                  type = "stderr",
+                  requestId = reqId,
+                  stream = "stderr",
+                  chunk = text,
+                )
+              }
+              else -> {
+                stdoutBuf.append(text)
+                emitSandboxEvent(
+                  type = "stdout",
+                  requestId = reqId,
+                  stream = "stdout",
+                  chunk = text,
+                )
+              }
+            }
+          }
+
+          override fun onComplete(cbRequestId: String?, exitCode: Int, errorMessage: String?) {
+            finalExitCode = exitCode
+            finalError = errorMessage
+            activeRequestId.compareAndSet(safeRequestId, null)
+            emitSandboxEvent(
+              type = "complete",
+              requestId = cbRequestId ?: safeRequestId,
+              exitCode = exitCode,
+              errorMessage = errorMessage,
+            )
+            if (completed.compareAndSet(false, true)) {
+              doneLatch.countDown()
+            }
+          }
+        }
+
+        if (aidlVer >= 2) {
+          service.execCommandV2(safeRequestId, optionsJson, callback)
+        } else {
+          val commandWithCwd = if (rawCwd.isNotEmpty()) {
+            "cd ${shellQuote(rawCwd)} && $command"
+          } else {
+            command
+          }
+          service.execCommand(safeRequestId, commandWithCwd, safeWorkspace, timeoutMs, envJson, callback)
+        }
+
+        val waitMs = (timeoutMs.toLong() + 15_000L).coerceAtLeast(30_000L)
+        val finished = doneLatch.await(waitMs, TimeUnit.MILLISECONDS)
+        activeRequestId.compareAndSet(safeRequestId, null)
+
+        if (!finished) {
+          metaTimedOut = true
+          try {
+            service.cancelCommand(safeRequestId)
+          } catch (_: Exception) {
+          }
+          if (stderrBuf.isNotEmpty()) stderrBuf.append('\n')
+          stderrBuf.append("Command timed out waiting for plugin response.")
+          finalExitCode = -1
+        } else if (finalExitCode != 0 && !finalError.isNullOrBlank() && stderrBuf.isEmpty()) {
+          stderrBuf.append(finalError)
+        }
+
+        val resolvedDuration = metaDurationMs ?: (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+        promise.resolve(
+          WritableNativeMap().apply {
+            putString("status", if (finalExitCode == 0) "ok" else "error")
+            putInt("exitCode", finalExitCode)
+            putString("stdout", stdoutBuf.toString())
+            putString("stderr", stderrBuf.toString())
+            putString("pluginPackage", PLUGIN_PACKAGE_NAME)
+            putString("primaryAbi", primaryAbi)
+            putString("cwd", rawCwd.ifEmpty { safeWorkspace })
+            putString("requestId", safeRequestId)
+            putString("workspaceName", safeWorkspace)
+            putDouble("durationMs", resolvedDuration.toDouble())
+            putBoolean("timedOut", metaTimedOut)
+            putBoolean("cancelled", metaCancelled)
+          },
+        )
+      } catch (e: SecurityException) {
+        promise.reject("PATH_TRAVERSAL", e.message ?: "Path traversal blocked", e)
+      } catch (e: Exception) {
+        promise.reject("EXEC_COMMAND_V2_ERROR", e.message ?: "Failed to execute command", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun manageRuntimeHealth(actionJson: String, promise: Promise) {
+    ioExecutor.execute {
+      try {
+        ensureWorkspaceInitialized()
+        val pluginInfo = inspectPluginPackage()
+        if (pluginInfo.installed) {
+          val service = ensureBoundService(timeoutMs = 2500L)
+          if (service != null && resolveAidlVersion(service) >= 2) {
+            try {
+              val res = service.manageRuntimeHealth(actionJson)
+              if (!res.isNullOrBlank()) {
+                mirrorLkgSnapshot(res)
+                promise.resolve(res)
+                return@execute
+              }
+            } catch (_: Throwable) {
+              // Fall back to local lkg.json on legacy plugin or Binder error.
+            }
+          }
+        }
+        promise.resolve(handleLocalRuntimeHealth(actionJson))
+      } catch (e: Exception) {
+        promise.reject("RUNTIME_HEALTH_ERROR", e.message ?: "Failed to manage runtime health", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun getKeepAliveStatus(promise: Promise) {
+    try {
+      val ignoringBattery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val pm = reactContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        pm?.isIgnoringBatteryOptimizations(reactContext.packageName) ?: false
+      } else {
+        true
+      }
+      val map = WritableNativeMap().apply {
+        putBoolean("foregroundServiceRunning", JarvisAgentForegroundService.isRunning)
+        putBoolean("ignoringBatteryOptimizations", ignoringBattery)
+        putBoolean("supported", true)
+      }
+      promise.resolve(map)
+    } catch (e: Exception) {
+      promise.reject("KEEP_ALIVE_STATUS_ERROR", e.message ?: "Failed to check keep-alive status", e)
+    }
+  }
+
+  @ReactMethod
+  fun openBatteryOptimizationSettings(promise: Promise) {
+    try {
+      val primaryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      try {
+        reactContext.startActivity(primaryIntent)
+        promise.resolve(true)
+        return
+      } catch (_: ActivityNotFoundException) {
+        // Fall through to app details settings.
+      } catch (_: Exception) {
+        // Fall through to app details settings.
+      }
+
+      val fallbackIntent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${reactContext.packageName}"),
+      ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      reactContext.startActivity(fallbackIntent)
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
   fun getSandboxStatus(promise: Promise) {
     ioExecutor.execute {
       try {
@@ -356,6 +825,9 @@ class JarvisSandboxModule(
         var bound = false
         var rootfsReady = false
         var resolvedPluginVersion = pluginInfo.versionName
+        var aidlVersion = if (pluginInfo.installed) 1 else 0
+        var capabilities: List<String> = emptyList()
+        var activeWorkspaceId = localWorkspaceFallback.getActiveWorkspaceId()
 
         if (pluginInfo.installed) {
           val service = ensureBoundService(timeoutMs = 2000L)
@@ -366,6 +838,11 @@ class JarvisSandboxModule(
               rootfsReady = info.optBoolean("rootfsReady", false)
               val ver = info.optString("version", "").ifBlank { null }
               if (ver != null) resolvedPluginVersion = ver
+              aidlVersion = info.optInt("aidlVersion", 1).coerceAtLeast(1)
+              cachedAidlVersion = aidlVersion
+              capabilities = parseCapabilities(info.optJSONArray("capabilities"))
+              val pluginActiveWs = info.optString("activeWorkspaceId", "").ifBlank { null }
+              if (pluginActiveWs != null) activeWorkspaceId = pluginActiveWs
               val py = info.optString("python3", "").ifBlank { null }
               val node = info.optString("node", "").ifBlank { null }
               val git = info.optString("git", "").ifBlank { null }
@@ -389,6 +866,10 @@ class JarvisSandboxModule(
           }
         }
 
+        val capabilitiesArray = WritableNativeArray().apply {
+          capabilities.forEach { pushString(it) }
+        }
+
         val result = WritableNativeMap().apply {
           putString("primaryAbi", primaryAbi)
           putArray("supportedAbis", supportedAbis)
@@ -402,6 +883,9 @@ class JarvisSandboxModule(
           } else {
             putNull("pluginVersion")
           }
+          putInt("aidlVersion", aidlVersion)
+          putArray("capabilities", capabilitiesArray)
+          putString("activeWorkspaceId", activeWorkspaceId)
           putString("workspacePath", workspaceDir.canonicalPath)
           putMap("envConfig", jsonObjectToWritableMap(envJson))
           putBoolean("foregroundServiceRunning", JarvisAgentForegroundService.isRunning)
@@ -760,6 +1244,104 @@ class JarvisSandboxModule(
       .emit(SANDBOX_EVENT_NAME, payload)
   }
 
+  private fun emitDisconnectedEvent(reason: String) {
+    if (!reactContext.hasActiveReactInstance()) return
+    val payload: WritableMap = Arguments.createMap().apply {
+      putString("reason", reason)
+    }
+    reactContext
+      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+      .emit(SANDBOX_DISCONNECTED_EVENT_NAME, payload)
+  }
+
+  private fun resolveAidlVersion(service: IJarvisMiniLinuxService): Int {
+    val cached = cachedAidlVersion
+    if (cached > 0) return cached
+    return try {
+      val info = JSONObject(service.getPluginInfo())
+      val ver = info.optInt("aidlVersion", 1).coerceAtLeast(1)
+      cachedAidlVersion = ver
+      ver
+    } catch (_: Exception) {
+      1
+    }
+  }
+
+  private fun parseCapabilities(arr: JSONArray?): List<String> {
+    if (arr == null) return emptyList()
+    val list = ArrayList<String>(arr.length())
+    for (i in 0 until arr.length()) {
+      val item = arr.optString(i, "").trim()
+      if (item.isNotEmpty()) list.add(item)
+    }
+    return list
+  }
+
+  private fun shellQuote(value: String): String {
+    return "'" + value.replace("'", "'\"'\"'") + "'"
+  }
+
+  private fun mirrorLkgSnapshot(rawJson: String) {
+    synchronized(lkgLock) {
+      try {
+        val obj = JSONObject(rawJson)
+        sandboxRoot.mkdirs()
+        lkgFile.writeText(obj.toString(2), Charsets.UTF_8)
+      } catch (_: Exception) {
+        // Ignore malformed payloads
+      }
+    }
+  }
+
+  private fun handleLocalRuntimeHealth(actionJson: String): String = synchronized(lkgLock) {
+    val req = try {
+      if (actionJson.isBlank()) JSONObject() else JSONObject(actionJson)
+    } catch (_: Exception) {
+      JSONObject()
+    }
+    val action = req.optString("action", "status").trim().lowercase()
+    val current = readOrCreateLocalLkgLocked()
+    when (action) {
+      "recover_retry" -> {
+        current.put("runtimeState", "PROBATION")
+        current.put("currentBootStartedAt", System.currentTimeMillis())
+        current.put("isCurrentBootStable", false)
+        lkgFile.writeText(current.toString(2), Charsets.UTF_8)
+      }
+      "recover_rebuild" -> {
+        current.put("runtimeState", "PROBATION")
+        current.put("consecutiveCrashes", 0)
+        current.put("currentBootStartedAt", System.currentTimeMillis())
+        current.put("isCurrentBootStable", false)
+        lkgFile.writeText(current.toString(2), Charsets.UTF_8)
+      }
+    }
+    current.toString()
+  }
+
+  private fun readOrCreateLocalLkgLocked(): JSONObject {
+    if (lkgFile.exists()) {
+      try {
+        return JSONObject(lkgFile.readText(Charsets.UTF_8))
+      } catch (_: Exception) {
+      }
+    }
+    val fresh = JSONObject().apply {
+      put("schemaVersion", 1)
+      put("runtimeState", "NORMAL")
+      put("consecutiveCrashes", 0)
+      put("currentBootStartedAt", JSONObject.NULL)
+      put("stabilityWindowMs", 120_000)
+      put("isCurrentBootStable", true)
+      put("lastKnownGood", JSONObject.NULL)
+      put("lastFailureReason", JSONObject.NULL)
+      put("lastFailureAt", JSONObject.NULL)
+    }
+    sandboxRoot.mkdirs()
+    lkgFile.writeText(fresh.toString(2), Charsets.UTF_8)
+    return fresh
+  }
+
   private fun buildPluginStatusMap(
     installed: Boolean,
     bound: Boolean,
@@ -770,13 +1352,22 @@ class JarvisSandboxModule(
     pluginVersion: String?,
     abi: String,
     nativeBinariesReady: Boolean,
+    aidlVersion: Int,
+    capabilities: List<String>,
+    activeWorkspaceId: String,
   ): WritableNativeMap {
+    val capabilitiesArray = WritableNativeArray().apply {
+      capabilities.forEach { pushString(it) }
+    }
     return WritableNativeMap().apply {
       putBoolean("installed", installed)
       putBoolean("bound", bound)
       putBoolean("rootfsReady", rootfsReady)
       putBoolean("nativeBinariesReady", nativeBinariesReady)
       putString("abi", abi)
+      putInt("aidlVersion", aidlVersion)
+      putArray("capabilities", capabilitiesArray)
+      putString("activeWorkspaceId", activeWorkspaceId)
       if (pythonVersion != null) putString("pythonVersion", pythonVersion) else putNull("pythonVersion")
       if (nodeVersion != null) putString("nodeVersion", nodeVersion) else putNull("nodeVersion")
       if (gitVersion != null) putString("gitVersion", gitVersion) else putNull("gitVersion")
@@ -878,7 +1469,10 @@ class JarvisSandboxModule(
     const val PLUGIN_SERVICE_CLASS = "cn.trumpcard.jarvis.minilinux.MiniLinuxService"
     const val PLUGIN_SERVICE_ACTION = "cn.trumpcard.jarvis.minilinux.ACTION_MINILINUX_SERVICE"
     const val SANDBOX_EVENT_NAME = "JarvisSandboxEvent"
+    const val SANDBOX_DISCONNECTED_EVENT_NAME = "JarvisSandboxDisconnected"
     private const val DEFAULT_EXEC_TIMEOUT_MS = 60_000
     private const val MAX_READ_BYTES = 1024 * 1024L
+    private const val EXPORT_CHUNK_BYTES = 64 * 1024
+    private const val MAX_EXPORT_CHUNKS = 512
   }
 }

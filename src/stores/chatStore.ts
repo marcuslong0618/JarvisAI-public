@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import type { ChatAttachment } from '@/services/multimodal/types';
+import { ensureAttachmentsMountedInSandbox } from '@/services/multimodal/attachmentPicker';
+import { cancelCommandById } from '@/services/sandbox/sandboxBridge';
+import { useSandboxStore } from '@/stores/sandboxStore';
 import { useVoiceStore } from '@/stores/voiceStore';
 import {
   getChatRepository,
@@ -1260,6 +1263,10 @@ export const useChatStore = create<ChatState>((set, get) => {
 
       const activeConversationId = conversationId;
       const now = Date.now();
+      const resolvedAttachments =
+        hasAttachments && useSandboxStore.getState().codingModeEnabled
+          ? await ensureAttachmentsMountedInSandbox(attachments)
+          : attachments;
       const existingMessages =
         get().messagesByConversation[activeConversationId] ?? [];
       const isFirstUserMessage = !existingMessages.some(
@@ -1273,7 +1280,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         status: 'done',
         isMock: false,
         errorCode: null,
-        ...(hasAttachments ? { attachments } : {}),
+        ...(hasAttachments ? { attachments: resolvedAttachments } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -1312,13 +1319,17 @@ export const useChatStore = create<ChatState>((set, get) => {
         conversation.modelId ?? preferredModelId,
         conversation.memoryMode !== 'off',
         captureScope,
-        hasAttachments ? attachments : undefined,
+        hasAttachments ? resolvedAttachments : undefined,
       );
       return { ok: true, conversationId: activeConversationId };
     },
 
     stopGeneration: () => {
       void useVoiceStore.getState().stopSpeaking();
+      const activeSandboxReqId = useSandboxStore.getState().activeCommandRequestId;
+      if (activeSandboxReqId || useSandboxStore.getState().codingModeEnabled) {
+        void cancelCommandById(activeSandboxReqId).catch(() => undefined);
+      }
       const cancelled = cancelActiveGeneration();
       if (cancelled === null) {
         set({ isGenerating: false, generatingConversationId: null });

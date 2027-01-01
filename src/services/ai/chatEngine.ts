@@ -71,6 +71,7 @@ import type { JaiToolRegistry } from '@/services/jai/toolRegistry';
 import { JaiOrchestrator } from '@/services/jai/jaiOrchestrator';
 import {
   buildMultimodalUserContent,
+  wrapUntrustedDocumentContent,
   type ChatAttachment,
 } from '@/services/multimodal/types';
 import { readImageAsBase64 } from '@/services/multimodal/documentParser';
@@ -644,7 +645,14 @@ export class RealChatEngine implements ChatEngine {
     ) {
       const jaiSettings = await this.readJaiSettings();
       if (jaiSettings.enabled) {
-        const userMessageText = lastUserMessage(input.history) ?? '';
+        const baseUserText = lastUserMessage(input.history) ?? '';
+        const sandboxDocRefs = activeAttachments
+          .filter((a) => a.kind === 'document' && Boolean(a.workspacePath))
+          .map((d) => wrapUntrustedDocumentContent(d));
+        const userMessageText =
+          sandboxDocRefs.length > 0
+            ? [baseUserText, ...sandboxDocRefs].filter(Boolean).join('\n\n')
+            : baseUserText;
         const jaiRegistry = this.deps.jaiToolRegistry;
         const chatTemperature = await this.deps.providerRepo.getChatTemperature();
         let jaiAccumulatedCost = 0;
@@ -1437,13 +1445,37 @@ function summarizeToolArgs(name: string, rawArguments: string): string {
     if (name === 'web_fetch' && typeof parsed.url === 'string') {
       return clampSummary(parsed.url);
     }
-    if (name === 'run_local_sandbox') {
+    if (name === 'run_local_sandbox' || name === 'run_command') {
       if (typeof parsed.summary === 'string' && parsed.summary.trim().length > 0) {
         return clampSummary(parsed.summary.trim());
       }
       if (typeof parsed.command === 'string' && parsed.command.trim().length > 0) {
         return clampSummary(parsed.command.trim());
       }
+    }
+    if (
+      (name === 'read_file' || name === 'write_file' || name === 'list_files' || name === 'apply_patch') &&
+      typeof parsed.path === 'string' &&
+      parsed.path.trim().length > 0
+    ) {
+      return clampSummary(parsed.path.trim());
+    }
+    if (name === 'search_files' && typeof parsed.query === 'string') {
+      return clampSummary(parsed.query);
+    }
+    if ((name === 'create_workspace' || name === 'switch_workspace') && typeof parsed.name === 'string') {
+      return clampSummary(parsed.name);
+    }
+    if (name === 'switch_workspace' && typeof parsed.workspace === 'string') {
+      return clampSummary(parsed.workspace);
+    }
+    if (name === 'git_commit' && typeof parsed.message === 'string') {
+      return clampSummary(parsed.message);
+    }
+    if (name === 'git_push') {
+      const remote = typeof parsed.remote === 'string' ? parsed.remote : 'origin';
+      const branch = typeof parsed.branch === 'string' ? ` ${parsed.branch}` : '';
+      return clampSummary(`${remote}${branch}`);
     }
   } catch {
     // 非法 JSON 由执行阶段报错；摘要回退为原文。
@@ -1570,6 +1602,14 @@ async function executeToolCall(params: {
     const result = await tool.execute(args, {
       signal: controller.signal,
       timeoutMs,
+      onOutputUpdate: (preview: string) => {
+        if (!controller.signal.aborted) {
+          params.onToolEvent?.({
+            ...baseTrace,
+            outputPreview: preview,
+          });
+        }
+      },
     });
     const content =
       result.content.trim().length > 0

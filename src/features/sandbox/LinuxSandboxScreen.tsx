@@ -25,7 +25,12 @@ import {
   type PluginStatus,
   subscribeSandboxEvents,
 } from '@/services/sandbox/sandboxBridge';
+import { evaluatePluginCompatibility } from '@/services/sandbox/sandboxSupervisor';
 import { useSandboxStore } from '@/stores/sandboxStore';
+import { FilePreviewEditorModal } from './FilePreviewEditorModal';
+import { SandboxSettingsSection } from './SandboxSettingsSection';
+import { WorkspaceFileBrowser } from './WorkspaceFileBrowser';
+import { WorkspaceSwitcherModal } from './WorkspaceSwitcherModal';
 
 const QUICK_COMMANDS = ['python3 -V', 'node -v', 'git --version', 'ls -la'] as const;
 const FRIENDLY_QUICK_TESTS = [
@@ -132,17 +137,45 @@ export function LinuxSandboxScreen() {
   const files = useSandboxStore((s) => s.files);
   const selectedFilePath = useSandboxStore((s) => s.selectedFilePath);
   const selectedFileContent = useSandboxStore((s) => s.selectedFileContent);
+  const selectedFileReadMeta = useSandboxStore((s) => s.selectedFileReadMeta);
+  const workspaces = useSandboxStore((s) => s.workspaces);
+  const activeWorkspaceId = useSandboxStore((s) => s.activeWorkspaceId);
+  const activeWorkspaceName = useSandboxStore((s) => s.activeWorkspaceName);
+  const health = useSandboxStore((s) => s.health);
+  const keepAlive = useSandboxStore((s) => s.keepAlive);
+  const viewMode = useSandboxStore((s) => s.viewMode);
+  const sortBy = useSandboxStore((s) => s.sortBy);
+  const expandedDirs = useSandboxStore((s) => s.expandedDirs);
   const loading = useSandboxStore((s) => s.loading);
   const error = useSandboxStore((s) => s.error);
   const refreshStatus = useSandboxStore((s) => s.refreshStatus);
   const loadFiles = useSandboxStore((s) => s.loadFiles);
   const openFile = useSandboxStore((s) => s.openFile);
   const saveFile = useSandboxStore((s) => s.saveFile);
+  const loadNextFileChunk = useSandboxStore((s) => s.loadNextFileChunk);
+  const loadWorkspaces = useSandboxStore((s) => s.loadWorkspaces);
+  const createNewWorkspace = useSandboxStore((s) => s.createNewWorkspace);
+  const switchActiveWorkspace = useSandboxStore((s) => s.switchActiveWorkspace);
+  const renameExistingWorkspace = useSandboxStore((s) => s.renameExistingWorkspace);
+  const deleteExistingWorkspace = useSandboxStore((s) => s.deleteExistingWorkspace);
+  const setViewMode = useSandboxStore((s) => s.setViewMode);
+  const setSortBy = useSandboxStore((s) => s.setSortBy);
+  const toggleDirExpanded = useSandboxStore((s) => s.toggleDirExpanded);
+  const createFolder = useSandboxStore((s) => s.createFolder);
+  const deleteEntry = useSandboxStore((s) => s.deleteEntry);
+  const renameEntry = useSandboxStore((s) => s.renameEntry);
+  const shareFile = useSandboxStore((s) => s.shareFile);
+  const refreshHealth = useSandboxStore((s) => s.refreshHealth);
+  const triggerHealthRecovery = useSandboxStore((s) => s.triggerHealthRecovery);
+  const refreshKeepAlive = useSandboxStore((s) => s.refreshKeepAlive);
+  const openBatteryWhitelistGuide = useSandboxStore((s) => s.openBatteryWhitelistGuide);
   const startForegroundTask = useSandboxStore((s) => s.startForegroundTask);
   const stopForegroundTask = useSandboxStore((s) => s.stopForegroundTask);
   const clearSelectedFile = useSandboxStore((s) => s.clearSelectedFile);
 
   const [pluginStatus, setPluginStatus] = useState<PluginStatus | null>(null);
+  const [workspaceSwitcherOpen, setWorkspaceSwitcherOpen] = useState(false);
+  const [showFileBrowserInSafeMode, setShowFileBrowserInSafeMode] = useState(false);
   const [terminalLog, setTerminalLog] = useState<string>('');
   const [commandInput, setCommandInput] = useState<string>('python3 -V && node -v && git --version');
   const [bootstrapping, setBootstrapping] = useState<boolean>(false);
@@ -178,6 +211,9 @@ export function LinuxSandboxScreen() {
         refreshStatus(),
         getPluginStatus().catch(() => null),
         loadFiles(relPath),
+        loadWorkspaces().catch(() => undefined),
+        refreshHealth().catch(() => undefined),
+        refreshKeepAlive().catch(() => undefined),
       ]);
       if (!isMountedRef.current) return;
       if (nextStatus.supported && nextStatus.platform === 'android') {
@@ -186,7 +222,7 @@ export function LinuxSandboxScreen() {
         setPluginStatus(null);
       }
     },
-    [currentRelPath, loadFiles, refreshStatus],
+    [currentRelPath, loadFiles, loadWorkspaces, refreshHealth, refreshKeepAlive, refreshStatus],
   );
 
   useEffect(() => {
@@ -255,7 +291,7 @@ export function LinuxSandboxScreen() {
     }
     appendLog(`\n$ ${cmd}\n`);
     try {
-      const res = await execCommand(cmd, 'default');
+      const res = await execCommand(cmd, activeWorkspaceId || 'default');
       if (res.status !== 'ok' && res.stderr && !terminalLog.endsWith(res.stderr)) {
         if (res.exitCode !== 0 && res.stderr) {
           appendLog(`${res.stderr}\n`);
@@ -319,6 +355,18 @@ export function LinuxSandboxScreen() {
   const isAndroidSupported = status ? status.supported && status.platform === 'android' : false;
   const pluginInstalled = Boolean(pluginStatus?.installed ?? status?.pluginInstalled);
   const isRootfsReady = Boolean(pluginStatus?.rootfsReady ?? status?.rootfsReady);
+  const compatibility = useMemo(
+    () =>
+      evaluatePluginCompatibility({
+        installed: pluginInstalled,
+        pluginVersion: pluginStatus?.pluginVersion ?? status?.pluginVersion ?? null,
+        aidlVersion: pluginStatus?.aidlVersion ?? status?.aidlVersion,
+        capabilities: pluginStatus?.capabilities ?? status?.capabilities,
+      }),
+    [pluginInstalled, pluginStatus, status],
+  );
+  const isSafeMode = health?.runtimeState === 'SAFE_MODE';
+  const isProbation = health?.runtimeState === 'PROBATION';
   const nonAndroidPlatformLabel =
     status?.platform === 'ios'
       ? 'iOS（仅 Android 支持本地沙盒）'
@@ -545,6 +593,94 @@ export function LinuxSandboxScreen() {
         </View>
       ) : null}
 
+      {/* 旧版插件 v0.1.0 平滑降级升级提示 */}
+      {status && isAndroidSupported && pluginInstalled && compatibility.mode === 'legacy_v0_1' ? (
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.card,
+              borderColor: theme.colors.cardBorder,
+            },
+          ]}
+          testID="sandbox-legacy-plugin-banner"
+        >
+          <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
+            检测到旧版沙盒扩展包（{compatibility.pluginVersion ?? 'v0.1.0'}）
+          </Text>
+          <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>
+            {compatibility.notice ??
+              '当前已自动平滑降级兼容运行；升级至 v0.2.0 扩展包可解锁多工作区原生隔离、流式执行与进程组真取消。'}
+          </Text>
+          <View style={styles.cardActions}>
+            <Button
+              onPress={() => void handleOpenDownload()}
+              testID="sandbox-upgrade-plugin-btn"
+              title="前往升级 v0.2.0 扩展包"
+              variant="secondary"
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {/* Safe Mode / Probation 高可用自愈恢复卡片 */}
+      {status && isAndroidSupported && (isSafeMode || isProbation) ? (
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.card,
+              borderColor: isSafeMode ? theme.colors.danger : theme.colors.text,
+            },
+          ]}
+          testID="sandbox-safe-mode-card"
+        >
+          <View style={styles.readyHeaderRow}>
+            <View
+              style={[
+                styles.readyDot,
+                { backgroundColor: isSafeMode ? theme.colors.danger : theme.colors.text },
+              ]}
+            />
+            <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
+              {isSafeMode ? '安全模式（Safe Mode）' : '稳定性探测期（PROBATION）'}
+            </Text>
+          </View>
+          <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>
+            {isSafeMode
+              ? `运行时连续异常 ${health?.consecutiveCrashes ?? 2} 次，已暂停自动命令执行以保护电量与数据。${
+                  health?.lastFailureReason ? `最近原因：${health.lastFailureReason}` : ''
+                }`
+              : '正在进行 2 分钟无崩溃健康观察，通过后将自动恢复稳定状态并刷新 LKG 快照。'}
+          </Text>
+          {health?.lastKnownGood ? (
+            <Text style={[styles.quickTestLabel, { color: theme.colors.textTertiary }]}>
+              LKG 快照：v{health.lastKnownGood.pluginVersion ?? '-'} ·{' '}
+              {new Date(health.lastKnownGood.verifiedAt).toLocaleString()}
+            </Text>
+          ) : null}
+          <View style={styles.cardActions}>
+            <Button
+              onPress={() => void triggerHealthRecovery('retry').then(() => refreshAll())}
+              testID="sandbox-safe-mode-retry-btn"
+              title="重试启动（2分钟探测）"
+            />
+            <Button
+              onPress={() => void triggerHealthRecovery('rebuild').then(() => refreshAll())}
+              testID="sandbox-safe-mode-rebuild-btn"
+              title="重建运行时（保留工作区数据）"
+              variant="secondary"
+            />
+            <Button
+              onPress={() => setShowFileBrowserInSafeMode((prev) => !prev)}
+              testID="sandbox-safe-mode-browse-btn"
+              title={showFileBrowserInSafeMode ? '收起工作区文件' : '浏览/导出工作区文件'}
+              variant="secondary"
+            />
+          </View>
+        </View>
+      ) : null}
+
       {/* 状态 3：就绪状态（小白主视图 + 折叠高级终端） */}
       {status && isAndroidSupported && pluginInstalled && isRootfsReady ? (
         <>
@@ -563,6 +699,22 @@ export function LinuxSandboxScreen() {
               <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
                 本地编程环境已就绪
               </Text>
+              <Pressable
+                onPress={() => setWorkspaceSwitcherOpen(true)}
+                style={[
+                  styles.quickChip,
+                  {
+                    borderColor: theme.colors.cardBorder,
+                    backgroundColor: theme.colors.controlBg,
+                    marginLeft: 'auto',
+                  },
+                ]}
+                testID="sandbox-screen-workspace-pill"
+              >
+                <Text style={[styles.quickChipText, { color: theme.colors.text }]}>
+                  工作区 · {activeWorkspaceName} ⌄
+                </Text>
+              </Pressable>
             </View>
             <Text style={[styles.readySummaryText, { color: theme.colors.textSecondary }]}>
               {formatCompactRuntimeSummary(pluginStatus)}
@@ -791,140 +943,151 @@ export function LinuxSandboxScreen() {
                 />
               </GroupedSection>
 
-              <View style={styles.workspaceHeader}>
-                <View style={styles.workspaceTitleWrap}>
-                  <Text style={[styles.workspaceTitle, { color: theme.colors.text }]}>
-                    /workspace{currentRelPath ? `/${currentRelPath}` : ''}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.workspacePath, { color: theme.colors.textSecondary }]}
-                  >
-                    {status.workspacePath}
-                  </Text>
-                </View>
-                <View style={styles.workspaceBtns}>
-                  {currentRelPath ? (
-                    <Pressable
-                      onPress={handleGoParent}
-                      style={[
-                        styles.smallBtn,
-                        {
-                          borderColor: theme.colors.cardBorder,
-                          backgroundColor: theme.colors.card,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.smallBtnText, { color: theme.colors.text }]}>上级</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable
-                    onPress={() => setNewFileModalVisible(true)}
-                    style={[
-                      styles.smallBtn,
-                      {
-                        borderColor: theme.colors.cardBorder,
-                        backgroundColor: theme.colors.primaryFill,
-                      },
-                    ]}
-                    testID="sandbox-new-file-button"
-                  >
-                    <Text style={[styles.smallBtnText, { color: theme.colors.primaryFillText }]}>
-                      新建文件
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={handleRefresh}
-                    style={[
-                      styles.smallBtn,
-                      {
-                        borderColor: theme.colors.cardBorder,
-                        backgroundColor: theme.colors.card,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.smallBtnText, { color: theme.colors.text }]}>刷新</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              {loading ? (
-                <View style={styles.loadingWrap}>
-                  <ActivityIndicator color={theme.colors.text} />
-                </View>
-              ) : null}
-
               {error ? (
                 <Text style={[styles.errorText, { color: theme.colors.danger }]}>{error}</Text>
               ) : null}
 
-              <GroupedSection>
-                {files.length === 0 ? (
-                  <View style={styles.emptyBox}>
-                    <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
-                      /workspace 当前为空。点击「新建文件」或在对话中让 AI 写入脚本。
-                    </Text>
-                  </View>
-                ) : (
-                  files.map((entry) => (
-                    <Row
-                      key={entry.path}
-                      icon={{
-                        name: entry.isDirectory ? 'folder' : 'doc.text',
-                        tone: 'blue',
-                      }}
-                      onPress={() => {
-                        if (entry.isDirectory) {
-                          void loadFiles(entry.path);
-                        } else {
-                          void openFile(entry.path);
-                        }
-                      }}
-                      title={entry.name}
-                      value={entry.isDirectory ? '目录' : `${entry.size} B`}
-                    />
-                  ))
-                )}
-              </GroupedSection>
+              <WorkspaceFileBrowser
+                currentRelPath={currentRelPath}
+                expandedDirs={expandedDirs}
+                files={files}
+                loading={loading}
+                onChangeSortBy={(next) => setSortBy(next)}
+                onChangeViewMode={(next) => {
+                  setViewMode(next);
+                  void loadFiles(currentRelPath);
+                }}
+                onCreateFile={async (name, content) => {
+                  const targetPath = currentRelPath ? `${currentRelPath}/${name}` : name;
+                  await saveFile(targetPath, content);
+                }}
+                onCreateFolder={async (name) => {
+                  const targetPath = currentRelPath ? `${currentRelPath}/${name}` : name;
+                  await createFolder(targetPath);
+                }}
+                onDeleteEntry={async (relPath) => {
+                  await deleteEntry(relPath);
+                }}
+                onGoParent={handleGoParent}
+                onNavigateDir={(relPath) => {
+                  void loadFiles(relPath);
+                }}
+                onOpenFile={(relPath) => {
+                  void openFile(relPath);
+                }}
+                onRefresh={handleRefresh}
+                onRenameEntry={async (oldPath, newPath) => {
+                  await renameEntry(oldPath, newPath);
+                }}
+                onShareFile={async (relPath) => {
+                  await shareFile(relPath);
+                }}
+                onToggleDirExpanded={(relPath) => toggleDirExpanded(relPath)}
+                sortBy={sortBy}
+                viewMode={viewMode}
+                workspaceName={activeWorkspaceName}
+              />
+
+              <SandboxSettingsSection
+                foregroundServiceRunning={status.foregroundServiceRunning}
+                keepAlive={keepAlive}
+                onOpenBatteryWhitelist={async () => {
+                  await openBatteryWhitelistGuide();
+                }}
+                onToggleForegroundService={async () => {
+                  if (status.foregroundServiceRunning) {
+                    await stopForegroundTask();
+                  } else {
+                    await startForegroundTask('JarvisAI 随身编程沙盒运行中');
+                  }
+                }}
+              />
             </>
           ) : null}
         </>
       ) : null}
 
-      <Modal
-        animationType="slide"
-        onRequestClose={clearSelectedFile}
-        transparent
+      {status && isAndroidSupported && isSafeMode && showFileBrowserInSafeMode ? (
+        <WorkspaceFileBrowser
+          currentRelPath={currentRelPath}
+          expandedDirs={expandedDirs}
+          files={files}
+          loading={loading}
+          onChangeSortBy={(next) => setSortBy(next)}
+          onChangeViewMode={(next) => {
+            setViewMode(next);
+            void loadFiles(currentRelPath);
+          }}
+          onCreateFile={async (name, content) => {
+            const targetPath = currentRelPath ? `${currentRelPath}/${name}` : name;
+            await saveFile(targetPath, content);
+          }}
+          onCreateFolder={async (name) => {
+            const targetPath = currentRelPath ? `${currentRelPath}/${name}` : name;
+            await createFolder(targetPath);
+          }}
+          onDeleteEntry={async (relPath) => {
+            await deleteEntry(relPath);
+          }}
+          onGoParent={handleGoParent}
+          onNavigateDir={(relPath) => {
+            void loadFiles(relPath);
+          }}
+          onOpenFile={(relPath) => {
+            void openFile(relPath);
+          }}
+          onRefresh={handleRefresh}
+          onRenameEntry={async (oldPath, newPath) => {
+            await renameEntry(oldPath, newPath);
+          }}
+          onShareFile={async (relPath) => {
+            await shareFile(relPath);
+          }}
+          onToggleDirExpanded={(relPath) => toggleDirExpanded(relPath)}
+          sortBy={sortBy}
+          viewMode={viewMode}
+          workspaceName={activeWorkspaceName}
+        />
+      ) : null}
+
+      <WorkspaceSwitcherModal
+        activeWorkspaceId={activeWorkspaceId}
+        loading={loading}
+        onClose={() => setWorkspaceSwitcherOpen(false)}
+        onCreateWorkspace={async (name) => {
+          await createNewWorkspace(name);
+        }}
+        onDeleteWorkspace={async (id) => {
+          await deleteExistingWorkspace(id);
+        }}
+        onRenameWorkspace={async (id, newName) => {
+          await renameExistingWorkspace(id, newName);
+        }}
+        onSelectWorkspace={async (id) => {
+          await switchActiveWorkspace(id);
+          setWorkspaceSwitcherOpen(false);
+        }}
+        visible={workspaceSwitcherOpen}
+        workspaces={workspaces}
+      />
+
+      <FilePreviewEditorModal
+        content={selectedFileContent}
+        filePath={selectedFilePath}
+        loading={loading}
+        onClose={clearSelectedFile}
+        onLoadNextChunk={async () => {
+          await loadNextFileChunk();
+        }}
+        onSave={async (relPath, nextContent) => {
+          await saveFile(relPath, nextContent);
+        }}
+        onShare={async (relPath) => {
+          await shareFile(relPath);
+        }}
+        readMeta={selectedFileReadMeta}
         visible={selectedFilePath !== null}
-      >
-        <View style={[styles.modalBackdrop, { backgroundColor: theme.colors.overlay }]}>
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.colors.bg,
-                borderColor: theme.colors.cardBorder,
-              },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text numberOfLines={1} style={[styles.modalTitle, { color: theme.colors.text }]}>
-                {selectedFilePath}
-              </Text>
-              <Pressable onPress={clearSelectedFile}>
-                <Text style={[styles.modalClose, { color: theme.colors.textSecondary }]}>
-                  关闭
-                </Text>
-              </Pressable>
-            </View>
-            <ScrollView style={[styles.codeScroll, { backgroundColor: theme.colors.codeBg }]}>
-              <Text style={[styles.codeText, { color: theme.colors.text }]}>
-                {selectedFileContent ?? ''}
-              </Text>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      />
 
       <Modal
         animationType="fade"

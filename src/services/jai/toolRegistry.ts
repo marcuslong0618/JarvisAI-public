@@ -17,6 +17,7 @@ import {
 } from '@/types/tools';
 import { redact } from '@/utils/redact';
 import {
+  createSandboxJaiToolDefinitions,
   executeLinuxExec,
   executeLinuxFileOps,
 } from '@/services/sandbox/sandboxTools';
@@ -50,6 +51,20 @@ export const TOOL_RISK_LEVELS: Readonly<Record<string, RiskLevel>> = {
   install_software: 'L3',
   linux_file_ops: 'L2',
   linux_exec: 'L3',
+  list_workspaces: 'L0',
+  create_workspace: 'L1',
+  switch_workspace: 'L1',
+  list_files: 'L0',
+  read_file: 'L0',
+  search_files: 'L0',
+  write_file: 'L2',
+  apply_patch: 'L2',
+  run_command: 'L3',
+  cancel_command: 'L0',
+  git_status: 'L0',
+  git_diff: 'L0',
+  git_commit: 'L2',
+  git_push: 'L3',
 };
 
 const DESTRUCTIVE_TASK_PATTERN =
@@ -108,6 +123,20 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
   install_software: '安装电脑软件',
   linux_file_ops: '沙盒文件操作',
   linux_exec: '沙盒命令执行',
+  list_workspaces: '查看工作区',
+  create_workspace: '新建工作区',
+  switch_workspace: '切换工作区',
+  list_files: '列出文件',
+  read_file: '读取文件',
+  search_files: '搜索文件',
+  write_file: '写入文件',
+  apply_patch: '应用补丁',
+  run_command: '执行命令',
+  cancel_command: '取消命令',
+  git_status: 'Git 状态',
+  git_diff: 'Git 差异',
+  git_commit: 'Git 提交',
+  git_push: 'Git 推送',
 };
 
 export function jaiToolLabelFor(name: string): string {
@@ -741,6 +770,20 @@ export function createDefaultJaiToolRegistry(
       };
     },
   });
+
+  // 18-31. Codex 对齐精细化沙盒工具集（工作区 / 文件 / 流式执行 / Git）
+  for (const sandboxTool of createSandboxJaiToolDefinitions()) {
+    registry.register({
+      ...sandboxTool,
+      async execute(args, context) {
+        const result = await sandboxTool.execute(args, context);
+        return {
+          ...result,
+          content: sanitizeUntrustedToolOutput(result.content),
+        };
+      },
+    });
+  }
 
   return registry;
 }

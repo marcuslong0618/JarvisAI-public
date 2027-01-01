@@ -114,6 +114,9 @@ export function redact(input: string): string {
 
   return pemRedacted
     .replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-***')
+    .replace(/\bgh[pousr]_[A-Za-z0-9_]{16,}\b/g, 'gh*_***')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{16,}\b/g, 'github_pat_***')
+    .replace(/https?:\/\/[^:\s/@]+:[^@\s/]+@/gi, 'https://[REDACTED]@')
     .replace(/Bearer\s+[^\s"']+/gi, 'Bearer ***')
     .replace(/\b[A-Fa-f0-9]{32,}\b/g, '***')
     .replace(
@@ -125,6 +128,36 @@ export function redact(input: string): string {
         return `${boundary}${quote}${key}${quote}=${REDACTED}`;
       },
     );
+}
+
+/**
+ * Replaces any exact non-empty secret substrings (length >= 6) with `REDACTED`
+ * and then runs `redact(...)` for pattern-based scrubbing.
+ */
+export function scrubExactSecrets(
+  text: string,
+  secrets: readonly (string | null | undefined)[],
+): string {
+  const candidates = new Set<string>();
+  for (const item of secrets) {
+    if (typeof item !== 'string') continue;
+    if (item.length >= 6) {
+      candidates.add(item);
+    }
+    const trimmed = item.trim();
+    if (trimmed.length >= 6) {
+      candidates.add(trimmed);
+    }
+  }
+
+  let output = text;
+  const sorted = Array.from(candidates).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    if (output.includes(secret)) {
+      output = output.split(secret).join(REDACTED);
+    }
+  }
+  return redact(output);
 }
 
 function redactValueInternal(value: unknown, seen: WeakSet<object>): unknown {
